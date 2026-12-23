@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
 import dev.elogisss.majoscrobbler.appearance.AmbientBackground
+import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
@@ -14,6 +15,7 @@ import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
+import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
@@ -78,5 +80,41 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
 
     fun onFestiveModeChange(value: FestiveMode) {
         viewModelScope.launch { repository.setFestiveMode(value) }
+    }
+
+    fun onAmbientFigureCountChange(value: Int) {
+        viewModelScope.launch { repository.setAmbientFigureCount(value) }
+    }
+
+    fun onSnowflakeMultiplierChange(value: Float) {
+        viewModelScope.launch { repository.setSnowflakeMultiplier(value) }
+    }
+
+    fun onAmbientScaleChange(value: Float) {
+        viewModelScope.launch { repository.setAmbientScale(value) }
+    }
+
+    fun onAmbientOpacityChange(value: Float) {
+        viewModelScope.launch { repository.setAmbientOpacity(value) }
+    }
+
+    fun onAmbientRotationSpeedChange(value: Float) {
+        viewModelScope.launch { repository.setAmbientRotationSpeed(value) }
+    }
+
+    fun onAmbientRotationDirectionChange(value: AmbientRotationDirection) {
+        viewModelScope.launch { repository.setAmbientRotationDirection(value) }
+    }
+
+    fun onAmbientSwayChange(value: Float) {
+        viewModelScope.launch { repository.setAmbientSway(value) }
+    }
+
+    fun onSnowflakeDropSpeedChange(value: Float) {
+        viewModelScope.launch { repository.setSnowflakeDropSpeed(value) }
+    }
+
+    fun onSnowflakeStyleChange(value: SnowflakeStyle) {
+        viewModelScope.launch { repository.setSnowflakeStyle(value) }
     }
 }
