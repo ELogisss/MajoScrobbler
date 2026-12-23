@@ -162,8 +162,8 @@ están en `.gitignore`.
 4. Compila el release firmado con `KEYSTORE_PASSWORD`, `KEY_PASSWORD` y alias `majo`.
 5. Verifica la firma con `apksigner`.
 6. Prepara assets: `MajoScrobbler-<tag>.apk` y `MajoScrobbler-<tag>.apk.sha256`.
-7. Crea la release con `.github/RELEASE_NOTES.md` más la sección SHA-256. Si el tag contiene `-`,
-   se marca como prerelease.
+7. Crea la release con `.github/RELEASE_NOTES.md` más la sección SHA-256. Se publica como release
+   normal para que GitHub la muestre en la portada del repo.
 8. Borra el keystore temporal (`if: always()`).
 
 Secretos necesarios en GitHub Actions:
