@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AspectRatio
@@ -35,11 +34,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,19 +55,30 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.appearance.AmbientBackground
+import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
+import dev.elogisss.majoscrobbler.appearance.FestiveMode
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
+import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
+import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
+import dev.elogisss.majoscrobbler.ui.background.AmbientShapeStyle
+import dev.elogisss.majoscrobbler.ui.background.MAX_AMBIENT_FIGURES
+import dev.elogisss.majoscrobbler.ui.background.MIN_AMBIENT_FIGURES
+import dev.elogisss.majoscrobbler.ui.background.MIN_SNOWFLAKE_MULTIPLIER
+import dev.elogisss.majoscrobbler.ui.background.MAX_SNOWFLAKE_MULTIPLIER
 import dev.elogisss.majoscrobbler.ui.background.ambientFiguresFor
+import dev.elogisss.majoscrobbler.ui.background.ambientShapeStyleFor
+import dev.elogisss.majoscrobbler.ui.background.snowflakeCountFor
+import dev.elogisss.majoscrobbler.ui.background.snowflakesFor
 import dev.elogisss.majoscrobbler.ui.components.OptionCard
 import dev.elogisss.majoscrobbler.ui.components.OptionCardGroup
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
@@ -76,7 +88,9 @@ import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.optionCardShape
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
+import java.time.LocalDate
 
 /**
  * Controles de apariencia reutilizados por la subpantalla interna de Ajustes.
@@ -93,7 +107,16 @@ fun AppearanceOptionsContent(
     onMotionStyleChange: (MotionStyle) -> Unit,
     onAmbientBackgroundChange: (AmbientBackground) -> Unit,
     onAmbientSpeedChange: (AmbientSpeed) -> Unit,
-    onFestiveModeChange: (Boolean) -> Unit,
+    onFestiveModeChange: (FestiveMode) -> Unit,
+    onAmbientFigureCountChange: (Int) -> Unit,
+    onSnowflakeMultiplierChange: (Float) -> Unit,
+    onAmbientScaleChange: (Float) -> Unit,
+    onAmbientOpacityChange: (Float) -> Unit,
+    onAmbientRotationSpeedChange: (Float) -> Unit,
+    onAmbientRotationDirectionChange: (AmbientRotationDirection) -> Unit,
+    onAmbientSwayChange: (Float) -> Unit,
+    onSnowflakeDropSpeedChange: (Float) -> Unit,
+    onSnowflakeStyleChange: (SnowflakeStyle) -> Unit,
     modifier: Modifier = Modifier,
     showPreview: Boolean = true,
     showBaseAppearance: Boolean = true,
@@ -213,12 +236,16 @@ fun AppearanceOptionsContent(
             if (showAmbientSectionLabel) {
                 SectionLabel(stringResource(R.string.appearance_ambient_title))
             }
+            val isSnow = ambientShapeStyleFor(
+                resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue),
+            ) == AmbientShapeStyle.SNOWFLAKES
+            val ambientCardCount = if (isSnow) 10 else 8
             OptionCardGroup {
                 OptionCard(
                     icon = Icons.Filled.BlurOn,
                     title = stringResource(R.string.appearance_ambient_title),
                     summary = stringResource(R.string.appearance_ambient_summary),
-                    shape = optionCardShape(0, 3),
+                    shape = optionCardShape(0, ambientCardCount),
                     badgeShape = badgeShapeFor(0),
                     tone = badgeToneFor(0),
                 ) {
@@ -239,7 +266,7 @@ fun AppearanceOptionsContent(
                     icon = Icons.Filled.Speed,
                     title = stringResource(R.string.appearance_ambient_speed_title),
                     summary = stringResource(R.string.appearance_ambient_speed_summary),
-                    shape = optionCardShape(1, 3),
+                    shape = optionCardShape(1, ambientCardCount),
                     badgeShape = badgeShapeFor(1),
                     tone = badgeToneFor(1),
                 ) {
@@ -258,23 +285,253 @@ fun AppearanceOptionsContent(
                     icon = Icons.Filled.Celebration,
                     title = stringResource(R.string.appearance_festive_title),
                     summary = stringResource(R.string.appearance_festive_summary),
-                    shape = optionCardShape(2, 3),
+                    shape = optionCardShape(2, ambientCardCount),
                     badgeShape = badgeShapeFor(2),
                     tone = badgeToneFor(2),
-                    modifier = Modifier.toggleable(
-                        value = options.festiveMode,
-                        role = Role.Switch,
-                        onValueChange = onFestiveModeChange,
+                ) {
+                    OptionToggleGroup(
+                        labels = listOf(
+                            stringResource(R.string.appearance_festive_auto),
+                            stringResource(R.string.appearance_festive_on),
+                            stringResource(R.string.appearance_festive_off),
+                        ),
+                        selectedIndex = options.festiveMode.ordinal,
+                        onSelect = { index ->
+                            onFestiveModeChange(FestiveMode.entries[index])
+                        },
+                    )
+                }
+                OptionCard(
+                    icon = Icons.Filled.Star,
+                    title = stringResource(
+                        if (isSnow) {
+                            R.string.appearance_ambient_multiplier_title
+                        } else {
+                            R.string.appearance_ambient_count_title
+                        },
                     ),
-                    trailing = {
-                        Switch(
-                            checked = options.festiveMode,
-                            onCheckedChange = null,
+                    summary = stringResource(
+                        if (isSnow) {
+                            R.string.appearance_ambient_multiplier_summary
+                        } else {
+                            R.string.appearance_ambient_count_summary
+                        },
+                    ),
+                    shape = optionCardShape(3, ambientCardCount),
+                    badgeShape = badgeShapeFor(3),
+                    tone = badgeToneFor(3),
+                ) {
+                    if (isSnow) {
+                        AmbientValueSlider(
+                            title = stringResource(R.string.appearance_ambient_multiplier_title),
+                            valueText = stringResource(
+                                R.string.appearance_ambient_multiplier_value,
+                                options.snowflakeMultiplier,
+                            ),
+                            value = options.snowflakeMultiplier,
+                            valueRange = MIN_SNOWFLAKE_MULTIPLIER..MAX_SNOWFLAKE_MULTIPLIER,
+                            steps = 18,
+                            onValueChange = onSnowflakeMultiplierChange,
                         )
-                    },
-                )
+                    } else {
+                        AmbientValueSlider(
+                            title = stringResource(R.string.appearance_ambient_count_title),
+                            valueText = options.ambientFigureCount.toString(),
+                            value = options.ambientFigureCount.toFloat(),
+                            valueRange = MIN_AMBIENT_FIGURES.toFloat()..MAX_AMBIENT_FIGURES.toFloat(),
+                            steps = (MAX_AMBIENT_FIGURES - MIN_AMBIENT_FIGURES) - 1,
+                            onValueChange = { onAmbientFigureCountChange(it.roundToInt()) },
+                        )
+                    }
+                }
+                OptionCard(
+                    icon = Icons.Filled.AspectRatio,
+                    title = stringResource(R.string.appearance_ambient_scale_title),
+                    summary = stringResource(R.string.appearance_ambient_scale_summary),
+                    shape = optionCardShape(4, ambientCardCount),
+                    badgeShape = badgeShapeFor(4),
+                    tone = badgeToneFor(4),
+                ) {
+                    AmbientValueSlider(
+                        title = stringResource(R.string.appearance_ambient_scale_title),
+                        valueText = stringResource(
+                            R.string.appearance_ambient_percent,
+                            (options.ambientScale * 100f).roundToInt(),
+                        ),
+                        value = options.ambientScale,
+                        valueRange = 0.5f..2f,
+                        steps = 14,
+                        onValueChange = onAmbientScaleChange,
+                    )
+                }
+                OptionCard(
+                    icon = Icons.Filled.BlurOn,
+                    title = stringResource(R.string.appearance_ambient_opacity_title),
+                    summary = stringResource(R.string.appearance_ambient_opacity_summary),
+                    shape = optionCardShape(5, ambientCardCount),
+                    badgeShape = badgeShapeFor(5),
+                    tone = badgeToneFor(5),
+                ) {
+                    AmbientValueSlider(
+                        title = stringResource(R.string.appearance_ambient_opacity_title),
+                        valueText = stringResource(
+                            R.string.appearance_ambient_percent,
+                            (options.ambientOpacity * 100f).roundToInt(),
+                        ),
+                        value = options.ambientOpacity,
+                        valueRange = 0.02f..0.10f,
+                        steps = 7,
+                        onValueChange = onAmbientOpacityChange,
+                    )
+                }
+                OptionCard(
+                    icon = Icons.Filled.Animation,
+                    title = stringResource(R.string.appearance_ambient_rotation_title),
+                    summary = stringResource(R.string.appearance_ambient_rotation_summary),
+                    shape = optionCardShape(6, ambientCardCount),
+                    badgeShape = badgeShapeFor(6),
+                    tone = badgeToneFor(6),
+                ) {
+                    AmbientValueSlider(
+                        title = stringResource(R.string.appearance_ambient_rotation_title),
+                        valueText = stringResource(
+                            R.string.appearance_ambient_percent,
+                            (options.ambientRotationSpeed * 100f).roundToInt(),
+                        ),
+                        value = options.ambientRotationSpeed,
+                        valueRange = 0f..2f,
+                        steps = 19,
+                        onValueChange = onAmbientRotationSpeedChange,
+                    )
+                    OptionToggleGroup(
+                        labels = listOf(
+                            stringResource(R.string.appearance_ambient_rotation_clockwise),
+                            stringResource(R.string.appearance_ambient_rotation_counterclockwise),
+                            stringResource(R.string.appearance_ambient_rotation_alternating),
+                        ),
+                        selectedIndex = options.ambientRotationDirection.ordinal,
+                        onSelect = { index ->
+                            onAmbientRotationDirectionChange(AmbientRotationDirection.entries[index])
+                        },
+                    )
+                }
+                OptionCard(
+                    icon = Icons.Filled.AutoAwesome,
+                    title = stringResource(R.string.appearance_ambient_sway_title),
+                    summary = stringResource(R.string.appearance_ambient_sway_summary),
+                    shape = optionCardShape(7, ambientCardCount),
+                    badgeShape = badgeShapeFor(7),
+                    tone = badgeToneFor(7),
+                ) {
+                    AmbientValueSlider(
+                        title = stringResource(R.string.appearance_ambient_sway_title),
+                        valueText = stringResource(
+                            R.string.appearance_ambient_percent,
+                            (options.ambientSway * 100f).roundToInt(),
+                        ),
+                        value = options.ambientSway,
+                        valueRange = 0f..2f,
+                        steps = 19,
+                        onValueChange = onAmbientSwayChange,
+                    )
+                }
+                if (isSnow) {
+                    OptionCard(
+                        icon = Icons.Filled.Star,
+                        title = stringResource(R.string.appearance_ambient_snowflake_style_title),
+                        summary = stringResource(R.string.appearance_ambient_snowflake_style_summary),
+                        shape = optionCardShape(8, ambientCardCount),
+                        badgeShape = badgeShapeFor(8),
+                        tone = badgeToneFor(8),
+                    ) {
+                        OptionToggleGroup(
+                            labels = listOf(
+                                stringResource(R.string.appearance_ambient_snowflake_star),
+                                stringResource(R.string.appearance_ambient_snowflake_classic),
+                                stringResource(R.string.appearance_ambient_snowflake_dot),
+                                stringResource(R.string.appearance_ambient_snowflake_mixed),
+                            ),
+                            selectedIndex = options.snowflakeStyle.ordinal,
+                            onSelect = { index ->
+                                onSnowflakeStyleChange(SnowflakeStyle.entries[index])
+                            },
+                        )
+                    }
+                    OptionCard(
+                        icon = Icons.Filled.Speed,
+                        title = stringResource(R.string.appearance_ambient_drop_title),
+                        summary = stringResource(R.string.appearance_ambient_drop_summary),
+                        shape = optionCardShape(9, ambientCardCount),
+                        badgeShape = badgeShapeFor(9),
+                        tone = badgeToneFor(9),
+                    ) {
+                        AmbientValueSlider(
+                            title = stringResource(R.string.appearance_ambient_drop_title),
+                            valueText = stringResource(
+                                R.string.appearance_ambient_percent,
+                                (options.snowflakeDropSpeed * 100f).roundToInt(),
+                            ),
+                            value = options.snowflakeDropSpeed,
+                            valueRange = 0.5f..2f,
+                            steps = 14,
+                            onValueChange = onSnowflakeDropSpeedChange,
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun AmbientValueSlider(
+    title: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit,
+) {
+    val step = (valueRange.endInclusive - valueRange.start) / (steps + 1)
+    val sliderState = rememberSliderState(
+        value = value,
+        steps = steps,
+        trackRange = valueRange,
+    )
+    LaunchedEffect(value) {
+        sliderState.value = value
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            state = sliderState,
+            onValueChange = { raw ->
+                val snapped = valueRange.start +
+                    ((raw - valueRange.start) / step).roundToInt() * step
+                val next = snapped.coerceIn(valueRange.start, valueRange.endInclusive)
+                if (next != value) onValueChange(next)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -313,7 +570,22 @@ private fun <T> AppearanceOptionCard(
 @Composable
 private fun AmbientBackgroundPreview(options: AppearanceOptions) {
     val scheme = MaterialTheme.colorScheme
-    val figures = ambientFiguresFor(options.ambientBackground)
+    val festive = resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue)
+    val shapeStyle = ambientShapeStyleFor(festive)
+    val figures = if (options.ambientBackground == AmbientBackground.OFF) {
+        emptyList()
+    } else {
+        ambientFiguresFor(options.ambientFigureCount)
+    }
+    val snowflakes = if (options.ambientBackground == AmbientBackground.OFF) {
+        emptyList()
+    } else {
+        snowflakesFor(
+            count = snowflakeCountFor(options.snowflakeMultiplier),
+            style = options.snowflakeStyle,
+            multiplier = options.snowflakeMultiplier,
+        )
+    }
     val previewShapes = listOf(
         MaterialShapes.Cookie9Sided,
         MaterialShapes.Clover4Leaf,
@@ -340,7 +612,7 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
             .clip(MaterialTheme.shapes.large)
             .background(scheme.surfaceContainerHighest),
     ) {
-        if (figures.isEmpty()) {
+        if (options.ambientBackground == AmbientBackground.OFF) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -351,21 +623,33 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
                     color = scheme.onSurfaceVariant,
                 )
             }
-        } else if (options.festiveMode) {
+        } else if (shapeStyle == AmbientShapeStyle.SNOWFLAKES) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                figures.forEachIndexed { index, spec ->
-                    val radius = minOf(size.width, size.height) * spec.sizeFraction * 0.45f
-                    drawPreviewSnowflake(
-                        center = Offset(size.width * spec.baseX, size.height * spec.baseY),
-                        radius = radius,
-                        color = lineColors[index % lineColors.size].copy(alpha = 0.85f),
-                        strokeWidth = (size.minDimension * 0.012f).coerceAtLeast(2f),
-                    )
+                snowflakes.forEachIndexed { index, spec ->
+                    val radius = minOf(size.width, size.height) *
+                        spec.sizeFraction * options.ambientScale * 0.55f
+                    val centerX = size.width * spec.baseX
+                    val centerY = size.height * ((spec.baseY + index * 0.137f) % 1f)
+                    val color = lineColors[index % lineColors.size].copy(alpha = 0.85f)
+                    if (spec.variant == 0) {
+                        drawCircle(
+                            color = color,
+                            radius = radius.coerceAtLeast(1.5f),
+                            center = Offset(centerX, centerY),
+                        )
+                    } else {
+                        drawPreviewSnowflake(
+                            center = Offset(centerX, centerY),
+                            radius = radius.coerceAtLeast(2f),
+                            color = color,
+                            strokeWidth = (radius * 0.22f).coerceAtLeast(1.2f),
+                        )
+                    }
                 }
             }
         } else {
             figures.forEachIndexed { index, spec ->
-                val diameter = maxWidth * spec.sizeFraction * 0.82f
+                val diameter = maxWidth * spec.sizeFraction * options.ambientScale * 0.82f
                 Box(
                     modifier = Modifier
                         .offset(

@@ -1,14 +1,17 @@
 package dev.elogisss.majoscrobbler.backup
 
 import dev.elogisss.majoscrobbler.appearance.AmbientBackground
+import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
+import dev.elogisss.majoscrobbler.appearance.FestiveMode
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
+import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
@@ -40,7 +43,16 @@ data class AppearanceOverrides(
     val hideNavOnScroll: Boolean? = null,
     val ambientBackground: AmbientBackground? = null,
     val ambientSpeed: AmbientSpeed? = null,
-    val festiveMode: Boolean? = null,
+    val festiveMode: FestiveMode? = null,
+    val ambientFigureCount: Int? = null,
+    val snowflakeMultiplier: Float? = null,
+    val ambientScale: Float? = null,
+    val ambientOpacity: Float? = null,
+    val ambientRotationSpeed: Float? = null,
+    val ambientRotationDirection: AmbientRotationDirection? = null,
+    val ambientSway: Float? = null,
+    val snowflakeDropSpeed: Float? = null,
+    val snowflakeStyle: SnowflakeStyle? = null,
 ) {
     fun applyTo(base: AppearanceOptions): AppearanceOptions = AppearanceOptions(
         colorMode = colorMode ?: base.colorMode,
@@ -56,6 +68,15 @@ data class AppearanceOverrides(
         ambientBackground = ambientBackground ?: base.ambientBackground,
         ambientSpeed = ambientSpeed ?: base.ambientSpeed,
         festiveMode = festiveMode ?: base.festiveMode,
+        ambientFigureCount = ambientFigureCount ?: base.ambientFigureCount,
+        snowflakeMultiplier = snowflakeMultiplier ?: base.snowflakeMultiplier,
+        ambientScale = ambientScale ?: base.ambientScale,
+        ambientOpacity = ambientOpacity ?: base.ambientOpacity,
+        ambientRotationSpeed = ambientRotationSpeed ?: base.ambientRotationSpeed,
+        ambientRotationDirection = ambientRotationDirection ?: base.ambientRotationDirection,
+        ambientSway = ambientSway ?: base.ambientSway,
+        snowflakeDropSpeed = snowflakeDropSpeed ?: base.snowflakeDropSpeed,
+        snowflakeStyle = snowflakeStyle ?: base.snowflakeStyle,
     )
 }
 
@@ -138,7 +159,16 @@ object ConfigYaml {
                 "hide_nav_on_scroll" to appearance.hideNavOnScroll,
                 "ambient_background" to appearance.ambientBackground.yamlName,
                 "ambient_speed" to appearance.ambientSpeed.yamlName,
-                "festive_mode" to appearance.festiveMode,
+                "festive_mode" to appearance.festiveMode.yamlName,
+                "ambient_figures" to appearance.ambientFigureCount,
+                "snowflake_multiplier" to appearance.snowflakeMultiplier,
+                "ambient_scale" to appearance.ambientScale,
+                "ambient_opacity" to appearance.ambientOpacity,
+                "ambient_rotation_speed" to appearance.ambientRotationSpeed,
+                "ambient_rotation_direction" to appearance.ambientRotationDirection.yamlName,
+                "ambient_sway" to appearance.ambientSway,
+                "snowflake_drop_speed" to appearance.snowflakeDropSpeed,
+                "snowflake_style" to appearance.snowflakeStyle.yamlName,
             )
         }
         return dumper.dump(root)
@@ -302,7 +332,52 @@ object ConfigYaml {
         val hideNavOnScrollRaw = map["hide_nav_on_scroll"] as? Boolean
         val ambientRaw = map["ambient_background"].asStringOrNull()
         val ambientSpeedRaw = map["ambient_speed"].asStringOrNull()
-        val festiveModeRaw = map["festive_mode"] as? Boolean
+        val festiveModeRaw = when (val rawFestive = map["festive_mode"]) {
+            null -> null
+            is Boolean -> if (rawFestive) FestiveMode.ON else FestiveMode.AUTO
+            is String -> FestiveMode.fromYaml(rawFestive)
+                ?: return AppearanceParse.Error("Modo festivo desconocido: `$rawFestive`")
+            else -> return AppearanceParse.Error("`festive_mode` debe ser auto, on, off o booleano")
+        }
+        var numericError: String? = null
+        fun parseFloatInRange(key: String, range: ClosedFloatingPointRange<Float>, label: String): Float? {
+            val rawValue = map[key] ?: return null
+            val number = rawValue as? Number
+            if (number == null) {
+                numericError = "$label debe ser numérico"
+                return null
+            }
+            val value = number.toFloat()
+            if (!value.isFinite() || value !in range) {
+                numericError = "$label fuera de rango (${range.start}..${range.endInclusive})"
+                return null
+            }
+            return value
+        }
+        fun parseIntInRange(key: String, range: IntRange, label: String): Int? {
+            val rawValue = map[key] ?: return null
+            val number = rawValue as? Number
+            if (number == null) {
+                numericError = "$label debe ser entero"
+                return null
+            }
+            val value = number.toDouble()
+            if (!value.isFinite() || value % 1.0 != 0.0 || value < range.first || value > range.last) {
+                numericError = "$label fuera de rango (${range.first}..${range.last})"
+                return null
+            }
+            return value.toInt()
+        }
+        val ambientFigureCountRaw = parseIntInRange("ambient_figures", 1..10, "Cantidad de figuras")
+        val snowflakeMultiplierRaw = parseFloatInRange("snowflake_multiplier", 0.1f..2f, "Multiplicador de copos")
+        val ambientScaleRaw = parseFloatInRange("ambient_scale", 0.5f..2f, "Tamaño del fondo")
+        val ambientOpacityRaw = parseFloatInRange("ambient_opacity", 0.02f..0.10f, "Opacidad del fondo")
+        val ambientRotationSpeedRaw = parseFloatInRange("ambient_rotation_speed", 0f..2f, "Velocidad de giro")
+        val ambientRotationDirectionRaw = map["ambient_rotation_direction"].asStringOrNull()
+        val ambientSwayRaw = parseFloatInRange("ambient_sway", 0f..2f, "Balanceo")
+        val snowflakeDropSpeedRaw = parseFloatInRange("snowflake_drop_speed", 0.5f..2f, "Velocidad de caída")
+        val snowflakeStyleRaw = map["snowflake_style"].asStringOrNull()
+        if (numericError != null) return AppearanceParse.Error(numericError!!)
 
         val color = colorRaw?.let {
             ColorMode.fromYaml(it)
@@ -349,6 +424,15 @@ object ConfigYaml {
                 ?: return AppearanceParse.Error("Velocidad de fondo desconocida: `$it`")
         }
 
+        val ambientRotationDirection = ambientRotationDirectionRaw?.let {
+            AmbientRotationDirection.fromYaml(it)
+                ?: return AppearanceParse.Error("Sentido de giro desconocido: `$it`")
+        }
+        val snowflakeStyle = snowflakeStyleRaw?.let {
+            SnowflakeStyle.fromYaml(it)
+                ?: return AppearanceParse.Error("Estilo de copo desconocido: `$it`")
+        }
+
         val overrides = AppearanceOverrides(
             colorMode = color,
             themeMode = theme,
@@ -363,6 +447,15 @@ object ConfigYaml {
             ambientBackground = ambientBackground,
             ambientSpeed = ambientSpeed,
             festiveMode = festiveModeRaw,
+            ambientFigureCount = ambientFigureCountRaw,
+            snowflakeMultiplier = snowflakeMultiplierRaw,
+            ambientScale = ambientScaleRaw,
+            ambientOpacity = ambientOpacityRaw,
+            ambientRotationSpeed = ambientRotationSpeedRaw,
+            ambientRotationDirection = ambientRotationDirection,
+            ambientSway = ambientSwayRaw,
+            snowflakeDropSpeed = snowflakeDropSpeedRaw,
+            snowflakeStyle = snowflakeStyle,
         )
         val defaults = AppearanceOptions()
         return AppearanceParse.Ok(

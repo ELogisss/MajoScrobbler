@@ -24,14 +24,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.elogisss.majoscrobbler.appearance.AmbientBackground
+import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
+import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
+import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import java.time.LocalDate
 
 /**
  * Alfa máximo del fondo ambiental (NORMAL). Medido con los esquemas propios de `Theme.kt`:
@@ -51,12 +55,11 @@ const val SLOW_AMBIENT_TIME_SCALE = 0.55f
 const val NORMAL_AMBIENT_TIME_SCALE = 1f
 
 /** Grosor del trazo de los copos de nieve, en coordenadas normalizadas 0..1. */
-const val SNOWFLAKE_STROKE_WIDTH = 0.045f
+const val SNOWFLAKE_STROKE_WIDTH = 0.09f
 
 private const val SNOWFLAKE_ARMS = 6
 private const val SNOWFLAKE_ARM_LENGTH = 0.44f
 private const val SNOWFLAKE_BRANCH_ANGLE_RADIANS = 0.61f
-private const val SNOWFLAKE_PATH_COUNT = 5
 
 /** Estilo de las formas del fondo ambiental. */
 enum class AmbientShapeStyle {
@@ -76,7 +79,15 @@ private const val AMBIENT_UPDATE_INTERVAL_MILLIS = 250L
 
 private const val DRIFT_SPEED_X = 0.42f
 private const val DRIFT_SPEED_Y = 0.33f
-private const val ROTATION_SPEED = 0.22f
+private const val ROTATION_SPEED = 12f
+private const val SWAY_SPEED = 0.8f
+
+const val MIN_AMBIENT_FIGURES = 1
+const val MAX_AMBIENT_FIGURES = 10
+const val MIN_SNOWFLAKE_MULTIPLIER = 0.1f
+const val MAX_SNOWFLAKE_MULTIPLIER = 2f
+const val SNOWFLAKE_MULTIPLIER_STEP = 0.1f
+const val SNOWFLAKE_BASE_COUNT = 30
 
 /** Descripción pura de una figura: dónde nace, tamaño relativo, fase y ritmo. */
 data class AmbientFigureSpec(
@@ -88,7 +99,8 @@ data class AmbientFigureSpec(
     val driftX: Float,
     val driftY: Float,
     val phaseRadians: Float,
-    val rotationAmplitudeDegrees: Float,
+    val spinSpeed: Float = 1f,
+    val alternatingSign: Float = 1f,
 )
 
 /** Posición y giro calculados para una figura en un instante dado (segundos). */
@@ -98,73 +110,35 @@ data class AmbientFigureFrame(
     val rotationDegrees: Float,
 )
 
+private fun fractional(value: Float): Float = value - kotlin.math.floor(value)
+
+private fun figureSpec(index: Int): AmbientFigureSpec {
+    val h1 = fractional(index * 0.6180339f + 0.13f)
+    val h2 = fractional(index * 0.4142135f + 0.29f)
+    val h3 = fractional(index * 0.2718281f + 0.41f)
+    val h4 = fractional(index * 0.1414213f + 0.07f)
+    return AmbientFigureSpec(
+        shapeIndex = index % 5,
+        colorIndex = index % 3,
+        baseX = 0.15f + h1 * 0.70f,
+        baseY = 0.16f + h2 * 0.68f,
+        sizeFraction = 0.24f + h3 * 0.10f,
+        driftX = 0.05f + h4 * 0.03f,
+        driftY = 0.04f + fractional(h4 + 0.3f) * 0.03f,
+        phaseRadians = index * 1.3f,
+        spinSpeed = 0.6f + h3 * 0.8f,
+        alternatingSign = if (index % 2 == 0) 1f else -1f,
+    )
+}
+
 /**
- * Figuras ordenadas del fondo: las primeras 3 se usan en SUBTLE y las 5 en NORMAL. Las formas
- * se eligen de MaterialShapes (Cookie9Sided, Clover4Leaf, Sunny, Flower, Puffy) y los colores
- * de los contenedores primary/tertiary/secondary del esquema.
+ * Figuras ordenadas del fondo según la cantidad configurada (1..10). Las formas se eligen de
+ * MaterialShapes (Cookie9Sided, Clover4Leaf, Sunny, Flower, Puffy) y los colores de los
+ * contenedores primary/tertiary/secondary del esquema.
  */
-val AmbientFigureSpecs: List<AmbientFigureSpec> = listOf(
-    AmbientFigureSpec(
-        shapeIndex = 0,
-        colorIndex = 0,
-        baseX = 0.15f,
-        baseY = 0.18f,
-        sizeFraction = 0.34f,
-        driftX = 0.06f,
-        driftY = 0.05f,
-        phaseRadians = 0.3f,
-        rotationAmplitudeDegrees = 10f,
-    ),
-    AmbientFigureSpec(
-        shapeIndex = 1,
-        colorIndex = 1,
-        baseX = 0.85f,
-        baseY = 0.16f,
-        sizeFraction = 0.28f,
-        driftX = 0.05f,
-        driftY = 0.06f,
-        phaseRadians = 1.7f,
-        rotationAmplitudeDegrees = -12f,
-    ),
-    AmbientFigureSpec(
-        shapeIndex = 2,
-        colorIndex = 2,
-        baseX = 0.18f,
-        baseY = 0.80f,
-        sizeFraction = 0.32f,
-        driftX = 0.06f,
-        driftY = 0.05f,
-        phaseRadians = 2.9f,
-        rotationAmplitudeDegrees = 10f,
-    ),
-    AmbientFigureSpec(
-        shapeIndex = 3,
-        colorIndex = 0,
-        baseX = 0.82f,
-        baseY = 0.78f,
-        sizeFraction = 0.26f,
-        driftX = 0.07f,
-        driftY = 0.04f,
-        phaseRadians = 4.2f,
-        rotationAmplitudeDegrees = -14f,
-    ),
-    AmbientFigureSpec(
-        shapeIndex = 4,
-        colorIndex = 1,
-        baseX = 0.52f,
-        baseY = 0.48f,
-        sizeFraction = 0.22f,
-        driftX = 0.08f,
-        driftY = 0.06f,
-        phaseRadians = 5.4f,
-        rotationAmplitudeDegrees = 12f,
-    ),
-)
-/** Lista de figuras para un modo; OFF devuelve lista vacía. */
-fun ambientFiguresFor(mode: AmbientBackground): List<AmbientFigureSpec> = when (mode) {
-    AmbientBackground.OFF -> emptyList()
-    AmbientBackground.SUBTLE -> AmbientFigureSpecs.take(3)
-    AmbientBackground.NORMAL -> AmbientFigureSpecs
+fun ambientFiguresFor(count: Int): List<AmbientFigureSpec> {
+    val safeCount = count.coerceIn(MIN_AMBIENT_FIGURES, MAX_AMBIENT_FIGURES)
+    return List(safeCount) { index -> figureSpec(index) }
 }
 
 fun ambientAlphaFor(mode: AmbientBackground): Float = when (mode) {
@@ -195,26 +169,165 @@ fun ambientShouldAnimate(
  * determinista: la escala (tamaño) es siempre `spec.sizeFraction`, nunca cambia con el tiempo.
  * Sin allocations por frame.
  */
-fun ambientFigureX(spec: AmbientFigureSpec, timeSeconds: Float): Float {
+fun ambientFigureX(
+    spec: AmbientFigureSpec,
+    timeSeconds: Float,
+    swayScale: Float = 1f,
+): Float {
     val angle = timeSeconds * DRIFT_SPEED_X + spec.phaseRadians
-    return spec.baseX + sin(angle) * spec.driftX
+    return spec.baseX + sin(angle) * spec.driftX * swayScale
 }
 
-fun ambientFigureY(spec: AmbientFigureSpec, timeSeconds: Float): Float {
+fun ambientFigureY(
+    spec: AmbientFigureSpec,
+    timeSeconds: Float,
+    swayScale: Float = 1f,
+): Float {
     val angle = timeSeconds * DRIFT_SPEED_Y + spec.phaseRadians
-    return spec.baseY + cos(angle) * spec.driftY
+    return spec.baseY + cos(angle) * spec.driftY * swayScale
 }
 
-fun ambientFigureRotation(spec: AmbientFigureSpec, timeSeconds: Float): Float {
-    val angle = timeSeconds * ROTATION_SPEED + spec.phaseRadians
-    return sin(angle) * spec.rotationAmplitudeDegrees
+private fun normalizeDegrees(degrees: Float): Float =
+    ((degrees % 360f) + 360f) % 360f
+
+fun ambientFigureRotation(
+    spec: AmbientFigureSpec,
+    timeSeconds: Float,
+    rotationSpeed: Float = 1f,
+    direction: AmbientRotationDirection = AmbientRotationDirection.ALTERNATING,
+    hasAnimations: Boolean = true,
+): Float {
+    val signed = when (direction) {
+        AmbientRotationDirection.CLOCKWISE -> 1f
+        AmbientRotationDirection.COUNTERCLOCKWISE -> -1f
+        AmbientRotationDirection.ALTERNATING -> spec.alternatingSign
+    }
+    val baseDegrees = spec.phaseRadians * 57.2958f
+    if (!hasAnimations) return normalizeDegrees(baseDegrees)
+    val delta = timeSeconds * ROTATION_SPEED * spec.spinSpeed * rotationSpeed * signed
+    return normalizeDegrees(baseDegrees + delta)
 }
 
-fun ambientFigureFrame(spec: AmbientFigureSpec, timeSeconds: Float): AmbientFigureFrame =
+data class SnowflakeSpec(
+    val variant: Int,
+    val colorIndex: Int,
+    val baseX: Float,
+    val baseY: Float,
+    val phaseRadians: Float,
+    val fallSpeed: Float,
+    val swayAmplitude: Float,
+    val sizeFraction: Float,
+    val spinSpeed: Float,
+    val alternatingSign: Float,
+)
+
+data class SnowflakeFrame(
+    val x: Float,
+    val y: Float,
+    val rotationDegrees: Float,
+)
+
+/** Cantidad de copos para un multiplicador 0.1..2.0 (paso 0.1) sobre una base de 30. */
+fun snowflakeCountFor(multiplier: Float): Int {
+    val clamped = multiplier.coerceIn(MIN_SNOWFLAKE_MULTIPLIER, MAX_SNOWFLAKE_MULTIPLIER)
+    val tenths = (clamped / SNOWFLAKE_MULTIPLIER_STEP).roundToInt()
+        .coerceIn(1, (MAX_SNOWFLAKE_MULTIPLIER / SNOWFLAKE_MULTIPLIER_STEP).roundToInt())
+    return tenths * (SNOWFLAKE_BASE_COUNT * SNOWFLAKE_MULTIPLIER_STEP).roundToInt()
+}
+
+private fun snowflakeSpec(index: Int, style: SnowflakeStyle): SnowflakeSpec {
+    val variant = when (style) {
+        SnowflakeStyle.DOT -> 0
+        SnowflakeStyle.STAR -> 1
+        SnowflakeStyle.CLASSIC -> 2
+        SnowflakeStyle.MIXED -> index % 3
+    }
+    val h1 = fractional(index * 0.7548777f + 0.19f)
+    val h2 = fractional(index * 0.5698403f + 0.37f)
+    val h3 = fractional(index * 0.3247179f + 0.61f)
+    val h4 = fractional(index * 0.2236068f + 0.43f)
+    return SnowflakeSpec(
+        variant = variant,
+        colorIndex = index % 3,
+        baseX = 0.04f + h1 * 0.92f,
+        baseY = h2,
+        phaseRadians = index * 1.17f,
+        fallSpeed = 0.04f + h3 * 0.06f,
+        swayAmplitude = 0.01f + h4 * 0.025f,
+        sizeFraction = 0.015f + fractional(h1 + 0.5f) * 0.015f,
+        spinSpeed = 0.5f + h2 * 1.0f,
+        alternatingSign = if (index % 2 == 0) 1f else -1f,
+    )
+}
+
+/**
+ * Copos deterministas por índice: mover el multiplicador añade o quita copos sin recolocar los
+ * existentes. `multiplier` se conserva en la firma para el llamador; la cantidad ya viene en
+ * `count`.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun snowflakesFor(
+    count: Int,
+    style: SnowflakeStyle,
+    multiplier: Float = 1f,
+): List<SnowflakeSpec> {
+    val safeCount = count.coerceIn(0, snowflakeCountFor(MAX_SNOWFLAKE_MULTIPLIER))
+    return List(safeCount) { index -> snowflakeSpec(index, style) }
+}
+
+fun snowflakeX(spec: SnowflakeSpec, timeSeconds: Float, swayScale: Float): Float =
+    spec.baseX + sin(timeSeconds * SWAY_SPEED + spec.phaseRadians) * spec.swayAmplitude * swayScale
+
+fun snowflakeY(spec: SnowflakeSpec, timeSeconds: Float, dropSpeed: Float): Float =
+    ((spec.baseY + timeSeconds * spec.fallSpeed * dropSpeed) % 1.1f) - 0.05f
+
+fun snowflakeRotation(
+    spec: SnowflakeSpec,
+    timeSeconds: Float,
+    rotationDegreesPerSecond: Float,
+    direction: AmbientRotationDirection = AmbientRotationDirection.ALTERNATING,
+): Float {
+    val signed = when (direction) {
+        AmbientRotationDirection.CLOCKWISE -> 1f
+        AmbientRotationDirection.COUNTERCLOCKWISE -> -1f
+        AmbientRotationDirection.ALTERNATING -> spec.alternatingSign
+    }
+    return normalizeDegrees(
+        spec.phaseRadians * 57.2958f +
+            timeSeconds * rotationDegreesPerSecond * spec.spinSpeed * signed,
+    )
+}
+
+fun snowflakeFrame(
+    spec: SnowflakeSpec,
+    timeSeconds: Float,
+    rotationDegreesPerSecond: Float,
+    dropSpeed: Float,
+    swayScale: Float,
+    direction: AmbientRotationDirection = AmbientRotationDirection.ALTERNATING,
+): SnowflakeFrame = SnowflakeFrame(
+    x = snowflakeX(spec, timeSeconds, swayScale),
+    y = snowflakeY(spec, timeSeconds, dropSpeed),
+    rotationDegrees = snowflakeRotation(spec, timeSeconds, rotationDegreesPerSecond, direction),
+)
+
+fun ambientFigureFrame(
+    spec: AmbientFigureSpec,
+    timeSeconds: Float,
+    rotationSpeed: Float = 1f,
+    direction: AmbientRotationDirection = AmbientRotationDirection.ALTERNATING,
+    hasAnimations: Boolean = true,
+): AmbientFigureFrame =
     AmbientFigureFrame(
         x = ambientFigureX(spec, timeSeconds),
         y = ambientFigureY(spec, timeSeconds),
-        rotationDegrees = ambientFigureRotation(spec, timeSeconds),
+        rotationDegrees = ambientFigureRotation(
+            spec = spec,
+            timeSeconds = timeSeconds,
+            rotationSpeed = rotationSpeed,
+            direction = direction,
+            hasAnimations = hasAnimations,
+        ),
     )
 
 /**
@@ -241,6 +354,8 @@ fun AmbientBackgroundLayer(
 ) {
     val scheme = MaterialTheme.colorScheme
     val mode = options.ambientBackground
+    val festive = resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue)
+    val shapeStyle = ambientShapeStyleFor(festive)
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -258,9 +373,19 @@ fun AmbientBackgroundLayer(
             inForeground = inForeground,
         )
 
-        val specs = remember(mode) { ambientFiguresFor(mode) }
-        val alpha = remember(mode) { ambientAlphaFor(mode) }
-        val festiveMode = options.festiveMode
+        val figureSpecs = remember(options.ambientFigureCount) {
+            ambientFiguresFor(options.ambientFigureCount)
+        }
+        val snowSpecs = remember(options.snowflakeMultiplier, options.snowflakeStyle) {
+            snowflakesFor(
+                count = snowflakeCountFor(options.snowflakeMultiplier),
+                style = options.snowflakeStyle,
+                multiplier = options.snowflakeMultiplier,
+            )
+        }
+        val alpha = remember(mode, options.ambientOpacity) {
+            effectiveAmbientAlpha(mode, options.ambientOpacity)
+        }
         val colorInts = remember(
             scheme.primaryContainer,
             scheme.tertiaryContainer,
@@ -272,7 +397,7 @@ fun AmbientBackgroundLayer(
                 scheme.secondaryContainer.toArgb(),
             )
         }
-        val shapes = rememberAmbientPaths(festiveMode)
+        val shapes = rememberAmbientPaths(shapeStyle)
         val androidPaths = remember(shapes) { shapes.map { it.asAndroidPath() } }
         val timeScale = remember(options.ambientSpeed) {
             if (options.ambientSpeed == AmbientSpeed.SLOW) SLOW_AMBIENT_TIME_SCALE else NORMAL_AMBIENT_TIME_SCALE
@@ -283,17 +408,30 @@ fun AmbientBackgroundLayer(
             factory = { context -> AmbientShapesView(context) },
             update = { view ->
                 view.configure(
+                    renderMode = shapeStyle,
                     paths = androidPaths,
                     colors = colorInts,
-                    specs = specs,
+                    figureSpecs = if (shapeStyle == AmbientShapeStyle.MATERIAL_SHAPES) figureSpecs else emptyList(),
+                    snowflakeSpecs = if (shapeStyle == AmbientShapeStyle.SNOWFLAKES) snowSpecs else emptyList(),
                     alpha = alpha,
                     animate = animate,
                     timeScale = timeScale,
-                    useStroke = festiveMode,
+                    scale = options.ambientScale,
+                    rotationSpeed = options.ambientRotationSpeed,
+                    rotationDirection = options.ambientRotationDirection,
+                    sway = options.ambientSway,
+                    dropSpeed = options.snowflakeDropSpeed,
                 )
             },
         )
     }
+}
+
+/** Alfa efectivo del fondo: OFF no dibuja y el resto queda dentro del límite de contraste. */
+fun effectiveAmbientAlpha(mode: AmbientBackground, opacity: Float): Float {
+    if (mode == AmbientBackground.OFF) return 0f
+    val safe = if (opacity.isFinite()) opacity else 0.05f
+    return safe.coerceIn(0.02f, MAX_AMBIENT_ALPHA)
 }
 
 /**
@@ -308,12 +446,18 @@ private class AmbientShapesView(context: Context) : View(context) {
     }
     private var paths: List<android.graphics.Path> = emptyList()
     private var colors: IntArray = IntArray(0)
-    private var specs: List<AmbientFigureSpec> = emptyList()
+    private var figureSpecs: List<AmbientFigureSpec> = emptyList()
+    private var snowflakeSpecs: List<SnowflakeSpec> = emptyList()
+    private var renderMode: AmbientShapeStyle = AmbientShapeStyle.MATERIAL_SHAPES
     private var alpha: Float = 0f
     private var timeScale: Float = 1f
     private var timeSeconds: Float = STATIC_AMBIENT_TIME_SECONDS
     private var shouldAnimate: Boolean = false
-    private var useStroke: Boolean = false
+    private var scale: Float = 1f
+    private var rotationSpeed: Float = 1f
+    private var rotationDirection: AmbientRotationDirection = AmbientRotationDirection.ALTERNATING
+    private var sway: Float = 1f
+    private var dropSpeed: Float = 1f
     private var running: Boolean = false
     private var baseElapsedRealtimeNanos: Long = 0L
     private var baseTimeSeconds: Float = STATIC_AMBIENT_TIME_SECONDS
@@ -329,21 +473,33 @@ private class AmbientShapesView(context: Context) : View(context) {
     }
 
     fun configure(
+        renderMode: AmbientShapeStyle,
         paths: List<android.graphics.Path>,
         colors: IntArray,
-        specs: List<AmbientFigureSpec>,
+        figureSpecs: List<AmbientFigureSpec>,
+        snowflakeSpecs: List<SnowflakeSpec>,
         alpha: Float,
         animate: Boolean,
         timeScale: Float,
-        useStroke: Boolean,
+        scale: Float,
+        rotationSpeed: Float,
+        rotationDirection: AmbientRotationDirection,
+        sway: Float,
+        dropSpeed: Float,
     ) {
+        this.renderMode = renderMode
         this.paths = paths
         this.colors = colors
-        this.specs = specs
+        this.figureSpecs = figureSpecs
+        this.snowflakeSpecs = snowflakeSpecs
         this.alpha = alpha
         this.timeScale = timeScale
         this.shouldAnimate = animate
-        this.useStroke = useStroke
+        this.scale = scale
+        this.rotationSpeed = rotationSpeed
+        this.rotationDirection = rotationDirection
+        this.sway = sway
+        this.dropSpeed = dropSpeed
         if (animate) {
             start()
         } else {
@@ -378,23 +534,42 @@ private class AmbientShapesView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (specs.isEmpty() || paths.isEmpty() || colors.isEmpty()) return
+        if (colors.isEmpty()) return
         val widthPx = width.toFloat()
         val heightPx = height.toFloat()
         val minSide = minOf(widthPx, heightPx)
         val alphaInt = (alpha * 255f).roundToInt().coerceIn(0, 255)
-        paint.style = if (useStroke) Paint.Style.STROKE else Paint.Style.FILL
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
-        paint.strokeWidth = if (useStroke) SNOWFLAKE_STROKE_WIDTH else 0f
-        for (index in specs.indices) {
-            val spec = specs[index]
-            val shape = paths[spec.shapeIndex]
-            val color = colors[spec.colorIndex]
-            val side = minSide * spec.sizeFraction
-            val centerX = ambientFigureX(spec, timeSeconds) * widthPx
-            val centerY = ambientFigureY(spec, timeSeconds) * heightPx
-            val rotation = ambientFigureRotation(spec, timeSeconds)
+        when (renderMode) {
+            AmbientShapeStyle.MATERIAL_SHAPES -> drawFigures(canvas, widthPx, heightPx, minSide, alphaInt)
+            AmbientShapeStyle.SNOWFLAKES -> drawSnowflakes(canvas, widthPx, heightPx, minSide, alphaInt)
+        }
+    }
+
+    private fun drawFigures(
+        canvas: Canvas,
+        widthPx: Float,
+        heightPx: Float,
+        minSide: Float,
+        alphaInt: Int,
+    ) {
+        if (figureSpecs.isEmpty() || paths.isEmpty()) return
+        paint.style = Paint.Style.FILL
+        paint.strokeWidth = 0f
+        for (index in figureSpecs.indices) {
+            val spec = figureSpecs[index]
+            val shape = paths[spec.shapeIndex % paths.size]
+            val color = colors[spec.colorIndex % colors.size]
+            val side = minSide * spec.sizeFraction * scale
+            val centerX = ambientFigureX(spec, timeSeconds, sway) * widthPx
+            val centerY = ambientFigureY(spec, timeSeconds, sway) * heightPx
+            val rotation = ambientFigureRotation(
+                spec = spec,
+                timeSeconds = timeSeconds,
+                rotationSpeed = rotationSpeed,
+                direction = rotationDirection,
+            )
             paint.color = color
             // Después de color: asignar color sobrescribe el alfa del Paint.
             paint.alpha = alphaInt
@@ -407,10 +582,52 @@ private class AmbientShapesView(context: Context) : View(context) {
             canvas.restore()
         }
     }
+
+    private fun drawSnowflakes(
+        canvas: Canvas,
+        widthPx: Float,
+        heightPx: Float,
+        minSide: Float,
+        alphaInt: Int,
+    ) {
+        if (snowflakeSpecs.isEmpty() || paths.isEmpty()) return
+        for (index in snowflakeSpecs.indices) {
+            val spec = snowflakeSpecs[index]
+            val x = snowflakeX(spec, timeSeconds, sway)
+            val y = snowflakeY(spec, timeSeconds, dropSpeed)
+            val rotation = snowflakeRotation(
+                spec = spec,
+                timeSeconds = timeSeconds,
+                rotationDegreesPerSecond = ROTATION_SPEED * rotationSpeed,
+                direction = rotationDirection,
+            )
+            val color = colors[spec.colorIndex % colors.size]
+            val side = (minSide * spec.sizeFraction * scale).coerceAtLeast(2f)
+            val centerX = x * widthPx
+            val centerY = y * heightPx
+            paint.color = color
+            paint.alpha = alphaInt
+            canvas.save()
+            canvas.translate(centerX, centerY)
+            canvas.rotate(rotation)
+            if (spec.variant == 0) {
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(0f, 0f, side * 0.22f, paint)
+            } else {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = SNOWFLAKE_STROKE_WIDTH
+                val path = paths[spec.variant % paths.size]
+                canvas.scale(side, side)
+                canvas.translate(-0.5f, -0.5f)
+                canvas.drawPath(path, paint)
+            }
+            canvas.restore()
+        }
+    }
 }
 @Composable
-private fun rememberAmbientPaths(festiveMode: Boolean): List<Path> =
-    when (ambientShapeStyleFor(festiveMode)) {
+private fun rememberAmbientPaths(style: AmbientShapeStyle): List<Path> =
+    when (style) {
         AmbientShapeStyle.SNOWFLAKES -> remember { snowflakePaths() }
         AmbientShapeStyle.MATERIAL_SHAPES -> rememberMaterialShapePaths()
     }
@@ -428,8 +645,9 @@ private fun rememberMaterialShapePaths(): List<Path> {
     }
 }
 
-private fun snowflakePaths(): List<Path> = List(SNOWFLAKE_PATH_COUNT) { variant ->
-    buildSnowflakePath(variant)
+/** Paths de copo: índice 0 es el punto (no se usa path), 1 estrella y 2 con ramas. */
+private fun snowflakePaths(): List<Path> = List(3) { variant ->
+    if (variant == 0) Path() else buildSnowflakePath(variant)
 }
 
 private fun buildSnowflakePath(variant: Int): Path {

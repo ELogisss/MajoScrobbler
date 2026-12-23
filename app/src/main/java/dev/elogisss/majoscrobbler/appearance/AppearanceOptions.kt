@@ -94,6 +94,50 @@ enum class AmbientBackground(val yamlName: String) {
     }
 }
 
+/** Modo del tema festivo (copos de nieve). */
+enum class FestiveMode(val yamlName: String) {
+    AUTO("auto"),
+    ON("on"),
+    OFF("off");
+
+    companion object {
+        fun fromYaml(value: String?): FestiveMode? =
+            entries.firstOrNull { it.yamlName.equals(value, ignoreCase = true) }
+    }
+}
+
+/** True si el tema festivo debe mostrarse en el mes indicado (1..12). */
+fun resolveFestiveSeason(mode: FestiveMode, month: Int): Boolean = when (mode) {
+    FestiveMode.AUTO -> month == 12
+    FestiveMode.ON -> true
+    FestiveMode.OFF -> false
+}
+
+/** Sentido de giro de las figuras y copos del fondo. */
+enum class AmbientRotationDirection(val yamlName: String) {
+    CLOCKWISE("clockwise"),
+    COUNTERCLOCKWISE("counterclockwise"),
+    ALTERNATING("alternating");
+
+    companion object {
+        fun fromYaml(value: String?): AmbientRotationDirection? =
+            entries.firstOrNull { it.yamlName.equals(value, ignoreCase = true) }
+    }
+}
+
+/** Variante de dibujo de los copos de nieve del fondo. */
+enum class SnowflakeStyle(val yamlName: String) {
+    STAR("star"),
+    CLASSIC("classic"),
+    DOT("dot"),
+    MIXED("mixed");
+
+    companion object {
+        fun fromYaml(value: String?): SnowflakeStyle? =
+            entries.firstOrNull { it.yamlName.equals(value, ignoreCase = true) }
+    }
+}
+
 /** Velocidad del fondo animado. */
 enum class AmbientSpeed(val yamlName: String) {
     SLOW("slow"),
@@ -143,5 +187,14 @@ data class AppearanceOptions(
     val hideNavOnScroll: Boolean = true,
     val ambientBackground: AmbientBackground = AmbientBackground.SUBTLE,
     val ambientSpeed: AmbientSpeed = AmbientSpeed.SLOW,
-    val festiveMode: Boolean = false,
+    val festiveMode: FestiveMode = FestiveMode.AUTO,
+    val ambientFigureCount: Int = 5,
+    val snowflakeMultiplier: Float = 1f,
+    val ambientScale: Float = 1f,
+    val ambientOpacity: Float = 0.05f,
+    val ambientRotationSpeed: Float = 1f,
+    val ambientRotationDirection: AmbientRotationDirection = AmbientRotationDirection.ALTERNATING,
+    val ambientSway: Float = 1f,
+    val snowflakeDropSpeed: Float = 1f,
+    val snowflakeStyle: SnowflakeStyle = SnowflakeStyle.MIXED,
 )

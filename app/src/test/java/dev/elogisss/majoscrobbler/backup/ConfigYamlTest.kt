@@ -1,14 +1,17 @@
 package dev.elogisss.majoscrobbler.backup
 
 import dev.elogisss.majoscrobbler.appearance.AmbientBackground
+import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
+import dev.elogisss.majoscrobbler.appearance.FestiveMode
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
+import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
@@ -157,7 +160,16 @@ class ConfigYamlTest {
             hideNavOnScroll = false,
             ambientBackground = AmbientBackground.NORMAL,
             ambientSpeed = AmbientSpeed.NORMAL,
-            festiveMode = true,
+            festiveMode = FestiveMode.ON,
+            ambientFigureCount = 9,
+            snowflakeMultiplier = 1.7f,
+            ambientScale = 1.4f,
+            ambientOpacity = 0.08f,
+            ambientRotationSpeed = 1.6f,
+            ambientRotationDirection = AmbientRotationDirection.COUNTERCLOCKWISE,
+            ambientSway = 0.7f,
+            snowflakeDropSpeed = 1.8f,
+            snowflakeStyle = SnowflakeStyle.CLASSIC,
         )
         val yaml = ConfigYaml.export(
             serverUrl = "https://maloja.example",
@@ -174,7 +186,16 @@ class ConfigYamlTest {
         assertTrue(yaml.contains("hide_nav_on_scroll: false"))
         assertTrue(yaml.contains("ambient_background: normal"))
         assertTrue(yaml.contains("ambient_speed: normal"))
-        assertTrue(yaml.contains("festive_mode: true"))
+        assertTrue(yaml.contains("festive_mode: 'on'"))
+        assertTrue(yaml.contains("ambient_figures: 9"))
+        assertTrue(yaml.contains("snowflake_multiplier: 1.7"))
+        assertTrue(yaml.contains("ambient_scale: 1.4"))
+        assertTrue(yaml.contains("ambient_opacity: 0.08"))
+        assertTrue(yaml.contains("ambient_rotation_speed: 1.6"))
+        assertTrue(yaml.contains("ambient_rotation_direction: counterclockwise"))
+        assertTrue(yaml.contains("ambient_sway: 0.7"))
+        assertTrue(yaml.contains("snowflake_drop_speed: 1.8"))
+        assertTrue(yaml.contains("snowflake_style: classic"))
         val parsed = ConfigYaml.parse(yaml)
         assertTrue(parsed is ConfigParseResult.Success)
         val config = (parsed as ConfigParseResult.Success).config
@@ -722,7 +743,7 @@ class ConfigYamlTest {
             hideNavOnScroll = false,
             ambientBackground = AmbientBackground.OFF,
             ambientSpeed = AmbientSpeed.NORMAL,
-            festiveMode = true,
+            festiveMode = FestiveMode.ON,
         )
         val legacy = """
             version: 1
@@ -763,6 +784,55 @@ class ConfigYamlTest {
         assertTrue(appearance.hideNavOnScroll)
         assertEquals(AmbientBackground.SUBTLE, appearance.ambientBackground)
         assertEquals(AmbientSpeed.SLOW, appearance.ambientSpeed)
-        assertFalse(appearance.festiveMode)
+        assertEquals(FestiveMode.AUTO, appearance.festiveMode)
+    }
+
+    @Test
+    fun festiveModeParsesLegacyBooleanAndStringValues() {
+        fun parseFestive(value: String): ConfigParseResult = ConfigYaml.parse(
+            """
+                version: 1
+                appearance:
+                  festive_mode: $value
+                rules: []
+            """.trimIndent(),
+        )
+
+        val legacyTrue = parseFestive("true") as ConfigParseResult.Success
+        assertEquals(FestiveMode.ON, legacyTrue.config.appearance!!.festiveMode)
+        val legacyFalse = parseFestive("false") as ConfigParseResult.Success
+        assertEquals(FestiveMode.AUTO, legacyFalse.config.appearance!!.festiveMode)
+        val off = parseFestive("'off'") as ConfigParseResult.Success
+        assertEquals(FestiveMode.OFF, off.config.appearance!!.festiveMode)
+        val quotedOn = parseFestive("'on'") as ConfigParseResult.Success
+        assertEquals(FestiveMode.ON, quotedOn.config.appearance!!.festiveMode)
+        assertTrue(parseFestive("siempre") is ConfigParseResult.Failure)
+    }
+
+    @Test
+    fun invalidAmbientNumbersAreRejected() {
+        fun parseField(line: String): ConfigParseResult = ConfigYaml.parse(
+            """
+                version: 1
+                appearance:
+                  $line
+                rules: []
+            """.trimIndent(),
+        )
+        for (line in listOf(
+            "ambient_figures: 0",
+            "ambient_figures: 11",
+            "snowflake_multiplier: -1",
+            "snowflake_multiplier: 5",
+            "ambient_scale: 5",
+            "ambient_opacity: .nan",
+            "ambient_opacity: .inf",
+            "ambient_rotation_speed: -1",
+            "ambient_sway: 5",
+            "snowflake_drop_speed: 0",
+            "ambient_scale: alto",
+        )) {
+            assertTrue("esperaba fallo para $line", parseField(line) is ConfigParseResult.Failure)
+        }
     }
 }
