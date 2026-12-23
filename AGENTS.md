@@ -100,7 +100,7 @@ MaterialExpressiveTheme(
 | Need | Use | Not |
 |---|---|---|
 | Buttons, five sizes | `Button(shapes = ButtonDefaults.shapes(), ...)` with `ButtonDefaults.ExtraSmallContainerHeight / MediumContainerHeight / LargeContainerHeight` (and the helpers `contentPaddingFor(size)`, `iconSizeFor(size)`, `iconSpacingFor(size)`, `textStyleFor(size)`) | one fixed-height button, all-caps, letter-spaced labels |
-| Single/multi choice group (period selector: week/month/year) | connected button group: `ToggleButton`s in a Row with `Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)` and the `ButtonGroupDefaults.connected*ButtonShapes()` shapes | `SegmentedButton` (deprecated) |
+| Single/multi choice group (period selector: week/month/year) | `OptionToggleGroup` (`ButtonGroup` + `ToggleButton`, `Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)` and `ButtonGroupDefaults.connected*ButtonShapes()`) | `SegmentedButton` (deprecated), loose buttons |
 | Button row that reacts when pressed | `ButtonGroup` | plain Row |
 | Primary action + menu | `SplitButton` | SplitButtonLayout (replaced) |
 | Menu of actions from a FAB | `FloatingActionButtonMenu` | hand-built speed dial |
@@ -185,3 +185,34 @@ Todas las pantallas comparten el estilo de Ajustes. Al crear o tocar una pantall
   pantallas centra su columna con `MaxContentWidth` (~840dp). El fondo ambiental ocupa todo.
 - Objetivos táctiles >= 48dp; estados vacío/carga/error con `LoadingIndicator` y contenedores
   tonales del tema.
+
+## 12. Defaults de UI del proyecto (obligatorio)
+
+Si el usuario no pide explícitamente otro estilo o cambio, usar los componentes y valores ya
+aplicados en el proyecto. No inventar variantes nuevas.
+
+- **Barras de progreso**: siempre las onduladas ("serpientes"):
+  `LinearWavyProgressIndicator` / `CircularWavyProgressIndicator`, con colores y `motionScheme`
+  del tema. Nunca barras planas (`LinearProgressIndicator` / `CircularProgressIndicator`) salvo
+  petición explícita.
+- **Opciones y selectores**: botones unidos en una sola fila con `OptionToggleGroup`
+  (`ButtonGroup` + `ToggleButton`, `ButtonGroupDefaults.ConnectedSpaceBetween` y
+  `connectedLeadingButtonShapes` / `connectedMiddleButtonShapes` /
+  `connectedTrailingButtonShapes`). Conservar la animación de ancho al pulsar, el morphing de
+  formas y los tamaños mínimos ya definidos. No separar en botones sueltos ni usar
+  `SegmentedButton`. Si las etiquetas no caben, `OptionToggleGroup` ya reparte filas.
+- **Filas de acciones**: botones conectados con `ButtonGroup` y sus formas/animaciones por
+  defecto; no botones independientes cuando forman una opción única.
+- **Iconos**: `ShapedIconBadge` de 48dp con forma de `MaterialShapes`
+  (`badgeShapeFor(index)`, `badgeToneFor(index)`), nunca un círculo, un cuadrado simple ni un
+  icono suelto para categorías/acciones. Portadas con `MaterialShapes.Cookie9Sided`; avatares
+  con `Cookie4Sided`.
+- **Páginas y pantallas nuevas**: estilo Android 17 / Material 3 Expressive "por bloques":
+  `PageHeader`, `SectionLabel`, bloques `TonalCard` o listas `ListGroup` / `ListRow` con
+  `surfaceContainer`. Separación tonal, sin bordes ni sombras. Fondo transparente para que lo
+  pinte el fondo ambiental y `LocalBottomBarInset` como padding inferior en listas con scroll.
+- **Tamaños, formas y animaciones**: usar los defaults de los componentes del proyecto
+  (`ButtonDefaults.MinHeight`, `ToggleButtonDefaults`, `motionScheme`, `ShapedIconBadge` 48dp,
+  iconos 24dp/16dp donde ya se usan). No fijar tamaños, duraciones ni radios nuevos sin motivo.
+- **Excepciones**: solo cambiar un default si el usuario lo pide explícitamente o la pantalla lo
+  exige; explicar el motivo en el resumen o PR.
