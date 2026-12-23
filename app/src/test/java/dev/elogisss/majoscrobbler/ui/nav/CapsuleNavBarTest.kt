@@ -52,6 +52,13 @@ class CapsuleNavBarTest {
         assertEquals(56f, stackedPillWidth(40.dp).value, 0.0001f)
         assertEquals(76f, stackedPillWidth(60.dp).value, 0.0001f)
     }
+
+    @Test
+    fun stackedLabelHeightFitsInside48dpPillAtLargeFontScales() {
+        assertEquals(16f, stackedLabelHeightBudget(16.dp).value, 0.0001f)
+        assertEquals(22f, stackedLabelHeightBudget(40.dp).value, 0.0001f)
+        assertEquals(22f, stackedLabelHeightBudget(22.dp).value, 0.0001f)
+    }
     @Test
     fun selectionWeightFollowsContinuousPagerPosition() {
         assertEquals(1f, tabSelectionWeight(position = 1f, index = 1), 0.0001f)

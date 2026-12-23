@@ -178,6 +178,17 @@ internal fun stackedPillWidth(
     horizontalPadding: Dp = CapsuleVerticalPillHorizontalPadding,
 ): Dp = maxOf(CapsulePillMinWidth, smallLabelWidth + horizontalPadding * 2)
 
+/** Alto máximo de la etiqueta apilada para que icono + hueco + texto quepan en 48dp. */
+internal fun stackedLabelHeightBudget(
+    smallLabelHeight: Dp,
+    pillHeight: Dp = CapsulePillHeight,
+    iconSize: Dp = CapsuleIconSize,
+    gap: Dp = CapsuleStackedLabelGap,
+): Dp = minOf(
+    smallLabelHeight,
+    (pillHeight - iconSize - gap).coerceAtLeast(0.dp),
+)
+
 /** Cómo colocar las pestañas en la cápsula horizontal según el ancho disponible. */
 enum class CapsuleHorizontalLayout {
     ROW,
@@ -424,6 +435,12 @@ fun CapsuleNavBar(
     val labelMetrics = rememberCapsuleLabelMetrics()
     val labelStyle = MaterialTheme.typography.labelLarge
     val smallLabelStyle = MaterialTheme.typography.labelSmall
+    val stackedLabelHeight = stackedLabelHeightBudget(labelMetrics.smallHeight)
+    val stackedLabelFitScale = if (labelMetrics.smallHeight > 0.dp) {
+        (stackedLabelHeight / labelMetrics.smallHeight).coerceIn(0f, 1f)
+    } else {
+        1f
+    }
     val isVertical = orientation == CapsuleOrientation.VERTICAL
     val verticalFit = remember(orientation, verticalMaxHeight, labelMetrics, labelMode) {
         if (isVertical && verticalMaxHeight != Dp.Unspecified) {
@@ -679,7 +696,7 @@ fun CapsuleNavBar(
                                         Box(
                                             modifier = Modifier
                                                 .width(visual.smallLabelWidth)
-                                                .height(labelMetrics.smallHeight * visual.reveal),
+                                                .height(stackedLabelHeight * visual.reveal),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
@@ -692,7 +709,8 @@ fun CapsuleNavBar(
                                                     .requiredWidth(visual.smallLabelWidth)
                                                     .requiredHeight(labelMetrics.smallHeight)
                                                     .graphicsLayer {
-                                                        val labelScale = 0.7f + 0.3f * visual.reveal
+                                                        val labelScale =
+                                                            (0.7f + 0.3f * visual.reveal) * stackedLabelFitScale
                                                         alpha = visual.reveal
                                                         scaleX = labelScale
                                                         scaleY = labelScale
