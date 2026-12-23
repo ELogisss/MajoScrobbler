@@ -143,7 +143,8 @@ están en `.gitignore`.
 
 ## CI
 
-`.github/workflows/ci.yml` se ejecuta solo en `push` a `main`:
+`.github/workflows/ci.yml` se ejecuta en `push` (cualquier rama o tag), `pull_request` y
+revisiones de PR (`pull_request_review`):
 
 1. Checkout.
 2. JDK 17 (Temurin) y Gradle setup.
