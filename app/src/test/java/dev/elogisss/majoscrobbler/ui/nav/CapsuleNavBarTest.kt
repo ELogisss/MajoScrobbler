@@ -7,6 +7,52 @@ import org.junit.Test
 
 class CapsuleNavBarTest {
     @Test
+    fun horizontalCapsulePrefersRowThenStackThenScroll() {
+        val labels = listOf(60.dp, 60.dp, 60.dp, 60.dp)
+        val small = listOf(40.dp, 40.dp, 40.dp, 40.dp)
+        assertEquals(
+            CapsuleHorizontalLayout.ROW,
+            fitHorizontalCapsule(labels, small, TabLabelMode.ALWAYS, false, 500.dp),
+        )
+        assertEquals(
+            CapsuleHorizontalLayout.STACKED,
+            fitHorizontalCapsule(labels, small, TabLabelMode.ALWAYS, false, 300.dp),
+        )
+        assertEquals(
+            CapsuleHorizontalLayout.STACKED_SCROLL,
+            fitHorizontalCapsule(labels, small, TabLabelMode.ALWAYS, false, 200.dp),
+        )
+        assertEquals(
+            CapsuleHorizontalLayout.ROW,
+            fitHorizontalCapsule(labels, small, TabLabelMode.NEVER, false, 100.dp),
+        )
+        assertEquals(
+            CapsuleHorizontalLayout.ROW,
+            fitHorizontalCapsule(labels, small, TabLabelMode.AUTO, true, 100.dp),
+        )
+    }
+
+    @Test
+    fun activeOnlyUsesWidestLabelAsWorstCase() {
+        val labels = listOf(60.dp, 20.dp, 20.dp, 20.dp)
+        val small = listOf(40.dp, 40.dp, 40.dp, 40.dp)
+        assertEquals(
+            CapsuleHorizontalLayout.STACKED,
+            fitHorizontalCapsule(labels, small, TabLabelMode.ACTIVE_ONLY, false, 280.dp),
+        )
+        assertEquals(
+            CapsuleHorizontalLayout.ROW,
+            fitHorizontalCapsule(labels, small, TabLabelMode.ACTIVE_ONLY, false, 300.dp),
+        )
+    }
+
+    @Test
+    fun stackedPillWidthKeeps48dpMinimum() {
+        assertEquals(48f, stackedPillWidth(10.dp).value, 0.0001f)
+        assertEquals(56f, stackedPillWidth(40.dp).value, 0.0001f)
+        assertEquals(76f, stackedPillWidth(60.dp).value, 0.0001f)
+    }
+    @Test
     fun selectionWeightFollowsContinuousPagerPosition() {
         assertEquals(1f, tabSelectionWeight(position = 1f, index = 1), 0.0001f)
         assertEquals(0f, tabSelectionWeight(position = 1f, index = 3), 0.0001f)

@@ -170,6 +170,66 @@ fun verticalCapsuleWidth(maxLabelWidth: Dp, showLabels: Boolean): Dp {
     return pillWidth + CapsulePadding * 2
 }
 
+/** Ancho de la píldora apilada (icono arriba, etiqueta pequeña debajo). */
+internal fun stackedPillWidth(
+    smallLabelWidth: Dp,
+    horizontalPadding: Dp = CapsuleVerticalPillHorizontalPadding,
+): Dp = maxOf(CapsulePillMinWidth, smallLabelWidth + horizontalPadding * 2)
+
+/** Cómo colocar las pestañas en la cápsula horizontal según el ancho disponible. */
+enum class CapsuleHorizontalLayout {
+    ROW,
+    STACKED,
+    STACKED_SCROLL,
+}
+
+/**
+ * Decide el layout horizontal:
+ * - sin etiquetas (NEVER o AUTO ultranarrow) siempre fila;
+ * - si la fila con icono+etiqueta cabe en `availableWidth`, fila;
+ * - si no, todas las pestañas apiladas con etiqueta `labelSmall`; scroll solo si ni así cabe.
+ */
+internal fun fitHorizontalCapsule(
+    labelWidths: List<Dp>,
+    smallLabelWidths: List<Dp>,
+    labelMode: TabLabelMode,
+    ultraNarrow: Boolean,
+    availableWidth: Dp,
+    spacing: Dp = CapsuleItemSpacing,
+    padding: Dp = CapsulePadding,
+    minPillWidth: Dp = CapsulePillMinWidth,
+    pillHorizontalPadding: Dp = CapsuleVerticalPillHorizontalPadding,
+): CapsuleHorizontalLayout {
+    val count = labelWidths.size
+    if (count == 0) return CapsuleHorizontalLayout.ROW
+    if (labelMode == TabLabelMode.NEVER || (labelMode == TabLabelMode.AUTO && ultraNarrow)) {
+        return CapsuleHorizontalLayout.ROW
+    }
+    val baseWidth = minPillWidth * count + spacing * (count - 1) + padding * 2
+    val labelExtra = when (labelMode) {
+        TabLabelMode.NEVER -> 0.dp
+        TabLabelMode.ALWAYS -> {
+            var extra = 0.dp
+            for (width in labelWidths) extra += CapsuleLabelGap + width
+            extra
+        }
+        TabLabelMode.ACTIVE_ONLY, TabLabelMode.AUTO ->
+            CapsuleLabelGap + (labelWidths.maxOrNull() ?: 0.dp)
+    }
+    if (baseWidth + labelExtra <= availableWidth) return CapsuleHorizontalLayout.ROW
+
+    var stackedWidth = padding * 2 + spacing * (count - 1)
+    for (index in 0 until count) {
+        val smallWidth = smallLabelWidths.getOrElse(index) { 0.dp }
+        stackedWidth += stackedPillWidth(smallWidth, pillHorizontalPadding)
+    }
+    return if (stackedWidth <= availableWidth) {
+        CapsuleHorizontalLayout.STACKED
+    } else {
+        CapsuleHorizontalLayout.STACKED_SCROLL
+    }
+}
+
 /** Métrica de los nombres de pestaña medidos con el estilo actual del tema. */
 internal data class CapsuleLabelMetrics(
     val labels: List<String>,
