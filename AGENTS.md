@@ -203,6 +203,9 @@ aplicados en el proyecto. No inventar variantes nuevas.
   `SegmentedButton`. Si las etiquetas no caben, `OptionToggleGroup` ya reparte filas.
 - **Filas de acciones**: botones conectados con `ButtonGroup` y sus formas/animaciones por
   defecto; no botones independientes cuando forman una opción única.
+- **Checkboxes y toggles de fila**: si es posible, toda la fila debe ser pulsable para activar o
+  desactivar la opción, no solo el área del checkbox/switch. Usar `ListRow`/`toggleable` o
+  equivalente con semántica de rol correcta y estado de pulsación en toda la fila.
 - **Iconos**: `ShapedIconBadge` de 48dp con forma de `MaterialShapes`
   (`badgeShapeFor(index)`, `badgeToneFor(index)`), nunca un círculo, un cuadrado simple ni un
   icono suelto para categorías/acciones. Portadas con `MaterialShapes.Cookie9Sided`; avatares
