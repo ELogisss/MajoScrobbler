@@ -24,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.elogisss.majoscrobbler.appearance.AmbientBackground
+import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
@@ -78,7 +79,14 @@ private const val AMBIENT_UPDATE_INTERVAL_MILLIS = 250L
 
 private const val DRIFT_SPEED_X = 0.42f
 private const val DRIFT_SPEED_Y = 0.33f
-private const val ROTATION_SPEED = 0.22f
+private const val ROTATION_SPEED = 12f
+
+const val MIN_AMBIENT_FIGURES = 1
+const val MAX_AMBIENT_FIGURES = 10
+const val MIN_SNOWFLAKE_MULTIPLIER = 0.1f
+const val MAX_SNOWFLAKE_MULTIPLIER = 2f
+const val SNOWFLAKE_MULTIPLIER_STEP = 0.1f
+const val SNOWFLAKE_BASE_COUNT = 30
 
 /** Descripción pura de una figura: dónde nace, tamaño relativo, fase y ritmo. */
 data class AmbientFigureSpec(
@@ -90,7 +98,8 @@ data class AmbientFigureSpec(
     val driftX: Float,
     val driftY: Float,
     val phaseRadians: Float,
-    val rotationAmplitudeDegrees: Float,
+    val spinSpeed: Float = 1f,
+    val alternatingSign: Float = 1f,
 )
 
 /** Posición y giro calculados para una figura en un instante dado (segundos). */
@@ -100,73 +109,35 @@ data class AmbientFigureFrame(
     val rotationDegrees: Float,
 )
 
+private fun fractional(value: Float): Float = value - kotlin.math.floor(value)
+
+private fun figureSpec(index: Int): AmbientFigureSpec {
+    val h1 = fractional(index * 0.6180339f + 0.13f)
+    val h2 = fractional(index * 0.4142135f + 0.29f)
+    val h3 = fractional(index * 0.2718281f + 0.41f)
+    val h4 = fractional(index * 0.1414213f + 0.07f)
+    return AmbientFigureSpec(
+        shapeIndex = index % 5,
+        colorIndex = index % 3,
+        baseX = 0.15f + h1 * 0.70f,
+        baseY = 0.16f + h2 * 0.68f,
+        sizeFraction = 0.24f + h3 * 0.10f,
+        driftX = 0.05f + h4 * 0.03f,
+        driftY = 0.04f + fractional(h4 + 0.3f) * 0.03f,
+        phaseRadians = index * 1.3f,
+        spinSpeed = 0.6f + h3 * 0.8f,
+        alternatingSign = if (index % 2 == 0) 1f else -1f,
+    )
+}
+
 /**
- * Figuras ordenadas del fondo: las primeras 3 se usan en SUBTLE y las 5 en NORMAL. Las formas
- * se eligen de MaterialShapes (Cookie9Sided, Clover4Leaf, Sunny, Flower, Puffy) y los colores
- * de los contenedores primary/tertiary/secondary del esquema.
+ * Figuras ordenadas del fondo según la cantidad configurada (1..10). Las formas se eligen de
+ * MaterialShapes (Cookie9Sided, Clover4Leaf, Sunny, Flower, Puffy) y los colores de los
+ * contenedores primary/tertiary/secondary del esquema.
  */
-val AmbientFigureSpecs: List<AmbientFigureSpec> = listOf(
-    AmbientFigureSpec(
-        shapeIndex = 0,
-        colorIndex = 0,
-        baseX = 0.15f,
-        baseY = 0.18f,
-        sizeFraction = 0.34f,
-        driftX = 0.06f,
-        driftY = 0.05f,
-        phaseRadians = 0.3f,
-        rotationAmplitudeDegrees = 10f,
-    ),
-    AmbientFigureSpec(
-        shapeIndex = 1,
-        colorIndex = 1,
-        baseX = 0.85f,
-        baseY = 0.16f,
-        sizeFraction = 0.28f,
-        driftX = 0.05f,
-        driftY = 0.06f,
-        phaseRadians = 1.7f,
-        rotationAmplitudeDegrees = -12f,
-    ),
-    AmbientFigureSpec(
-        shapeIndex = 2,
-        colorIndex = 2,
-        baseX = 0.18f,
-        baseY = 0.80f,
-        sizeFraction = 0.32f,
-        driftX = 0.06f,
-        driftY = 0.05f,
-        phaseRadians = 2.9f,
-        rotationAmplitudeDegrees = 10f,
-    ),
-    AmbientFigureSpec(
-        shapeIndex = 3,
-        colorIndex = 0,
-        baseX = 0.82f,
-        baseY = 0.78f,
-        sizeFraction = 0.26f,
-        driftX = 0.07f,
-        driftY = 0.04f,
-        phaseRadians = 4.2f,
-        rotationAmplitudeDegrees = -14f,
-    ),
-    AmbientFigureSpec(
-        shapeIndex = 4,
-        colorIndex = 1,
-        baseX = 0.52f,
-        baseY = 0.48f,
-        sizeFraction = 0.22f,
-        driftX = 0.08f,
-        driftY = 0.06f,
-        phaseRadians = 5.4f,
-        rotationAmplitudeDegrees = 12f,
-    ),
-)
-/** Lista de figuras para un modo; OFF devuelve lista vacía. */
-fun ambientFiguresFor(mode: AmbientBackground): List<AmbientFigureSpec> = when (mode) {
-    AmbientBackground.OFF -> emptyList()
-    AmbientBackground.SUBTLE -> AmbientFigureSpecs.take(3)
-    AmbientBackground.NORMAL -> AmbientFigureSpecs
+fun ambientFiguresFor(count: Int): List<AmbientFigureSpec> {
+    val safeCount = count.coerceIn(MIN_AMBIENT_FIGURES, MAX_AMBIENT_FIGURES)
+    return List(safeCount) { index -> figureSpec(index) }
 }
 
 fun ambientAlphaFor(mode: AmbientBackground): Float = when (mode) {
@@ -197,26 +168,62 @@ fun ambientShouldAnimate(
  * determinista: la escala (tamaño) es siempre `spec.sizeFraction`, nunca cambia con el tiempo.
  * Sin allocations por frame.
  */
-fun ambientFigureX(spec: AmbientFigureSpec, timeSeconds: Float): Float {
+fun ambientFigureX(
+    spec: AmbientFigureSpec,
+    timeSeconds: Float,
+    swayScale: Float = 1f,
+): Float {
     val angle = timeSeconds * DRIFT_SPEED_X + spec.phaseRadians
-    return spec.baseX + sin(angle) * spec.driftX
+    return spec.baseX + sin(angle) * spec.driftX * swayScale
 }
 
-fun ambientFigureY(spec: AmbientFigureSpec, timeSeconds: Float): Float {
+fun ambientFigureY(
+    spec: AmbientFigureSpec,
+    timeSeconds: Float,
+    swayScale: Float = 1f,
+): Float {
     val angle = timeSeconds * DRIFT_SPEED_Y + spec.phaseRadians
-    return spec.baseY + cos(angle) * spec.driftY
+    return spec.baseY + cos(angle) * spec.driftY * swayScale
 }
 
-fun ambientFigureRotation(spec: AmbientFigureSpec, timeSeconds: Float): Float {
-    val angle = timeSeconds * ROTATION_SPEED + spec.phaseRadians
-    return sin(angle) * spec.rotationAmplitudeDegrees
+private fun normalizeDegrees(degrees: Float): Float =
+    ((degrees % 360f) + 360f) % 360f
+
+fun ambientFigureRotation(
+    spec: AmbientFigureSpec,
+    timeSeconds: Float,
+    rotationSpeed: Float = 1f,
+    direction: AmbientRotationDirection = AmbientRotationDirection.ALTERNATING,
+    hasAnimations: Boolean = true,
+): Float {
+    val signed = when (direction) {
+        AmbientRotationDirection.CLOCKWISE -> 1f
+        AmbientRotationDirection.COUNTERCLOCKWISE -> -1f
+        AmbientRotationDirection.ALTERNATING -> spec.alternatingSign
+    }
+    val baseDegrees = spec.phaseRadians * 57.2958f
+    if (!hasAnimations) return normalizeDegrees(baseDegrees)
+    val delta = timeSeconds * ROTATION_SPEED * spec.spinSpeed * rotationSpeed * signed
+    return normalizeDegrees(baseDegrees + delta)
 }
 
-fun ambientFigureFrame(spec: AmbientFigureSpec, timeSeconds: Float): AmbientFigureFrame =
+fun ambientFigureFrame(
+    spec: AmbientFigureSpec,
+    timeSeconds: Float,
+    rotationSpeed: Float = 1f,
+    direction: AmbientRotationDirection = AmbientRotationDirection.ALTERNATING,
+    hasAnimations: Boolean = true,
+): AmbientFigureFrame =
     AmbientFigureFrame(
         x = ambientFigureX(spec, timeSeconds),
         y = ambientFigureY(spec, timeSeconds),
-        rotationDegrees = ambientFigureRotation(spec, timeSeconds),
+        rotationDegrees = ambientFigureRotation(
+            spec = spec,
+            timeSeconds = timeSeconds,
+            rotationSpeed = rotationSpeed,
+            direction = direction,
+            hasAnimations = hasAnimations,
+        ),
     )
 
 /**
@@ -260,7 +267,9 @@ fun AmbientBackgroundLayer(
             inForeground = inForeground,
         )
 
-        val specs = remember(mode) { ambientFiguresFor(mode) }
+        val specs = remember(mode, options.ambientFigureCount) {
+            if (mode == AmbientBackground.OFF) emptyList() else ambientFiguresFor(options.ambientFigureCount)
+        }
         val alpha = remember(mode) { ambientAlphaFor(mode) }
         val festiveMode = resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue)
         val colorInts = remember(

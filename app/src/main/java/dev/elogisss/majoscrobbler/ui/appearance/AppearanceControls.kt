@@ -318,7 +318,11 @@ private fun <T> AppearanceOptionCard(
 @Composable
 private fun AmbientBackgroundPreview(options: AppearanceOptions) {
     val scheme = MaterialTheme.colorScheme
-    val figures = ambientFiguresFor(options.ambientBackground)
+    val figures = if (options.ambientBackground == AmbientBackground.OFF) {
+        emptyList()
+    } else {
+        ambientFiguresFor(options.ambientFigureCount)
+    }
     val previewShapes = listOf(
         MaterialShapes.Cookie9Sided,
         MaterialShapes.Clover4Leaf,

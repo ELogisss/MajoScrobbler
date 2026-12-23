@@ -1,57 +1,59 @@
 package dev.elogisss.majoscrobbler.ui.background
 
 import dev.elogisss.majoscrobbler.appearance.AmbientBackground
+import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
 class AmbientBackgroundTest {
     @Test
-    fun offDrawsNothingAndSubtleNormalUseThreeAndFiveFigures() {
-        assertTrue(ambientFiguresFor(AmbientBackground.OFF).isEmpty())
-        assertFalse(ambientDrawsFigures(AmbientBackground.OFF))
-        assertEquals(3, ambientFiguresFor(AmbientBackground.SUBTLE).size)
-        assertEquals(5, ambientFiguresFor(AmbientBackground.NORMAL).size)
-        assertTrue(ambientDrawsFigures(AmbientBackground.SUBTLE))
-        assertTrue(ambientDrawsFigures(AmbientBackground.NORMAL))
-        assertEquals(0f, ambientAlphaFor(AmbientBackground.OFF), 0f)
+    fun countsClampBetweenOneAndTen() {
+        assertEquals(1, ambientFiguresFor(0).size)
+        assertEquals(1, ambientFiguresFor(1).size)
+        assertEquals(10, ambientFiguresFor(10).size)
+        assertEquals(10, ambientFiguresFor(99).size)
+        val ten = ambientFiguresFor(10)
+        assertEquals(10, ten.map { it.baseX to it.baseY }.toSet().size)
+        assertEquals(5, ambientFiguresFor(5).map { it.shapeIndex }.toSet().size)
+        assertTrue(ambientFiguresFor(3).map { it.colorIndex }.all { it in 0..2 })
     }
 
     @Test
-    fun alphasStaySubtleAndUnderContrastLimit() {
-        assertTrue(ambientAlphaFor(AmbientBackground.SUBTLE) < ambientAlphaFor(AmbientBackground.NORMAL))
-        assertTrue(ambientAlphaFor(AmbientBackground.NORMAL) <= MAX_AMBIENT_ALPHA)
-        assertTrue(MAX_AMBIENT_ALPHA <= 0.12f)
-        assertTrue(ambientFiguresFor(AmbientBackground.NORMAL).map { it.shapeIndex }.toSet().size == 5)
+    fun rotationIsContinuousAndHonoursDirectionAndSpeed() {
+        val spec = ambientFiguresFor(1).first()
+        val a = ambientFigureRotation(spec, 0f, 1f, AmbientRotationDirection.CLOCKWISE)
+        val b = ambientFigureRotation(spec, 2f, 1f, AmbientRotationDirection.CLOCKWISE)
+        val c = ambientFigureRotation(spec, 4f, 1f, AmbientRotationDirection.CLOCKWISE)
+        assertNotEquals(a, b)
+        assertTrue(forwardDegrees(a, b) > 0f)
+        assertTrue(forwardDegrees(b, c) > 0f)
+
+        val cw2 = ambientFigureRotation(spec, 2f, 1f, AmbientRotationDirection.CLOCKWISE)
+        val ccw2 = ambientFigureRotation(spec, 2f, 1f, AmbientRotationDirection.COUNTERCLOCKWISE)
+        assertNotEquals(cw2, ccw2)
+        assertTrue(abs(forwardDegrees(ccw2, cw2)) > 0.001f)
+
+        val still = ambientFigureRotation(spec, 5f, 0f, AmbientRotationDirection.CLOCKWISE)
+        val still0 = ambientFigureRotation(spec, 0f, 0f, AmbientRotationDirection.CLOCKWISE)
+        assertEquals(still0, still, 0f)
     }
 
     @Test
-    fun figureFrameIsDeterministicFiniteAndMoves() {
-        val spec = ambientFiguresFor(AmbientBackground.SUBTLE).first()
-        val a = ambientFigureFrame(spec, 0f)
-        val b = ambientFigureFrame(spec, 0f)
-        assertEquals(a, b)
-        val c = ambientFigureFrame(spec, 2f)
-        val d = ambientFigureFrame(spec, 4f)
-        assertTrue(a.x.isFinite() && a.y.isFinite() && a.rotationDegrees.isFinite())
-        assertTrue(abs(a.x - c.x) > 0.0001f || abs(a.y - c.y) > 0.0001f)
-        assertTrue(abs(c.x - d.x) > 0.0001f || abs(c.rotationDegrees - d.rotationDegrees) > 0.0001f)
-        assertTrue(abs(c.rotationDegrees) <= abs(spec.rotationAmplitudeDegrees) + 0.001f)
-    }
-
-    @Test
-    fun figuresStayInsideReasonableBoundsAndKeepConstantSize() {
-        for (spec in ambientFiguresFor(AmbientBackground.NORMAL)) {
+    fun figureFramesStayFiniteAndInsideBounds() {
+        for (spec in ambientFiguresFor(10)) {
             assertTrue("size=${spec.sizeFraction}", spec.sizeFraction in 0.15f..0.40f)
             for (step in 0..10) {
                 val frame = ambientFigureFrame(spec, step * 3f)
                 assertTrue("x=${frame.x}", frame.x in 0.02f..0.98f)
                 assertTrue("y=${frame.y}", frame.y in 0.02f..0.98f)
+                assertTrue(frame.rotationDegrees.isFinite())
             }
         }
     }
@@ -101,6 +103,15 @@ class AmbientBackgroundTest {
     }
 
     @Test
+    fun offStillDrawsNothingAndAlphasStayUnderContrastLimit() {
+        assertFalse(ambientDrawsFigures(AmbientBackground.OFF))
+        assertEquals(0f, ambientAlphaFor(AmbientBackground.OFF), 0f)
+        assertTrue(ambientAlphaFor(AmbientBackground.SUBTLE) < ambientAlphaFor(AmbientBackground.NORMAL))
+        assertTrue(ambientAlphaFor(AmbientBackground.NORMAL) <= MAX_AMBIENT_ALPHA)
+        assertTrue(MAX_AMBIENT_ALPHA <= 0.12f)
+    }
+
+    @Test
     fun optionsDefaultsAreSubtleAndSlow() {
         val defaults = AppearanceOptions()
         assertEquals(AmbientBackground.SUBTLE, defaults.ambientBackground)
@@ -108,11 +119,11 @@ class AmbientBackgroundTest {
     }
 
     @Test
-    fun festiveModeSelectsSnowflakeShapesAndKeepsFiveFigureSlots() {
+    fun festiveModeSelectsSnowflakeShapes() {
         assertEquals(AmbientShapeStyle.MATERIAL_SHAPES, ambientShapeStyleFor(false))
         assertEquals(AmbientShapeStyle.SNOWFLAKES, ambientShapeStyleFor(true))
-        for (spec in ambientFiguresFor(AmbientBackground.NORMAL)) {
-            assertTrue(spec.shapeIndex in 0 until 5)
-        }
     }
+
+    private fun forwardDegrees(from: Float, to: Float): Float =
+        ((to - from) % 360f + 360f) % 360f
 }
