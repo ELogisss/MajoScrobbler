@@ -28,6 +28,7 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
+import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import kotlin.math.PI
@@ -80,6 +81,7 @@ private const val AMBIENT_UPDATE_INTERVAL_MILLIS = 250L
 private const val DRIFT_SPEED_X = 0.42f
 private const val DRIFT_SPEED_Y = 0.33f
 private const val ROTATION_SPEED = 12f
+private const val SWAY_SPEED = 0.8f
 
 const val MIN_AMBIENT_FIGURES = 1
 const val MAX_AMBIENT_FIGURES = 10
@@ -205,6 +207,90 @@ fun ambientFigureRotation(
     if (!hasAnimations) return normalizeDegrees(baseDegrees)
     val delta = timeSeconds * ROTATION_SPEED * spec.spinSpeed * rotationSpeed * signed
     return normalizeDegrees(baseDegrees + delta)
+}
+
+data class SnowflakeSpec(
+    val variant: Int,
+    val colorIndex: Int,
+    val baseX: Float,
+    val baseY: Float,
+    val phaseRadians: Float,
+    val fallSpeed: Float,
+    val swayAmplitude: Float,
+    val sizeFraction: Float,
+    val spinSpeed: Float,
+    val alternatingSign: Float,
+)
+
+data class SnowflakeFrame(
+    val x: Float,
+    val y: Float,
+    val rotationDegrees: Float,
+)
+
+/** Cantidad de copos para un multiplicador 0.1..2.0 (paso 0.1) sobre una base de 30. */
+fun snowflakeCountFor(multiplier: Float): Int {
+    val clamped = multiplier.coerceIn(MIN_SNOWFLAKE_MULTIPLIER, MAX_SNOWFLAKE_MULTIPLIER)
+    val tenths = (clamped / SNOWFLAKE_MULTIPLIER_STEP).roundToInt()
+        .coerceIn(1, (MAX_SNOWFLAKE_MULTIPLIER / SNOWFLAKE_MULTIPLIER_STEP).roundToInt())
+    return tenths * (SNOWFLAKE_BASE_COUNT * SNOWFLAKE_MULTIPLIER_STEP).roundToInt()
+}
+
+private fun snowflakeSpec(index: Int, style: SnowflakeStyle): SnowflakeSpec {
+    val variant = when (style) {
+        SnowflakeStyle.DOT -> 0
+        SnowflakeStyle.STAR -> 1
+        SnowflakeStyle.CLASSIC -> 2
+        SnowflakeStyle.MIXED -> index % 3
+    }
+    val h1 = fractional(index * 0.7548777f + 0.19f)
+    val h2 = fractional(index * 0.5698403f + 0.37f)
+    val h3 = fractional(index * 0.3247179f + 0.61f)
+    val h4 = fractional(index * 0.2236068f + 0.43f)
+    return SnowflakeSpec(
+        variant = variant,
+        colorIndex = index % 3,
+        baseX = 0.04f + h1 * 0.92f,
+        baseY = h2,
+        phaseRadians = index * 1.17f,
+        fallSpeed = 0.04f + h3 * 0.06f,
+        swayAmplitude = 0.01f + h4 * 0.025f,
+        sizeFraction = 0.015f + fractional(h1 + 0.5f) * 0.015f,
+        spinSpeed = 0.5f + h2 * 1.0f,
+        alternatingSign = if (index % 2 == 0) 1f else -1f,
+    )
+}
+
+/**
+ * Copos deterministas por índice: mover el multiplicador añade o quita copos sin recolocar los
+ * existentes. `multiplier` se conserva en la firma para el llamador; la cantidad ya viene en
+ * `count`.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun snowflakesFor(
+    count: Int,
+    style: SnowflakeStyle,
+    multiplier: Float = 1f,
+): List<SnowflakeSpec> {
+    val safeCount = count.coerceIn(0, snowflakeCountFor(MAX_SNOWFLAKE_MULTIPLIER))
+    return List(safeCount) { index -> snowflakeSpec(index, style) }
+}
+
+fun snowflakeFrame(
+    spec: SnowflakeSpec,
+    timeSeconds: Float,
+    rotationDegreesPerSecond: Float,
+    dropSpeed: Float,
+    swayScale: Float,
+): SnowflakeFrame {
+    val y = ((spec.baseY + timeSeconds * spec.fallSpeed * dropSpeed) % 1.1f) - 0.05f
+    val x = spec.baseX +
+        sin(timeSeconds * SWAY_SPEED + spec.phaseRadians) * spec.swayAmplitude * swayScale
+    val rotation = normalizeDegrees(
+        spec.phaseRadians * 57.2958f +
+            timeSeconds * rotationDegreesPerSecond * spec.spinSpeed * spec.alternatingSign,
+    )
+    return SnowflakeFrame(x = x, y = y, rotationDegrees = rotation)
 }
 
 fun ambientFigureFrame(

@@ -5,6 +5,7 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
+import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -100,6 +101,57 @@ class AmbientBackgroundTest {
                 inForeground = true,
             ),
         )
+    }
+
+    @Test
+    fun snowflakeCountMultiplierClampsAndRoundsToTenths() {
+        assertEquals(3, snowflakeCountFor(0.1f))
+        assertEquals(30, snowflakeCountFor(1f))
+        assertEquals(60, snowflakeCountFor(2f))
+        assertEquals(3, snowflakeCountFor(0f))
+        assertEquals(60, snowflakeCountFor(9f))
+        assertEquals(51, snowflakeCountFor(1.7f))
+        assertEquals(0.1f, MIN_SNOWFLAKE_MULTIPLIER, 0f)
+        assertEquals(2f, MAX_SNOWFLAKE_MULTIPLIER, 0f)
+        assertEquals(0.1f, SNOWFLAKE_MULTIPLIER_STEP, 0f)
+    }
+
+    @Test
+    fun snowflakesAreDeterministicAndUseStyleVariants() {
+        assertEquals(snowflakesFor(30, SnowflakeStyle.STAR), snowflakesFor(30, SnowflakeStyle.STAR))
+        assertEquals(snowflakesFor(30, SnowflakeStyle.MIXED), snowflakesFor(30, SnowflakeStyle.MIXED))
+        val mixed = snowflakesFor(10, SnowflakeStyle.MIXED)
+        assertEquals(List(10) { it % 3 }, mixed.map { it.variant })
+        assertTrue(snowflakesFor(12, SnowflakeStyle.DOT).all { it.variant == 0 })
+        assertTrue(snowflakesFor(12, SnowflakeStyle.STAR).all { it.variant == 1 })
+        assertTrue(snowflakesFor(12, SnowflakeStyle.CLASSIC).all { it.variant == 2 })
+        for (spec in snowflakesFor(60, SnowflakeStyle.MIXED)) {
+            assertTrue("size=${spec.sizeFraction}", spec.sizeFraction in 0.015f..0.03f)
+            assertTrue("fall=${spec.fallSpeed}", spec.fallSpeed in 0.04f..0.10f)
+            assertTrue("sway=${spec.swayAmplitude}", spec.swayAmplitude in 0.01f..0.035f)
+        }
+    }
+
+    @Test
+    fun snowflakeFallsWrapsSwaysAndSpinsContinuously() {
+        val spec = snowflakesFor(30, SnowflakeStyle.MIXED).first()
+        val a = snowflakeFrame(spec, 0f, 12f, 1f, 1f)
+        val b = snowflakeFrame(spec, 2f, 12f, 1f, 1f)
+        assertNotEquals(a.y, b.y)
+        assertNotEquals(a.rotationDegrees, b.rotationDegrees)
+        assertTrue(forwardDegrees(a.rotationDegrees, b.rotationDegrees) > 0f)
+
+        for (step in 0..100) {
+            val frame = snowflakeFrame(spec, step * 1.5f, 12f, 1f, 1f)
+            assertTrue("y=${frame.y}", frame.y in -0.05f..1.05f)
+            assertTrue(frame.x.isFinite() && frame.rotationDegrees.isFinite())
+        }
+
+        val still = snowflakeFrame(spec, 3f, 12f, 1f, 0f)
+        assertEquals(spec.baseX, still.x, 0.0001f)
+
+        val faster = snowflakeFrame(spec, 2f, 12f, 2f, 1f)
+        assertNotEquals(b.y, faster.y)
     }
 
     @Test
