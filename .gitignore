@@ -18,9 +18,8 @@ keystore.properties
 *.b64
 .env
 
-# Documentación interna local
+# Documentación interna local (nunca se commitea)
 docs/
-AGENTS.md
 
 # Sistema
 .DS_Store
