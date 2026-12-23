@@ -27,11 +27,13 @@ import dev.elogisss.majoscrobbler.appearance.AmbientBackground
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
+import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import java.time.LocalDate
 
 /**
  * Alfa máximo del fondo ambiental (NORMAL). Medido con los esquemas propios de `Theme.kt`:
@@ -260,7 +262,7 @@ fun AmbientBackgroundLayer(
 
         val specs = remember(mode) { ambientFiguresFor(mode) }
         val alpha = remember(mode) { ambientAlphaFor(mode) }
-        val festiveMode = options.festiveMode
+        val festiveMode = resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue)
         val colorInts = remember(
             scheme.primaryContainer,
             scheme.tertiaryContainer,

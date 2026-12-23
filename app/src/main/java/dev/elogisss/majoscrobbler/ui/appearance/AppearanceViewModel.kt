@@ -9,6 +9,7 @@ import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
+import dev.elogisss.majoscrobbler.appearance.FestiveMode
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
@@ -75,7 +76,7 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch { repository.setAmbientSpeed(value) }
     }
 
-    fun onFestiveModeChange(value: Boolean) {
+    fun onFestiveModeChange(value: FestiveMode) {
         viewModelScope.launch { repository.setFestiveMode(value) }
     }
 }

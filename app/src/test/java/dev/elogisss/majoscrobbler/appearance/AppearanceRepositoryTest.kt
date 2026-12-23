@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -19,7 +21,14 @@ class AppearanceRepositoryTest {
         val repository = AppearanceRepository(context)
 
         assertEquals(AppearanceOptions(), repository.current())
-        assertEquals(false, AppearanceOptions().festiveMode)
+        assertEquals(FestiveMode.AUTO, AppearanceOptions().festiveMode)
+        assertEquals(5, AppearanceOptions().ambientFigureCount)
+        assertEquals(1f, AppearanceOptions().snowflakeMultiplier, 0f)
+
+        assertTrue(resolveFestiveSeason(FestiveMode.AUTO, 12))
+        assertFalse(resolveFestiveSeason(FestiveMode.AUTO, 11))
+        assertFalse(resolveFestiveSeason(FestiveMode.OFF, 12))
+        assertTrue(resolveFestiveSeason(FestiveMode.ON, 6))
 
         val custom = AppearanceOptions(
             colorMode = ColorMode.OWN,
@@ -34,7 +43,16 @@ class AppearanceRepositoryTest {
             hideNavOnScroll = false,
             ambientBackground = AmbientBackground.NORMAL,
             ambientSpeed = AmbientSpeed.NORMAL,
-            festiveMode = true,
+            festiveMode = FestiveMode.ON,
+            ambientFigureCount = 9,
+            snowflakeMultiplier = 1.7f,
+            ambientScale = 1.4f,
+            ambientOpacity = 0.08f,
+            ambientRotationSpeed = 1.6f,
+            ambientRotationDirection = AmbientRotationDirection.COUNTERCLOCKWISE,
+            ambientSway = 0.7f,
+            snowflakeDropSpeed = 1.8f,
+            snowflakeStyle = SnowflakeStyle.CLASSIC,
         )
         repository.update(custom)
         assertEquals(custom, repository.current())
@@ -49,7 +67,16 @@ class AppearanceRepositoryTest {
         repository.setHideNavOnScroll(true)
         repository.setAmbientBackground(AmbientBackground.OFF)
         repository.setAmbientSpeed(AmbientSpeed.SLOW)
-        repository.setFestiveMode(false)
+        repository.setFestiveMode(FestiveMode.OFF)
+        repository.setAmbientFigureCount(3)
+        repository.setSnowflakeMultiplier(0.4f)
+        repository.setAmbientScale(0.6f)
+        repository.setAmbientOpacity(0.03f)
+        repository.setAmbientRotationSpeed(0.5f)
+        repository.setAmbientRotationDirection(AmbientRotationDirection.CLOCKWISE)
+        repository.setAmbientSway(1.9f)
+        repository.setSnowflakeDropSpeed(0.5f)
+        repository.setSnowflakeStyle(SnowflakeStyle.DOT)
         assertEquals(
             AppearanceOptions(
                 colorMode = ColorMode.OWN,
@@ -64,12 +91,21 @@ class AppearanceRepositoryTest {
                 hideNavOnScroll = true,
                 ambientBackground = AmbientBackground.OFF,
                 ambientSpeed = AmbientSpeed.SLOW,
-                festiveMode = false,
+                festiveMode = FestiveMode.OFF,
+                ambientFigureCount = 3,
+                snowflakeMultiplier = 0.4f,
+                ambientScale = 0.6f,
+                ambientOpacity = 0.03f,
+                ambientRotationSpeed = 0.5f,
+                ambientRotationDirection = AmbientRotationDirection.CLOCKWISE,
+                ambientSway = 1.9f,
+                snowflakeDropSpeed = 0.5f,
+                snowflakeStyle = SnowflakeStyle.DOT,
             ),
             repository.current(),
         )
 
-        repository.setFestiveMode(true)
-        assertEquals(true, repository.current().festiveMode)
+        repository.setFestiveMode(FestiveMode.ON)
+        assertEquals(FestiveMode.ON, repository.current().festiveMode)
     }
 }

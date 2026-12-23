@@ -62,7 +62,9 @@ import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
+import dev.elogisss.majoscrobbler.appearance.FestiveMode
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
+import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
@@ -77,6 +79,7 @@ import dev.elogisss.majoscrobbler.ui.components.optionCardShape
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import java.time.LocalDate
 
 /**
  * Controles de apariencia reutilizados por la subpantalla interna de Ajustes.
@@ -93,7 +96,7 @@ fun AppearanceOptionsContent(
     onMotionStyleChange: (MotionStyle) -> Unit,
     onAmbientBackgroundChange: (AmbientBackground) -> Unit,
     onAmbientSpeedChange: (AmbientSpeed) -> Unit,
-    onFestiveModeChange: (Boolean) -> Unit,
+    onFestiveModeChange: (FestiveMode) -> Unit,
     modifier: Modifier = Modifier,
     showPreview: Boolean = true,
     showBaseAppearance: Boolean = true,
@@ -262,13 +265,15 @@ fun AppearanceOptionsContent(
                     badgeShape = badgeShapeFor(2),
                     tone = badgeToneFor(2),
                     modifier = Modifier.toggleable(
-                        value = options.festiveMode,
+                        value = resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue),
                         role = Role.Switch,
-                        onValueChange = onFestiveModeChange,
+                        onValueChange = { enabled ->
+                            onFestiveModeChange(if (enabled) FestiveMode.ON else FestiveMode.OFF)
+                        },
                     ),
                     trailing = {
                         Switch(
-                            checked = options.festiveMode,
+                            checked = resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue),
                             onCheckedChange = null,
                         )
                     },
@@ -351,7 +356,7 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
                     color = scheme.onSurfaceVariant,
                 )
             }
-        } else if (options.festiveMode) {
+        } else if (resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue)) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 figures.forEachIndexed { index, spec ->
                     val radius = minOf(size.width, size.height) * spec.sizeFraction * 0.45f
