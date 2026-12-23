@@ -1,69 +1,48 @@
-# MajoScrobbler
+<div align="center">
 
-<p align="center"><img src="branding/svg/horizontal.svg" alt="MajoScrobbler" width="420"></p>
+<img src="branding/svg/horizontal.svg" alt="MajoScrobbler" width="440">
 
-Scrobbler y cliente móvil para servidores **Maloja**. Android nativo con Kotlin y Jetpack Compose,
-Material 3 Expressive configurable, software libre (GPL-3.0-or-later). Sin cuentas ni muros de pago.
+**Tu música, en tu servidor.**
 
-## Funciones
+Scrobbles sin esfuerzo y un cliente de Maloja con carácter.
 
-- **Scrobbler en segundo plano**: detecta la reproducción activa, aplica reglas y envía los scrobbles a Maloja con una cola local y reintentos.
-- **Cliente de Maloja**: inicio con pulso, charts, historial, páginas de artista, álbum y canción.
-- **Varios servidores**: perfiles con URL, API key, cabeceras personalizadas y credenciales de administrador separadas.
-- **Reglas**: bloqueo y reemplazo mediante expresiones regulares y presets.
-- **Copia de configuración**: exportación e importación en YAML (los secretos solo se incluyen si se marca la opción).
-- **Apariencia**: color dinámico, formas, movimiento y fondo ambiental ajustables.
+[![Descargar beta](https://img.shields.io/badge/Descargar%20beta-Android%208%2B-0E8A83?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ELogisss/MajoScrobbler/releases/latest)
+[![Material 3](https://img.shields.io/badge/Material%203-Expressive-0E8A83?style=for-the-badge)](https://m3.material.io)
+[![Maloja](https://img.shields.io/badge/Maloja-3.2.x-08302E?style=for-the-badge)](https://maloja.club)
+[![Licencia](https://img.shields.io/badge/Licencia-GPL--3.0--or--later-0E8A83?style=for-the-badge)](LICENSE)
 
-Compatible con Maloja 3.2.x (API nativa `/apis/mlj_1`). Requiere Android 8.0 o superior.
+</div>
+
+## Empieza en 3 pasos
+
+1. **Instala** el APK desde [Releases](https://github.com/ELogisss/MajoScrobbler/releases/latest).
+2. **Da los dos permisos**: acceso a notificaciones y excepción de batería.
+3. **Conecta tu Maloja** en Ajustes con la URL y tu API key.
+
+Listo. Ya suena.
 
 ## Capturas
 
-Capturas con datos de demostración:
+Datos de demostración:
 
 | Inicio | Charts | Historial | Apariencia |
 | --- | --- | --- | --- |
 | <img src="screenshots/inicio-claro.png" alt="Inicio" width="200"> | <img src="screenshots/charts-oscuro.png" alt="Charts" width="200"> | <img src="screenshots/historial-claro.png" alt="Historial" width="200"> | <img src="screenshots/apariencia-oscuro.png" alt="Apariencia" width="200"> |
 
-## Compilar
+## Lo que hace
 
-Requisitos: JDK 17, Android SDK con compileSdk 37 y Gradle Wrapper (incluido).
+- **Scrobble solo**: detecta lo que suena, aplica tus reglas y lo envía a Maloja. Si falla, espera en cola y reintenta.
+- **Maloja completo**: inicio con pulso, charts, historial, artistas, álbumes y canciones.
+- **Varios servidores**: perfiles separados, cada uno con su URL, API key y cabeceras.
+- **Reglas a tu manera**: reemplaza, extrae o bloquea por app. Con presets y probador.
+- **A tu gusto**: color dinámico, formas, movimiento, fondo ambiental y navegación.
+- **Modo admin**: borra scrobbles y fusiona artistas, álbumes o canciones.
+- **Copia de seguridad**: YAML para la configuración y JSONL para la cola pendiente.
 
-```bash
-./gradlew :app:assembleDebug
-./gradlew :app:testDebugUnitTest
-./gradlew :app:assembleRelease
-```
+**Tus datos van solo a tu Maloja.** Sin cuentas, sin nube ajena.
 
-### Firma de release
+## ¿Código?
 
-El build de release lee las credenciales de variables de entorno o de un archivo
-`keystore.properties` en la raíz del repositorio (ignorado por git). El alias es `majo`.
+Compilación, firmas, CI, dependencias y estructura: [`BUILD.md`](BUILD.md).
 
-Variables de entorno:
-
-- `KEYSTORE_FILE`: ruta al keystore.
-- `KEYSTORE_PASSWORD`: contraseña del keystore.
-- `KEY_ALIAS`: alias de la clave (por defecto `majo`).
-- `KEY_PASSWORD`: contraseña de la clave.
-
-`keystore.properties`:
-
-```properties
-storeFile=/ruta/a/majoscrobbler.jks
-storePassword=...
-keyAlias=majo
-keyPassword=...
-```
-
-Si no hay credenciales, `assembleRelease` sigue compilando un APK sin firmar.
-
-## Releases
-
-El workflow `Release` se ejecuta con tags `v*`: pasa los tests, compila y firma el APK con los
-secretos de GitHub (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD` y `KEY_PASSWORD`), verifica la firma con
-`apksigner`, calcula el SHA-256 y publica la release. Los tags que contienen `-` se marcan como
-prerelease.
-
-## Licencia
-
-GPL-3.0-or-later. Ver [`LICENSE`](LICENSE). La identidad visual está en [`branding/`](branding/).
+Licencia GPL-3.0-or-later. Identidad visual en [`branding/`](branding/).
