@@ -68,7 +68,11 @@ import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
+import dev.elogisss.majoscrobbler.ui.background.AmbientShapeStyle
+import dev.elogisss.majoscrobbler.ui.background.ambientShapeStyleFor
 import dev.elogisss.majoscrobbler.ui.background.ambientFiguresFor
+import dev.elogisss.majoscrobbler.ui.background.snowflakeCountFor
+import dev.elogisss.majoscrobbler.ui.background.snowflakesFor
 import dev.elogisss.majoscrobbler.ui.components.OptionCard
 import dev.elogisss.majoscrobbler.ui.components.OptionCardGroup
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
@@ -318,10 +322,21 @@ private fun <T> AppearanceOptionCard(
 @Composable
 private fun AmbientBackgroundPreview(options: AppearanceOptions) {
     val scheme = MaterialTheme.colorScheme
+    val festive = resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue)
+    val shapeStyle = ambientShapeStyleFor(festive)
     val figures = if (options.ambientBackground == AmbientBackground.OFF) {
         emptyList()
     } else {
         ambientFiguresFor(options.ambientFigureCount)
+    }
+    val snowflakes = if (options.ambientBackground == AmbientBackground.OFF) {
+        emptyList()
+    } else {
+        snowflakesFor(
+            count = snowflakeCountFor(options.snowflakeMultiplier),
+            style = options.snowflakeStyle,
+            multiplier = options.snowflakeMultiplier,
+        )
     }
     val previewShapes = listOf(
         MaterialShapes.Cookie9Sided,
@@ -349,7 +364,7 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
             .clip(MaterialTheme.shapes.large)
             .background(scheme.surfaceContainerHighest),
     ) {
-        if (figures.isEmpty()) {
+        if (options.ambientBackground == AmbientBackground.OFF) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -360,21 +375,33 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
                     color = scheme.onSurfaceVariant,
                 )
             }
-        } else if (resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue)) {
+        } else if (shapeStyle == AmbientShapeStyle.SNOWFLAKES) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                figures.forEachIndexed { index, spec ->
-                    val radius = minOf(size.width, size.height) * spec.sizeFraction * 0.45f
-                    drawPreviewSnowflake(
-                        center = Offset(size.width * spec.baseX, size.height * spec.baseY),
-                        radius = radius,
-                        color = lineColors[index % lineColors.size].copy(alpha = 0.85f),
-                        strokeWidth = (size.minDimension * 0.012f).coerceAtLeast(2f),
-                    )
+                snowflakes.forEachIndexed { index, spec ->
+                    val radius = minOf(size.width, size.height) *
+                        spec.sizeFraction * options.ambientScale * 0.55f
+                    val centerX = size.width * spec.baseX
+                    val centerY = size.height * ((spec.baseY + index * 0.137f) % 1f)
+                    val color = lineColors[index % lineColors.size].copy(alpha = 0.85f)
+                    if (spec.variant == 0) {
+                        drawCircle(
+                            color = color,
+                            radius = radius.coerceAtLeast(1.5f),
+                            center = Offset(centerX, centerY),
+                        )
+                    } else {
+                        drawPreviewSnowflake(
+                            center = Offset(centerX, centerY),
+                            radius = radius.coerceAtLeast(2f),
+                            color = color,
+                            strokeWidth = (radius * 0.22f).coerceAtLeast(1.2f),
+                        )
+                    }
                 }
             }
         } else {
             figures.forEachIndexed { index, spec ->
-                val diameter = maxWidth * spec.sizeFraction * 0.82f
+                val diameter = maxWidth * spec.sizeFraction * options.ambientScale * 0.82f
                 Box(
                     modifier = Modifier
                         .offset(

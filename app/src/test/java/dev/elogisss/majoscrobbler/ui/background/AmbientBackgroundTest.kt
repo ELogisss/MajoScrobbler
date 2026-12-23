@@ -6,6 +6,7 @@ import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
+import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -171,9 +172,34 @@ class AmbientBackgroundTest {
     }
 
     @Test
+    fun effectiveAlphaClampsAndOffDrawsNothing() {
+        assertEquals(0f, effectiveAmbientAlpha(AmbientBackground.OFF, 0.05f), 0f)
+        assertEquals(0.02f, effectiveAmbientAlpha(AmbientBackground.SUBTLE, 0f), 0f)
+        assertEquals(0.05f, effectiveAmbientAlpha(AmbientBackground.SUBTLE, 0.05f), 0f)
+        assertEquals(MAX_AMBIENT_ALPHA, effectiveAmbientAlpha(AmbientBackground.NORMAL, 0.5f), 0f)
+        assertEquals(0.08f, effectiveAmbientAlpha(AmbientBackground.NORMAL, 0.08f), 0f)
+    }
+
+    @Test
     fun festiveModeSelectsSnowflakeShapes() {
         assertEquals(AmbientShapeStyle.MATERIAL_SHAPES, ambientShapeStyleFor(false))
         assertEquals(AmbientShapeStyle.SNOWFLAKES, ambientShapeStyleFor(true))
+        assertEquals(
+            AmbientShapeStyle.SNOWFLAKES,
+            ambientShapeStyleFor(resolveFestiveSeason(dev.elogisss.majoscrobbler.appearance.FestiveMode.AUTO, 12)),
+        )
+        assertEquals(
+            AmbientShapeStyle.MATERIAL_SHAPES,
+            ambientShapeStyleFor(resolveFestiveSeason(dev.elogisss.majoscrobbler.appearance.FestiveMode.AUTO, 6)),
+        )
+        assertEquals(
+            AmbientShapeStyle.SNOWFLAKES,
+            ambientShapeStyleFor(resolveFestiveSeason(dev.elogisss.majoscrobbler.appearance.FestiveMode.ON, 6)),
+        )
+        assertEquals(
+            AmbientShapeStyle.MATERIAL_SHAPES,
+            ambientShapeStyleFor(resolveFestiveSeason(dev.elogisss.majoscrobbler.appearance.FestiveMode.OFF, 12)),
+        )
     }
 
     private fun forwardDegrees(from: Float, to: Float): Float =
