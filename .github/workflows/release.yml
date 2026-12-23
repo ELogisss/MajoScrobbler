@@ -104,6 +104,9 @@ jobs:
             --title "MajoScrobbler ${GITHUB_REF_NAME}"
             --notes-file "${{ steps.assets.outputs.notes_file }}"
           )
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            args+=(--prerelease)
+          fi
           gh "${args[@]}"
 
       - name: Remove temporary keystore
