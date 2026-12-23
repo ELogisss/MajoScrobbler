@@ -975,7 +975,14 @@ private fun ServerSettingsContent(
     SectionLabel(stringResource(R.string.settings_label_images))
     TonalCard {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = state.externalImagesEnabled,
+                    role = Role.Switch,
+                    onValueChange = viewModel::setExternalImagesEnabled,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -993,7 +1000,7 @@ private fun ServerSettingsContent(
             }
             Switch(
                 checked = state.externalImagesEnabled,
-                onCheckedChange = viewModel::setExternalImagesEnabled,
+                onCheckedChange = null,
             )
         }
     }

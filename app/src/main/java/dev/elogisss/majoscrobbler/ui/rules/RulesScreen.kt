@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -251,10 +253,15 @@ private fun RulesListTab(
                     icon = ruleIcon(rule),
                     title = rule.name.ifBlank { ruleTypeLabel(rule) },
                     summary = describeRule(rule, installedApps),
+                    modifier = Modifier.toggleable(
+                        value = rule.enabled,
+                        role = Role.Switch,
+                        onValueChange = { onToggleEnabled(rule.id, it) },
+                    ),
                     trailing = {
                         Switch(
                             checked = rule.enabled,
-                            onCheckedChange = { onToggleEnabled(rule.id, it) },
+                            onCheckedChange = null,
                         )
                     },
                     extra = {
@@ -340,10 +347,15 @@ private fun PresetsTab(
                 icon = ruleIcon(preset),
                 title = preset.name,
                 summary = presetDescription(preset),
+                modifier = Modifier.toggleable(
+                    value = active,
+                    role = Role.Switch,
+                    onValueChange = { onTogglePreset(preset) },
+                ),
                 trailing = {
                     Switch(
                         checked = active,
-                        onCheckedChange = { onTogglePreset(preset) },
+                        onCheckedChange = null,
                     )
                 },
                 badgeShape = badgeShapeFor(index + 3),

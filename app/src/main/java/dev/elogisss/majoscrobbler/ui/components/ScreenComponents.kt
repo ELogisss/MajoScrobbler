@@ -221,6 +221,7 @@ data class ListGroupEntry(
     val tone: BadgeTone? = null,
     val containerColor: androidx.compose.ui.graphics.Color? = null,
     val contentColor: androidx.compose.ui.graphics.Color? = null,
+    val modifier: Modifier = Modifier,
 )
 
 /** Filas unidas en un grupo tonal, con esquinas grandes solo en los extremos. */
@@ -250,6 +251,7 @@ fun ListGroup(
                 extra = entry.extra,
                 containerColor = entry.containerColor,
                 contentColor = entry.contentColor,
+                modifier = entry.modifier,
             )
         }
     }
