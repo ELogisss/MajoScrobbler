@@ -1,0 +1,1 @@
+{"status":"failure","error":{"type":"entity_exists","value":"MajoScrobbler H0 Test Artist Target","desc":"This entity already exists in the database. Consider merging instead."}}

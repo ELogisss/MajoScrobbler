@@ -1,0 +1,10 @@
+{
+  "name": "<NOMBRE>",
+  "version": ["3", "2", "12"],
+  "versionstring": "3.2.12",
+  "db_status": {
+    "healthy": true,
+    "rebuildinprogress": false,
+    "complete": true
+  }
+}

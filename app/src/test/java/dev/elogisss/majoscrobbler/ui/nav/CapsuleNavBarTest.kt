@@ -1,0 +1,94 @@
+package dev.elogisss.majoscrobbler.ui.nav
+
+import androidx.compose.ui.unit.dp
+import dev.elogisss.majoscrobbler.appearance.TabLabelMode
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CapsuleNavBarTest {
+    @Test
+    fun selectionWeightFollowsContinuousPagerPosition() {
+        assertEquals(1f, tabSelectionWeight(position = 1f, index = 1), 0.0001f)
+        assertEquals(0f, tabSelectionWeight(position = 1f, index = 3), 0.0001f)
+        assertEquals(0.5f, tabSelectionWeight(position = 0.5f, index = 0), 0.0001f)
+        assertEquals(0.5f, tabSelectionWeight(position = 0.5f, index = 1), 0.0001f)
+        assertEquals(0.75f, tabSelectionWeight(position = 2.25f, index = 2), 0.0001f)
+        assertEquals(0.25f, tabSelectionWeight(position = 2.25f, index = 3), 0.0001f)
+    }
+
+    @Test
+    fun labelRevealRespectsModeAndContinuousWeight() {
+        val mid = 0.4f
+        assertEquals(1f, tabLabelReveal(TabLabelMode.ALWAYS, mid, ultraNarrow = true), 0.0001f)
+        assertEquals(0f, tabLabelReveal(TabLabelMode.NEVER, mid, ultraNarrow = false), 0.0001f)
+        assertEquals(mid, tabLabelReveal(TabLabelMode.ACTIVE_ONLY, mid, ultraNarrow = true), 0.0001f)
+        assertEquals(mid, tabLabelReveal(TabLabelMode.AUTO, mid, ultraNarrow = false), 0.0001f)
+        assertEquals(0f, tabLabelReveal(TabLabelMode.AUTO, mid, ultraNarrow = true), 0.0001f)
+        assertEquals(1f, tabLabelReveal(TabLabelMode.AUTO, 1f, ultraNarrow = false), 0.0001f)
+        assertEquals(0f, tabLabelReveal(TabLabelMode.AUTO, 0f, ultraNarrow = false), 0.0001f)
+    }
+
+    @Test
+    fun pillWidthChangesContinuouslyWithSingleRevealValue() {
+        val label = 60.dp
+        assertEquals(48f, capsulePillWidth(label, reveal = 0f).value, 0.0001f)
+        assertEquals(81f, capsulePillWidth(label, reveal = 0.5f).value, 0.0001f)
+        assertEquals(114f, capsulePillWidth(label, reveal = 1f).value, 0.0001f)
+        assertEquals(
+            capsulePillWidth(label, reveal = 1f),
+            capsulePillWidth(label, reveal = 1.5f),
+        )
+    }
+
+    @Test
+    fun verticalCapsuleWidthUsesLongestLabelAndStaysNarrowWithoutLabels() {
+        assertEquals(64f, verticalCapsuleWidth(maxLabelWidth = 60.dp, showLabels = false).value, 0.0001f)
+        assertEquals(92f, verticalCapsuleWidth(maxLabelWidth = 60.dp, showLabels = true).value, 0.0001f)
+        assertEquals(64f, verticalCapsuleWidth(maxLabelWidth = 10.dp, showLabels = true).value, 0.0001f)
+    }
+
+    @Test
+    fun verticalCapsuleHidesLabelsBeforeCompactingAndKeeps48dpItems() {
+        val full = fitVerticalCapsule(availableHeight = 400.dp, labelHeight = 20.dp, TabLabelMode.AUTO)
+        assertEquals(true, full.showLabels)
+        assertEquals(8f, full.outerPadding.value, 0.0001f)
+        assertEquals(4f, full.itemSpacing.value, 0.0001f)
+        assertEquals(false, full.scrollable)
+
+        // 220dp = 4*48 + 3*4 + 2*8; cabe sin nombres pero no con un nombre de 20dp.
+        val noLabels = fitVerticalCapsule(availableHeight = 220.dp, labelHeight = 20.dp, TabLabelMode.AUTO)
+        assertEquals(false, noLabels.showLabels)
+        assertEquals(false, noLabels.scrollable)
+        assertEquals(8f, noLabels.outerPadding.value, 0.0001f)
+
+        val compact = fitVerticalCapsule(availableHeight = 210.dp, labelHeight = 20.dp, TabLabelMode.ALWAYS)
+        assertEquals(false, compact.showLabels)
+        assertEquals(4f, compact.outerPadding.value, 0.0001f)
+        assertEquals(2f, compact.itemSpacing.value, 0.0001f)
+        assertEquals(false, compact.scrollable)
+
+        // 192dp = los 4 objetivos de 48dp; por debajo se conserva 48dp y la cápsula hace scroll.
+        val tight = fitVerticalCapsule(availableHeight = 192.dp, labelHeight = 20.dp, TabLabelMode.AUTO)
+        assertEquals(false, tight.showLabels)
+        assertEquals(0f, tight.outerPadding.value, 0.0001f)
+        assertEquals(0f, tight.itemSpacing.value, 0.0001f)
+        assertEquals(false, tight.scrollable)
+
+        val scroll = fitVerticalCapsule(availableHeight = 180.dp, labelHeight = 20.dp, TabLabelMode.AUTO)
+        assertEquals(false, scroll.showLabels)
+        assertEquals(true, scroll.scrollable)
+    }
+
+    @Test
+    fun verticalCapsuleNeverShowsLabelsInNeverModeAndAlwaysNeedsRoomForAll() {
+        val never = fitVerticalCapsule(availableHeight = 500.dp, labelHeight = 20.dp, TabLabelMode.NEVER)
+        assertEquals(false, never.showLabels)
+        assertEquals(false, never.scrollable)
+
+        // 220 + 4*(2+20) = 308dp para los 4 nombres.
+        val alwaysFits = fitVerticalCapsule(availableHeight = 308.dp, labelHeight = 20.dp, TabLabelMode.ALWAYS)
+        assertEquals(true, alwaysFits.showLabels)
+        val alwaysTight = fitVerticalCapsule(availableHeight = 307.dp, labelHeight = 20.dp, TabLabelMode.ALWAYS)
+        assertEquals(false, alwaysTight.showLabels)
+    }
+}

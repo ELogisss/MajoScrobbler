@@ -1,0 +1,114 @@
+package dev.elogisss.majoscrobbler.ui.nav
+
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material3.MotionScheme
+
+/** Curva ease-out exponencial para transiciones de navegación (petición explícita del usuario). */
+internal val EaseOutExponential = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+internal const val NAV_SLIDE_DURATION_MS = 260
+internal const val NAV_FADE_DURATION_MS = 190
+
+/**
+ * Duración del salto animado entre pestañas. Es la misma para 1, 2 o 3 páginas de distancia:
+ * un spring no garantiza duración constante; aquí se comparte con el pager y la cápsula.
+ */
+internal const val TAB_SCROLL_DURATION_MS = NAV_SLIDE_DURATION_MS
+
+/**
+ * Spec compartida por `HorizontalPager.animateScrollToPage` y la píldora de `CapsuleNavBar`:
+ * misma duración y curva ease-out exponencial para que páginas e indicador terminen juntos.
+ */
+internal fun tabScrollAnimationSpec(): TweenSpec<Float> = tween(
+    durationMillis = TAB_SCROLL_DURATION_MS,
+    easing = EaseOutExponential,
+)
+
+/**
+ * Vuelta al origen cuando se cancela un gesto de predictive back a mitad de transición.
+ * Dura solo la fracción restante del recorrido, con la misma curva que la navegación.
+ */
+internal fun predictiveBackCancelSpec(
+    fraction: Float,
+    totalDurationMillis: Long,
+): TweenSpec<Float> = tween(
+    durationMillis = (fraction * totalDurationMillis).toInt().coerceAtLeast(0),
+    easing = EaseOutExponential,
+)
+
+/**
+ * Transiciones horizontales compartidas por NavHost (pestañas y resto de rutas) y por las
+ * subpantallas de Ajustes, para que todas las pantallas usen exactamente la misma animación.
+ *
+ * - `direction` +1: la pantalla entra desde la derecha y la saliente sale a la izquierda.
+ * - `direction` -1: al volver, entra desde la izquierda y la saliente sale a la derecha.
+ * - Movimiento: ease-out exponencial (sin rebotes elásticos de spring).
+ * - Con `minimalMotion` (MotionStyle.STANDARD) solo hay fundido ease-out, sin desplazamiento.
+ * - Con animaciones del sistema desactivadas todo es instantáneo (snap).
+ */
+fun horizontalEnter(
+    motionScheme: MotionScheme,
+    minimalMotion: Boolean,
+    direction: Int,
+    animationsEnabled: Boolean = true,
+): EnterTransition {
+    val resolvedDirection = if (direction == 0) 1 else direction
+    return when {
+        !animationsEnabled -> fadeIn(animationSpec = snap())
+        minimalMotion -> fadeIn(
+            animationSpec = tween(
+                durationMillis = NAV_FADE_DURATION_MS,
+                easing = EaseOutExponential,
+            ),
+        )
+        else -> fadeIn(
+            animationSpec = tween(
+                durationMillis = NAV_FADE_DURATION_MS,
+                easing = EaseOutExponential,
+            ),
+        ) + slideInHorizontally(
+            animationSpec = tween(
+                durationMillis = NAV_SLIDE_DURATION_MS,
+                easing = EaseOutExponential,
+            ),
+        ) { resolvedDirection * it }
+    }
+}
+
+fun horizontalExit(
+    motionScheme: MotionScheme,
+    minimalMotion: Boolean,
+    direction: Int,
+    animationsEnabled: Boolean = true,
+): ExitTransition {
+    val resolvedDirection = if (direction == 0) 1 else direction
+    return when {
+        !animationsEnabled -> fadeOut(animationSpec = snap())
+        minimalMotion -> fadeOut(
+            animationSpec = tween(
+                durationMillis = NAV_FADE_DURATION_MS,
+                easing = EaseOutExponential,
+            ),
+        )
+        else -> fadeOut(
+            animationSpec = tween(
+                durationMillis = NAV_FADE_DURATION_MS,
+                easing = EaseOutExponential,
+            ),
+        ) + slideOutHorizontally(
+            animationSpec = tween(
+                durationMillis = NAV_SLIDE_DURATION_MS,
+                easing = EaseOutExponential,
+            ),
+        ) { -resolvedDirection * it }
+    }
+}

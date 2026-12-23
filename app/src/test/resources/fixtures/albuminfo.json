@@ -1,0 +1,9 @@
+{
+  "album": {"artists": ["<ARTISTA>"], "albumtitle": "<ÁLBUM>"},
+  "scrobbles": 12,
+  "certification": null,
+  "id": 456,
+  "position": 78,
+  "medals": {"gold": [], "silver": [], "bronze": []},
+  "topweeks": 0
+}

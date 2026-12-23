@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colores de marca. Solo para el esquema de respaldo (Android 8-11) y el icono; la UI usa MaterialTheme. -->
+<resources>
+    <color name="brand_teal">#0E8A83</color>
+    <color name="brand_teal_dark">#08302E</color>
+    <color name="brand_mint">#E3F4F2</color>
+</resources>

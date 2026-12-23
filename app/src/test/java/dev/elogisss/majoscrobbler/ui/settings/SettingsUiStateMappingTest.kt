@@ -1,0 +1,87 @@
+package dev.elogisss.majoscrobbler.ui.settings
+
+import dev.elogisss.majoscrobbler.rules.AppFilterConfig
+import dev.elogisss.majoscrobbler.settings.SettingsPreferences
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class SettingsUiStateMappingTest {
+    @Test
+    fun defaultPreferencesMatchInitialUiState() {
+        val initial = SettingsUiState()
+        val mapped = initial.withPreferences(SettingsPreferences(), queueCount = initial.queueCount)
+        assertEquals(initial, mapped)
+    }
+
+    @Test
+    fun withPreferencesAppliesAllLiveValuesAndKeepsOtherFields() {
+        val original = SettingsUiState(
+            serverUrl = "https://majo.example",
+            apiKeyInput = "draft-key",
+            savedNotice = true,
+            connectionState = ConnectionState.Ok,
+            cacheEntries = 4,
+            cacheBytes = 2048L,
+            cacheClearedNotice = true,
+            queueClearedNotice = true,
+        )
+        val preferences = SettingsPreferences(
+            homePulsePeriod = "YEAR",
+            chartPeriod = "MONTH",
+            chartEntity = "TRACKS",
+            externalImagesEnabled = true,
+            scrobbleFraction = 0.8,
+            minTrackDurationSeconds = 45,
+        )
+
+        val mapped = original.withPreferences(preferences, queueCount = 7)
+
+        assertEquals("YEAR", mapped.homePulsePeriod)
+        assertEquals("MONTH", mapped.chartPeriod)
+        assertEquals("TRACKS", mapped.chartEntity)
+        assertEquals(true, mapped.externalImagesEnabled)
+        assertEquals(0.8, mapped.scrobbleFraction, 0.0001)
+        assertEquals(45, mapped.minTrackDurationSeconds)
+        assertEquals(7, mapped.queueCount)
+        assertEquals(
+            original.copy(
+                homePulsePeriod = "YEAR",
+                chartPeriod = "MONTH",
+                chartEntity = "TRACKS",
+                externalImagesEnabled = true,
+                scrobbleFraction = 0.8,
+                minTrackDurationSeconds = 45,
+                queueCount = 7,
+            ),
+            mapped,
+        )
+    }
+
+    @Test
+    fun withAppsCopiesAllowedAndBlockedAndKeepsOtherFields() {
+        val original = SettingsUiState(
+            serverUrl = "https://majo.example",
+            appsSavedNotice = true,
+            allowedApps = setOf("old.allowed"),
+            blockedApps = setOf("old.blocked"),
+        )
+
+        val mapped = original.withApps(
+            AppFilterConfig(
+                allowedApps = setOf("com.example.player"),
+                blockedApps = setOf("com.example.ads"),
+            ),
+        )
+
+        assertEquals(setOf("com.example.player"), mapped.allowedApps)
+        assertEquals(setOf("com.example.ads"), mapped.blockedApps)
+        assertEquals(true, mapped.appsSavedNotice)
+        assertEquals(
+            original.copy(
+                allowedApps = setOf("com.example.player"),
+                blockedApps = setOf("com.example.ads"),
+            ),
+            mapped,
+        )
+    }
+}

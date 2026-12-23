@@ -1,0 +1,25 @@
+{
+  "status": "ok",
+  "list": [
+    {
+      "time": 981173106,
+      "track": {
+        "artists": ["MajoScrobbler H0 Test"],
+        "title": "API Spike Probe",
+        "album": {
+          "artists": ["MajoScrobbler H0 Test"],
+          "albumtitle": "H0 Test Album"
+        },
+        "length": 123
+      },
+      "duration": 60,
+      "origin": "client:<NOMBRE_DE_KEY>"
+    }
+  ],
+  "pagination": {
+    "page": 0,
+    "perpage": 1,
+    "next_page": "/apis/mlj_1/scrobbles?in=2001&page=1&perpage=1",
+    "prev_page": null
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "status": "ok",
+  "list": [
+    {
+      "time": 981173106,
+      "track": {
+        "artists": ["MajoScrobbler H0 Test"],
+        "title": "API Spike Probe",
+        "extra_track_field": "ignored"
+      },
+      "duration": null,
+      "unknown_field": 123
+    }
+  ],
+  "pagination": null,
+  "unknown_top_level": true
+}

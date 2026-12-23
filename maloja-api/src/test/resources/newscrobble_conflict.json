@@ -1,0 +1,23 @@
+{
+  "status": "error",
+  "error": {
+    "type": "duplicate_timestamp",
+    "value": {
+      "time": 981173106,
+      "track": {
+        "artists": ["MajoScrobbler H0 Test"],
+        "title": "Different Track",
+        "length": null
+      },
+      "duration": null,
+      "origin": "client:<NOMBRE_DE_KEY>",
+      "extra": {},
+      "rawscrobble": {
+        "track_artists": ["MajoScrobbler H0 Test"],
+        "track_title": "Different Track",
+        "scrobble_time": 981173106
+      }
+    },
+    "desc": "A scrobble is already registered with this timestamp."
+  }
+}

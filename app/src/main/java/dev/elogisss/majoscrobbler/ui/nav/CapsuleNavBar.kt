@@ -1,0 +1,565 @@
+package dev.elogisss.majoscrobbler.ui.nav
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.elogisss.majoscrobbler.appearance.NavBarTone
+import dev.elogisss.majoscrobbler.appearance.TabLabelMode
+import kotlin.math.abs
+
+/** Alto visual de la cápsula horizontal (48dp de píldora + 8dp de padding arriba y abajo). */
+val CapsuleBarHeight: Dp = 64.dp
+
+/** Margen inferior entre la cápsula horizontal y el inset de navegación. */
+val CapsuleBottomMargin: Dp = 12.dp
+
+/** Margen lateral de la cápsula respecto a los bordes seguros de la pantalla. */
+val CapsuleHorizontalMargin: Dp = 16.dp
+
+/** Margen superior e inferior de la cápsula vertical respecto al área segura. */
+val CapsuleVerticalMargin: Dp = 16.dp
+
+/** Separación entre la cápsula vertical y el contenido. */
+val CapsuleVerticalContentMargin: Dp = 12.dp
+
+/** Espacio extra que las listas con scroll reservan bajo la cápsula horizontal. */
+val CapsuleContentClearance: Dp = 12.dp
+
+private val CapsulePillMinWidth = 48.dp
+private val CapsulePillHeight = 48.dp
+private val CapsuleLabelGap = 6.dp
+private val CapsuleVerticalLabelGap = 2.dp
+private val CapsulePillHorizontalPadding = 12.dp
+private val CapsuleVerticalPillHorizontalPadding = 8.dp
+private val CapsuleIconSize = 24.dp
+private val CapsulePadding = 8.dp
+private val CapsuleCompactPadding = 4.dp
+private val CapsuleItemSpacing = 4.dp
+private val CapsuleCompactItemSpacing = 2.dp
+
+/** Colores de la barra de navegación según el tono elegido en Apariencia. */
+data class NavBarPalette(
+    val container: Color,
+    val content: Color,
+    val activeContainer: Color,
+    val activeContent: Color,
+    val inactiveContent: Color,
+)
+
+@Composable
+fun navBarPalette(tone: NavBarTone): NavBarPalette {
+    val scheme = MaterialTheme.colorScheme
+    return when (tone) {
+        NavBarTone.TONAL -> NavBarPalette(
+            container = scheme.surfaceContainerHigh,
+            content = scheme.onSurface,
+            activeContainer = scheme.primaryContainer,
+            activeContent = scheme.onPrimaryContainer,
+            inactiveContent = scheme.onSurfaceVariant,
+        )
+
+        NavBarTone.PRIMARY -> NavBarPalette(
+            container = scheme.primaryContainer,
+            content = scheme.onPrimaryContainer,
+            activeContainer = scheme.primary,
+            activeContent = scheme.onPrimary,
+            inactiveContent = scheme.onPrimaryContainer,
+        )
+
+        NavBarTone.SECONDARY -> NavBarPalette(
+            container = scheme.secondaryContainer,
+            content = scheme.onSecondaryContainer,
+            activeContainer = scheme.secondary,
+            activeContent = scheme.onSecondary,
+            inactiveContent = scheme.onSecondaryContainer,
+        )
+    }
+}
+
+/** Orientación de la cápsula flotante: barra inferior horizontal o lateral vertical. */
+enum class CapsuleOrientation {
+    HORIZONTAL,
+    VERTICAL,
+}
+
+/** Decide si una pestaña muestra su nombre según el modo configurado. */
+fun shouldShowTabLabel(
+    mode: TabLabelMode,
+    selected: Boolean,
+    ultraNarrow: Boolean,
+): Boolean = when (mode) {
+    TabLabelMode.ALWAYS -> true
+    TabLabelMode.ACTIVE_ONLY -> selected
+    TabLabelMode.NEVER -> false
+    TabLabelMode.AUTO -> selected && !ultraNarrow
+}
+
+/**
+ * Peso continuo 0..1 de una pestaña a partir de la posición del pager
+ * (`currentPage + currentPageOffsetFraction`). En una página exacta vale 1 y solo la vecina
+ * comparte peso durante el arrastre; las páginas intermedias de un salto lejano no se componen.
+ */
+fun tabSelectionWeight(position: Float, index: Int): Float =
+    (1f - abs(position - index.toFloat())).coerceIn(0f, 1f)
+
+/**
+ * Fracción visible del texto de una pestaña (0 sin texto, 1 completo). Para los modos que solo
+ * muestran la etiqueta activa sigue el peso continuo del pager; ALWAYS/NEVER son constantes.
+ */
+fun tabLabelReveal(
+    mode: TabLabelMode,
+    selectionWeight: Float,
+    ultraNarrow: Boolean,
+): Float {
+    val weight = selectionWeight.coerceIn(0f, 1f)
+    return when (mode) {
+        TabLabelMode.ALWAYS -> 1f
+        TabLabelMode.NEVER -> 0f
+        TabLabelMode.ACTIVE_ONLY -> weight
+        TabLabelMode.AUTO -> if (ultraNarrow) 0f else weight
+    }
+}
+
+/** Ancho único de la píldora horizontal: icono + padding + texto revelado en la misma fracción. */
+internal fun capsulePillWidth(labelWidth: Dp, reveal: Float): Dp =
+    CapsulePillMinWidth + (CapsuleLabelGap + labelWidth) * reveal.coerceIn(0f, 1f)
+
+/**
+ * Ancho de la cápsula vertical. Usa el nombre más largo de todas las pestañas para que la cápsula
+ * no se ensanche al cambiar de pestaña; si los nombres están ocultos queda solo la píldora de 48dp.
+ */
+fun verticalCapsuleWidth(maxLabelWidth: Dp, showLabels: Boolean): Dp {
+    val pillWidth = if (showLabels) {
+        maxOf(CapsulePillMinWidth, maxLabelWidth + CapsuleVerticalPillHorizontalPadding * 2)
+    } else {
+        CapsulePillMinWidth
+    }
+    return pillWidth + CapsulePadding * 2
+}
+
+/** Métrica de los nombres de pestaña medidos con el estilo actual del tema. */
+internal data class CapsuleLabelMetrics(
+    val labels: List<String>,
+    val widths: List<Dp>,
+    val height: Dp,
+    val maxWidth: Dp,
+)
+
+/** Ajuste vertical de la cápsula: si caben nombres, padding/separación compactos o scroll. */
+internal data class VerticalCapsuleFit(
+    val showLabels: Boolean,
+    val outerPadding: Dp,
+    val itemSpacing: Dp,
+    val scrollable: Boolean,
+)
+
+/**
+ * Decide cómo encajar las 4 pestañas en el alto disponible:
+ * 1. si caben nombres (según `TabLabelMode`), se muestran;
+ * 2. si no caben, se ocultan primero los nombres;
+ * 3. si aún no cabe, se compactan padding y separación sin bajar ningún objetivo de 48dp;
+ * 4. como último recurso la cápsula hace scroll vertical manteniendo 48dp por pestaña.
+ */
+internal fun fitVerticalCapsule(
+    availableHeight: Dp,
+    labelHeight: Dp,
+    labelMode: TabLabelMode,
+    tabCount: Int = MainTabs.size,
+): VerticalCapsuleFit {
+    if (tabCount <= 0) {
+        return VerticalCapsuleFit(
+            showLabels = false,
+            outerPadding = CapsulePadding,
+            itemSpacing = CapsuleItemSpacing,
+            scrollable = false,
+        )
+    }
+    val minItemsHeight = CapsulePillHeight * tabCount
+    val baseHeight = minItemsHeight +
+        CapsuleItemSpacing * (tabCount - 1) +
+        CapsulePadding * 2
+    val compactHeight = minItemsHeight +
+        CapsuleCompactItemSpacing * (tabCount - 1) +
+        CapsuleCompactPadding * 2
+    if (baseHeight > availableHeight) {
+        return when {
+            compactHeight <= availableHeight -> VerticalCapsuleFit(
+                showLabels = false,
+                outerPadding = CapsuleCompactPadding,
+                itemSpacing = CapsuleCompactItemSpacing,
+                scrollable = false,
+            )
+
+            minItemsHeight <= availableHeight -> VerticalCapsuleFit(
+                showLabels = false,
+                outerPadding = 0.dp,
+                itemSpacing = 0.dp,
+                scrollable = false,
+            )
+
+            else -> VerticalCapsuleFit(
+                showLabels = false,
+                outerPadding = 0.dp,
+                itemSpacing = 0.dp,
+                scrollable = true,
+            )
+        }
+    }
+    val namedTabs = when (labelMode) {
+        TabLabelMode.NEVER -> 0
+        TabLabelMode.ALWAYS -> tabCount
+        TabLabelMode.AUTO, TabLabelMode.ACTIVE_ONLY -> 1
+    }
+    if (namedTabs == 0) {
+        return VerticalCapsuleFit(
+            showLabels = false,
+            outerPadding = CapsulePadding,
+            itemSpacing = CapsuleItemSpacing,
+            scrollable = false,
+        )
+    }
+    val labelsHeight = baseHeight + (CapsuleVerticalLabelGap + labelHeight) * namedTabs
+    return VerticalCapsuleFit(
+        showLabels = labelsHeight <= availableHeight,
+        outerPadding = CapsulePadding,
+        itemSpacing = CapsuleItemSpacing,
+        scrollable = false,
+    )
+}
+
+@Composable
+internal fun rememberCapsuleLabelMetrics(): CapsuleLabelMetrics {
+    val labels = MainTabs.map { stringResource(it.labelRes) }
+    val style = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    return remember(labels, style, density, textMeasurer) {
+        val layouts = labels.map { label ->
+            textMeasurer.measure(
+                text = label,
+                style = style,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+            )
+        }
+        val widths = layouts.map { with(density) { it.size.width.toDp() } }
+        val height = with(density) {
+            (layouts.maxOfOrNull { it.size.height } ?: 0).toDp()
+        }
+        CapsuleLabelMetrics(
+            labels = labels,
+            widths = widths,
+            height = height,
+            maxWidth = widths.maxOrNull() ?: 0.dp,
+        )
+    }
+}
+
+private data class CapsuleTabVisual(
+    val tab: MainTab,
+    val label: String,
+    val labelWidth: Dp,
+    val weight: Float,
+    val reveal: Float,
+    val container: Color,
+    val content: Color,
+)
+
+/**
+ * Barra de navegación en forma de cápsula flotante, horizontal o vertical.
+ *
+ * Expressive plan:
+ * - Formas: contenedor `shapes.extraLarge` (horizontal) o `shapes.extraExtraLarge` (vertical,
+ *   extremo totalmente redondeado) y píldora activa en `primaryContainer`; el resto de pestañas no
+ *   pinta fondo.
+ * - Movimiento: posición continua derivada de `currentPage + currentPageOffsetFraction`; la
+ *   píldora sigue al pager en el mismo frame. Los saltos adyacentes los anima el pager con
+ *   `tabScrollAnimationSpec()` y un salto lejano (o "quitar animaciones") hace snap en el pager,
+ *   así que la píldora también salta sin recorrer posiciones intermedias. En vertical el nombre se
+ *   revela debajo del icono con el mismo peso continuo; sin `animateContentSize` ni clips que
+ *   recorten texto.
+ * - Componentes: `Surface` tonal `surfaceContainerHigh` sin sombra + `Icon`/`Text`; misma lógica de
+ *   pestañas reutilizada en ambas orientaciones.
+ * - Énfasis: píldora activa con icono + nombre en `labelLarge`; inactivas solo icono. La cápsula
+ *   vertical mide siempre lo mismo según el nombre más largo y oculta nombres si no cabe en alto.
+ * - Ajustes: `TabLabelMode` (AUTO con umbral 360dp, ALWAYS, ACTIVE_ONLY, NEVER), tema y
+ *   "quitar animaciones" (snap).
+ *
+ * No se usa `HorizontalFloatingToolbar` porque impone elevación/sombra y colores propios que
+ * chocan con las reglas de diseño de la app (contenedores tonales sin sombras) y no permite
+ * controlar la píldora activa con etiqueta animada; se construye con Surface + Row/Column.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun CapsuleNavBar(
+    selectedPosition: () -> Float,
+    labelMode: TabLabelMode,
+    ultraNarrow: Boolean,
+    onTabClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    tone: NavBarTone = NavBarTone.TONAL,
+    maxWidth: Dp = Dp.Unspecified,
+    orientation: CapsuleOrientation = CapsuleOrientation.HORIZONTAL,
+    verticalMaxHeight: Dp = Dp.Unspecified,
+) {
+    val palette = navBarPalette(tone)
+    val lastIndex = (MainTabs.size - 1).toFloat()
+    val position = selectedPosition().coerceIn(0f, lastIndex)
+
+    val labelMetrics = rememberCapsuleLabelMetrics()
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val isVertical = orientation == CapsuleOrientation.VERTICAL
+    val verticalFit = remember(orientation, verticalMaxHeight, labelMetrics, labelMode) {
+        if (isVertical && verticalMaxHeight != Dp.Unspecified) {
+            fitVerticalCapsule(
+                availableHeight = verticalMaxHeight,
+                labelHeight = labelMetrics.height,
+                labelMode = labelMode,
+            )
+        } else {
+            VerticalCapsuleFit(
+                showLabels = !isVertical || labelMode != TabLabelMode.NEVER,
+                outerPadding = CapsulePadding,
+                itemSpacing = CapsuleItemSpacing,
+                scrollable = false,
+            )
+        }
+    }
+    val tabVisuals = MainTabs.mapIndexed { index, tab ->
+        val weight = tabSelectionWeight(position, index)
+        val baseReveal = tabLabelReveal(
+            mode = labelMode,
+            selectionWeight = weight,
+            ultraNarrow = ultraNarrow && !isVertical,
+        )
+        val reveal = if (isVertical && !verticalFit.showLabels) 0f else baseReveal
+        CapsuleTabVisual(
+            tab = tab,
+            label = labelMetrics.labels[index],
+            labelWidth = labelMetrics.widths[index],
+            weight = weight,
+            reveal = reveal,
+            container = lerp(Color.Transparent, palette.activeContainer, weight),
+            content = lerp(palette.inactiveContent, palette.activeContent, weight),
+        )
+    }
+    val verticalScrollState = rememberScrollState()
+    val verticalWidth = if (isVertical) {
+        verticalCapsuleWidth(labelMetrics.maxWidth, verticalFit.showLabels)
+    } else {
+        Dp.Unspecified
+    }
+
+    Surface(
+        modifier = modifier
+            .then(if (maxWidth != Dp.Unspecified) Modifier.widthIn(max = maxWidth) else Modifier)
+            .then(
+                when {
+                    isVertical -> Modifier.width(verticalWidth)
+                    else -> Modifier.heightIn(min = CapsuleBarHeight)
+                },
+            )
+            .then(
+                if (isVertical && verticalMaxHeight != Dp.Unspecified) {
+                    Modifier.heightIn(max = verticalMaxHeight)
+                } else {
+                    Modifier
+                },
+            ),
+        shape = if (isVertical) {
+            MaterialTheme.shapes.extraExtraLarge
+        } else {
+            MaterialTheme.shapes.extraLarge
+        },
+        color = palette.container,
+        contentColor = palette.content,
+        tonalElevation = 0.dp,
+    ) {
+        if (isVertical) {
+            Column(
+                modifier = Modifier
+                    .then(
+                        if (verticalFit.scrollable) {
+                            Modifier.verticalScroll(verticalScrollState)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(verticalFit.outerPadding),
+                verticalArrangement = Arrangement.spacedBy(verticalFit.itemSpacing),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                tabVisuals.forEach { visual ->
+                    val itemHeight = CapsulePillHeight +
+                        (CapsuleVerticalLabelGap + labelMetrics.height) * visual.reveal
+                    Surface(
+                        onClick = { onTabClick(visual.tab.route) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(itemHeight),
+                        shape = MaterialTheme.shapes.extraExtraLarge,
+                        color = visual.container,
+                        contentColor = visual.content,
+                        tonalElevation = 0.dp,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(itemHeight)
+                                .padding(horizontal = CapsuleVerticalPillHorizontalPadding),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            CapsuleTabIcon(
+                                tab = visual.tab,
+                                label = visual.label,
+                                weight = visual.weight,
+                            )
+                            if (visual.reveal > 0f) {
+                                Spacer(modifier = Modifier.height(CapsuleVerticalLabelGap * visual.reveal))
+                                Box(
+                                    modifier = Modifier
+                                        .width(visual.labelWidth)
+                                        .height(labelMetrics.height * visual.reveal),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = visual.label,
+                                        style = labelStyle,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip,
+                                        modifier = Modifier
+                                            .requiredWidth(visual.labelWidth)
+                                            .requiredHeight(labelMetrics.height)
+                                            .graphicsLayer {
+                                                val labelScale = 0.7f + 0.3f * visual.reveal
+                                                alpha = visual.reveal
+                                                scaleX = labelScale
+                                                scaleY = labelScale
+                                            },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = CapsulePadding, vertical = CapsulePadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(CapsuleItemSpacing),
+            ) {
+                tabVisuals.forEach { visual ->
+                    Surface(
+                        onClick = { onTabClick(visual.tab.route) },
+                        modifier = Modifier
+                            .height(CapsulePillHeight)
+                            .width(capsulePillWidth(visual.labelWidth, visual.reveal)),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = visual.container,
+                        contentColor = visual.content,
+                        tonalElevation = 0.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(CapsulePillHeight)
+                                .padding(horizontal = CapsulePillHorizontalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Start,
+                        ) {
+                            CapsuleTabIcon(
+                                tab = visual.tab,
+                                label = visual.label,
+                                weight = visual.weight,
+                            )
+                            Spacer(modifier = Modifier.width(CapsuleLabelGap * visual.reveal))
+                            if (visual.reveal > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(visual.labelWidth * visual.reveal)
+                                        .heightIn(min = CapsuleIconSize),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    Text(
+                                        text = visual.label,
+                                        style = labelStyle,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip,
+                                        modifier = Modifier
+                                            .requiredWidth(visual.labelWidth)
+                                            .graphicsLayer {
+                                                scaleX = visual.reveal
+                                                alpha = visual.reveal
+                                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                            },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapsuleTabIcon(
+    tab: MainTab,
+    label: String,
+    weight: Float,
+) {
+    // El scale sigue el mismo peso continuo que la píldora; la posición viene del pager en el
+    // mismo frame (animado para saltos adyacentes o snap para lejanos), así que no hay otra
+    // animación que pueda desincronizarse.
+    val scale = 1f + 0.12f * weight
+    Icon(
+        imageVector = tab.icon,
+        contentDescription = label,
+        modifier = Modifier
+            .size(CapsuleIconSize)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+    )
+}

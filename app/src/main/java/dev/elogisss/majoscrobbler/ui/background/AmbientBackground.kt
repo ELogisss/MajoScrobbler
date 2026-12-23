@@ -1,0 +1,473 @@
+package dev.elogisss.majoscrobbler.ui.background
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.os.SystemClock
+import android.view.View
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.toPath
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.graphics.Path
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import dev.elogisss.majoscrobbler.appearance.AmbientBackground
+import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
+import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
+import dev.elogisss.majoscrobbler.appearance.MotionStyle
+import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Alfa máximo del fondo ambiental (NORMAL). Medido con los esquemas propios de `Theme.kt`:
+ * el peor contraste de `onSurface` sobre `surface` tintada con primary/tertiary/secondary
+ * container al 10 % es 11.91:1 (claro, base 12.19:1) y 12.59:1 (oscuro, base 15.37:1);
+ * ambos superan ampliamente WCAG AA (4.5:1) y AAA (7:1).
+ */
+const val MAX_AMBIENT_ALPHA = 0.10f
+const val SUBTLE_AMBIENT_ALPHA = 0.05f
+const val NORMAL_AMBIENT_ALPHA = 0.09f
+
+/** Fracción de tiempo (segundos) usada cuando las figuras están quietas. */
+const val STATIC_AMBIENT_TIME_SECONDS = 0f
+
+/** Multiplicadores de velocidad del flotado continuo (SLOW más lento que NORMAL). */
+const val SLOW_AMBIENT_TIME_SCALE = 0.55f
+const val NORMAL_AMBIENT_TIME_SCALE = 1f
+
+/** Grosor del trazo de los copos de nieve, en coordenadas normalizadas 0..1. */
+const val SNOWFLAKE_STROKE_WIDTH = 0.045f
+
+private const val SNOWFLAKE_ARMS = 6
+private const val SNOWFLAKE_ARM_LENGTH = 0.44f
+private const val SNOWFLAKE_BRANCH_ANGLE_RADIANS = 0.61f
+private const val SNOWFLAKE_PATH_COUNT = 5
+
+/** Estilo de las formas del fondo ambiental. */
+enum class AmbientShapeStyle {
+    MATERIAL_SHAPES,
+    SNOWFLAKES,
+}
+
+fun ambientShapeStyleFor(festiveMode: Boolean): AmbientShapeStyle =
+    if (festiveMode) AmbientShapeStyle.SNOWFLAKES else AmbientShapeStyle.MATERIAL_SHAPES
+
+/**
+ * Refresco del fondo (~4 fps): el desplazamiento es muy lento (unos pocos px/s, ~1 px por
+ * actualización en 1080p), así que se ve fluido y evita redibujar la ventana a 60/120 Hz en
+ * reposo (medido en Moto G85: ~121 % CPU a 120 Hz → ~9 % CPU con este refresco).
+ */
+private const val AMBIENT_UPDATE_INTERVAL_MILLIS = 250L
+
+private const val DRIFT_SPEED_X = 0.42f
+private const val DRIFT_SPEED_Y = 0.33f
+private const val ROTATION_SPEED = 0.22f
+
+/** Descripción pura de una figura: dónde nace, tamaño relativo, fase y ritmo. */
+data class AmbientFigureSpec(
+    val shapeIndex: Int,
+    val colorIndex: Int,
+    val baseX: Float,
+    val baseY: Float,
+    val sizeFraction: Float,
+    val driftX: Float,
+    val driftY: Float,
+    val phaseRadians: Float,
+    val rotationAmplitudeDegrees: Float,
+)
+
+/** Posición y giro calculados para una figura en un instante dado (segundos). */
+data class AmbientFigureFrame(
+    val x: Float,
+    val y: Float,
+    val rotationDegrees: Float,
+)
+
+/**
+ * Figuras ordenadas del fondo: las primeras 3 se usan en SUBTLE y las 5 en NORMAL. Las formas
+ * se eligen de MaterialShapes (Cookie9Sided, Clover4Leaf, Sunny, Flower, Puffy) y los colores
+ * de los contenedores primary/tertiary/secondary del esquema.
+ */
+val AmbientFigureSpecs: List<AmbientFigureSpec> = listOf(
+    AmbientFigureSpec(
+        shapeIndex = 0,
+        colorIndex = 0,
+        baseX = 0.15f,
+        baseY = 0.18f,
+        sizeFraction = 0.34f,
+        driftX = 0.06f,
+        driftY = 0.05f,
+        phaseRadians = 0.3f,
+        rotationAmplitudeDegrees = 10f,
+    ),
+    AmbientFigureSpec(
+        shapeIndex = 1,
+        colorIndex = 1,
+        baseX = 0.85f,
+        baseY = 0.16f,
+        sizeFraction = 0.28f,
+        driftX = 0.05f,
+        driftY = 0.06f,
+        phaseRadians = 1.7f,
+        rotationAmplitudeDegrees = -12f,
+    ),
+    AmbientFigureSpec(
+        shapeIndex = 2,
+        colorIndex = 2,
+        baseX = 0.18f,
+        baseY = 0.80f,
+        sizeFraction = 0.32f,
+        driftX = 0.06f,
+        driftY = 0.05f,
+        phaseRadians = 2.9f,
+        rotationAmplitudeDegrees = 10f,
+    ),
+    AmbientFigureSpec(
+        shapeIndex = 3,
+        colorIndex = 0,
+        baseX = 0.82f,
+        baseY = 0.78f,
+        sizeFraction = 0.26f,
+        driftX = 0.07f,
+        driftY = 0.04f,
+        phaseRadians = 4.2f,
+        rotationAmplitudeDegrees = -14f,
+    ),
+    AmbientFigureSpec(
+        shapeIndex = 4,
+        colorIndex = 1,
+        baseX = 0.52f,
+        baseY = 0.48f,
+        sizeFraction = 0.22f,
+        driftX = 0.08f,
+        driftY = 0.06f,
+        phaseRadians = 5.4f,
+        rotationAmplitudeDegrees = 12f,
+    ),
+)
+/** Lista de figuras para un modo; OFF devuelve lista vacía. */
+fun ambientFiguresFor(mode: AmbientBackground): List<AmbientFigureSpec> = when (mode) {
+    AmbientBackground.OFF -> emptyList()
+    AmbientBackground.SUBTLE -> AmbientFigureSpecs.take(3)
+    AmbientBackground.NORMAL -> AmbientFigureSpecs
+}
+
+fun ambientAlphaFor(mode: AmbientBackground): Float = when (mode) {
+    AmbientBackground.OFF -> 0f
+    AmbientBackground.SUBTLE -> SUBTLE_AMBIENT_ALPHA
+    AmbientBackground.NORMAL -> NORMAL_AMBIENT_ALPHA
+}
+
+/** Con OFF no se dibuja ninguna figura (solo `surface`). */
+fun ambientDrawsFigures(mode: AmbientBackground): Boolean = mode != AmbientBackground.OFF
+
+/**
+ * Las figuras solo se mueven con animaciones del sistema activas, movimiento Expressive, app en
+ * primer plano y un modo distinto de OFF. En STANDARD o con animaciones desactivadas quedan quietas.
+ */
+fun ambientShouldAnimate(
+    mode: AmbientBackground,
+    motionStyle: MotionStyle,
+    animationsEnabled: Boolean,
+    inForeground: Boolean,
+): Boolean = ambientDrawsFigures(mode) &&
+    animationsEnabled &&
+    motionStyle != MotionStyle.STANDARD &&
+    inForeground
+
+/**
+ * Calcula posición y giro de una figura a partir del tiempo en segundos. Flotado continuo y
+ * determinista: la escala (tamaño) es siempre `spec.sizeFraction`, nunca cambia con el tiempo.
+ * Sin allocations por frame.
+ */
+fun ambientFigureX(spec: AmbientFigureSpec, timeSeconds: Float): Float {
+    val angle = timeSeconds * DRIFT_SPEED_X + spec.phaseRadians
+    return spec.baseX + sin(angle) * spec.driftX
+}
+
+fun ambientFigureY(spec: AmbientFigureSpec, timeSeconds: Float): Float {
+    val angle = timeSeconds * DRIFT_SPEED_Y + spec.phaseRadians
+    return spec.baseY + cos(angle) * spec.driftY
+}
+
+fun ambientFigureRotation(spec: AmbientFigureSpec, timeSeconds: Float): Float {
+    val angle = timeSeconds * ROTATION_SPEED + spec.phaseRadians
+    return sin(angle) * spec.rotationAmplitudeDegrees
+}
+
+fun ambientFigureFrame(spec: AmbientFigureSpec, timeSeconds: Float): AmbientFigureFrame =
+    AmbientFigureFrame(
+        x = ambientFigureX(spec, timeSeconds),
+        y = ambientFigureY(spec, timeSeconds),
+        rotationDegrees = ambientFigureRotation(spec, timeSeconds),
+    )
+
+/**
+ * Fondo ambiental de figuras Expressive muy sutiles detrás de todas las pantallas.
+ *
+ * Expressive plan:
+ * - Formas: MaterialShapes grandes (Cookie9Sided, Clover4Leaf, Sunny, Flower, Puffy).
+ * - Movimiento: flotado continuo en una View Android propia ([AmbientShapesView]) actualizada
+ *   a ~4 fps, sin springs con rebote ni tween: las figuras se deslizan y giran despacio
+ *   manteniendo SIEMPRE su tamaño (nunca escalan de forma brusca). Al dibujar fuera del árbol de
+ *   Compose no se redibuja la pantalla entera en cada actualización y el CPU en reposo baja de
+ *   ~121 % a ~9 % en el Moto G85. Con STANDARD o animaciones del sistema desactivadas las
+ *   figuras quedan quietas. `AmbientSpeed` multiplica la velocidad del reloj (SLOW 0.55x,
+ *   NORMAL 1x).
+ * - Componentes: capa `Box` dibujada con `drawBehind`; sin imágenes ni capas extra.
+ * - Énfasis: alfa máximo 0.10 para no competir con el texto ni bajar el contraste.
+ * - Ajustes: `AmbientBackground` (OFF/SUBTLE/NORMAL), `AmbientSpeed` (SLOW/NORMAL) y
+ *   `MotionStyle` de `AppearanceOptions`; se pausa cuando la app no está en primer plano.
+ */
+@Composable
+fun AmbientBackgroundLayer(
+    options: AppearanceOptions,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val mode = options.ambientBackground
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(scheme.surface),
+    ) {
+        if (!ambientDrawsFigures(mode)) return@Box
+
+        val animationsEnabled = rememberSystemAnimationsEnabled()
+        val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+        val inForeground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+        val animate = ambientShouldAnimate(
+            mode = mode,
+            motionStyle = options.motionStyle,
+            animationsEnabled = animationsEnabled,
+            inForeground = inForeground,
+        )
+
+        val specs = remember(mode) { ambientFiguresFor(mode) }
+        val alpha = remember(mode) { ambientAlphaFor(mode) }
+        val festiveMode = options.festiveMode
+        val colorInts = remember(
+            scheme.primaryContainer,
+            scheme.tertiaryContainer,
+            scheme.secondaryContainer,
+        ) {
+            intArrayOf(
+                scheme.primaryContainer.toArgb(),
+                scheme.tertiaryContainer.toArgb(),
+                scheme.secondaryContainer.toArgb(),
+            )
+        }
+        val shapes = rememberAmbientPaths(festiveMode)
+        val androidPaths = remember(shapes) { shapes.map { it.asAndroidPath() } }
+        val timeScale = remember(options.ambientSpeed) {
+            if (options.ambientSpeed == AmbientSpeed.SLOW) SLOW_AMBIENT_TIME_SCALE else NORMAL_AMBIENT_TIME_SCALE
+        }
+
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context -> AmbientShapesView(context) },
+            update = { view ->
+                view.configure(
+                    paths = androidPaths,
+                    colors = colorInts,
+                    specs = specs,
+                    alpha = alpha,
+                    animate = animate,
+                    timeScale = timeScale,
+                    useStroke = festiveMode,
+                )
+            },
+        )
+    }
+}
+
+/**
+ * Dibuja las figuras en una View Android propia (fuera del árbol de dibujo de Compose): así la
+ * animación no fuerza a Compose a redibujar toda la pantalla en cada frame y el consumo en
+ * reposo baja drásticamente. El tamaño de cada figura es constante; solo cambian traslación y
+ * giro, calculados con las funciones puras de este archivo.
+ */
+private class AmbientShapesView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private var paths: List<android.graphics.Path> = emptyList()
+    private var colors: IntArray = IntArray(0)
+    private var specs: List<AmbientFigureSpec> = emptyList()
+    private var alpha: Float = 0f
+    private var timeScale: Float = 1f
+    private var timeSeconds: Float = STATIC_AMBIENT_TIME_SECONDS
+    private var shouldAnimate: Boolean = false
+    private var useStroke: Boolean = false
+    private var running: Boolean = false
+    private var baseElapsedRealtimeNanos: Long = 0L
+    private var baseTimeSeconds: Float = STATIC_AMBIENT_TIME_SECONDS
+    private val tickRunnable = object : Runnable {
+        override fun run() {
+            if (!running) return
+            val elapsedSeconds = (SystemClock.elapsedRealtimeNanos() - baseElapsedRealtimeNanos) /
+                1_000_000_000f
+            timeSeconds = baseTimeSeconds + elapsedSeconds * timeScale
+            invalidate()
+            postDelayed(this, AMBIENT_UPDATE_INTERVAL_MILLIS)
+        }
+    }
+
+    fun configure(
+        paths: List<android.graphics.Path>,
+        colors: IntArray,
+        specs: List<AmbientFigureSpec>,
+        alpha: Float,
+        animate: Boolean,
+        timeScale: Float,
+        useStroke: Boolean,
+    ) {
+        this.paths = paths
+        this.colors = colors
+        this.specs = specs
+        this.alpha = alpha
+        this.timeScale = timeScale
+        this.shouldAnimate = animate
+        this.useStroke = useStroke
+        if (animate) {
+            start()
+        } else {
+            stop()
+        }
+        invalidate()
+    }
+
+    private fun start() {
+        if (running || !isAttachedToWindow) return
+        running = true
+        baseElapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+        baseTimeSeconds = timeSeconds
+        postDelayed(tickRunnable, AMBIENT_UPDATE_INTERVAL_MILLIS)
+    }
+
+    private fun stop() {
+        if (!running) return
+        running = false
+        removeCallbacks(tickRunnable)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (shouldAnimate) start()
+    }
+
+    override fun onDetachedFromWindow() {
+        stop()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (specs.isEmpty() || paths.isEmpty() || colors.isEmpty()) return
+        val widthPx = width.toFloat()
+        val heightPx = height.toFloat()
+        val minSide = minOf(widthPx, heightPx)
+        val alphaInt = (alpha * 255f).roundToInt().coerceIn(0, 255)
+        paint.style = if (useStroke) Paint.Style.STROKE else Paint.Style.FILL
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.strokeWidth = if (useStroke) SNOWFLAKE_STROKE_WIDTH else 0f
+        for (index in specs.indices) {
+            val spec = specs[index]
+            val shape = paths[spec.shapeIndex]
+            val color = colors[spec.colorIndex]
+            val side = minSide * spec.sizeFraction
+            val centerX = ambientFigureX(spec, timeSeconds) * widthPx
+            val centerY = ambientFigureY(spec, timeSeconds) * heightPx
+            val rotation = ambientFigureRotation(spec, timeSeconds)
+            paint.color = color
+            // Después de color: asignar color sobrescribe el alfa del Paint.
+            paint.alpha = alphaInt
+            canvas.save()
+            canvas.translate(centerX, centerY)
+            canvas.rotate(rotation)
+            canvas.scale(side, side)
+            canvas.translate(-0.5f, -0.5f)
+            canvas.drawPath(shape, paint)
+            canvas.restore()
+        }
+    }
+}
+@Composable
+private fun rememberAmbientPaths(festiveMode: Boolean): List<Path> =
+    when (ambientShapeStyleFor(festiveMode)) {
+        AmbientShapeStyle.SNOWFLAKES -> remember { snowflakePaths() }
+        AmbientShapeStyle.MATERIAL_SHAPES -> rememberMaterialShapePaths()
+    }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun rememberMaterialShapePaths(): List<Path> {
+    val cookie = MaterialShapes.Cookie9Sided.toPath()
+    val clover = MaterialShapes.Clover4Leaf.toPath()
+    val sunny = MaterialShapes.Sunny.toPath()
+    val flower = MaterialShapes.Flower.toPath()
+    val puffy = MaterialShapes.Puffy.toPath()
+    return remember(cookie, clover, sunny, flower, puffy) {
+        listOf(cookie, clover, sunny, flower, puffy)
+    }
+}
+
+private fun snowflakePaths(): List<Path> = List(SNOWFLAKE_PATH_COUNT) { variant ->
+    buildSnowflakePath(variant)
+}
+
+private fun buildSnowflakePath(variant: Int): Path {
+    val path = Path()
+    val center = 0.5f
+    val innerFraction = 0.56f + (variant % 5) * 0.02f
+    val innerLength = 0.13f + (variant % 3) * 0.02f
+    val outerFraction = 0.78f + ((variant + 1) % 4) * 0.02f
+    val outerLength = 0.09f + ((variant + 2) % 3) * 0.02f
+    for (arm in 0 until SNOWFLAKE_ARMS) {
+        val angle = arm * (PI.toFloat() / 3f)
+        val dx = cos(angle)
+        val dy = sin(angle)
+        path.moveTo(center, center)
+        path.lineTo(center + dx * SNOWFLAKE_ARM_LENGTH, center + dy * SNOWFLAKE_ARM_LENGTH)
+        addSnowflakeBranch(path, center, angle, innerFraction, innerLength)
+        addSnowflakeBranch(path, center, angle, outerFraction, outerLength)
+    }
+    return path
+}
+
+private fun addSnowflakeBranch(
+    path: Path,
+    center: Float,
+    armAngle: Float,
+    alongFraction: Float,
+    branchLength: Float,
+) {
+    val dx = cos(armAngle)
+    val dy = sin(armAngle)
+    val baseX = center + dx * SNOWFLAKE_ARM_LENGTH * alongFraction
+    val baseY = center + dy * SNOWFLAKE_ARM_LENGTH * alongFraction
+    for (side in intArrayOf(-1, 1)) {
+        val branchAngle = armAngle + side * SNOWFLAKE_BRANCH_ANGLE_RADIANS
+        path.moveTo(baseX, baseY)
+        path.lineTo(
+            baseX + cos(branchAngle) * branchLength,
+            baseY + sin(branchAngle) * branchLength,
+        )
+    }
+}

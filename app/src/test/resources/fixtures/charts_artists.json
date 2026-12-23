@@ -1,0 +1,13 @@
+{
+  "status": "ok",
+  "list": [
+    {
+      "scrobbles": 1,
+      "real_scrobbles": 1,
+      "artist": "MajoScrobbler H0 Test",
+      "artist_id": 688,
+      "rank": 1,
+      "associated_artists": []
+    }
+  ]
+}

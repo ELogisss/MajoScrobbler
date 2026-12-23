@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    El servidor Maloja es del usuario y puede estar en cualquier dirección alcanzable desde el
+    dispositivo (dominio público, IP de LAN, Tailscale/MagicDNS). Por eso se permite tráfico en
+    claro hacia cualquier host. Ajustes avisa cuando la URL usa http:// porque la API key viajaría
+    sin cifrar; con https:// no cambia nada.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

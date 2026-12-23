@@ -1,0 +1,406 @@
+package dev.elogisss.majoscrobbler.settings
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dev.elogisss.majoscrobbler.network.CustomHeader
+import dev.elogisss.majoscrobbler.network.ServerOrigin
+import dev.elogisss.majoscrobbler.scrobble.ScrobbleThresholds
+import dev.elogisss.majoscrobbler.security.ApiKeyStore
+import dev.elogisss.majoscrobbler.security.LoadedCustomHeaders
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.settingsDataStore by preferencesDataStore(name = "settings")
+
+const val DEFAULT_SCROBBLE_FRACTION: Double = 0.5
+const val DEFAULT_MIN_TRACK_DURATION_SECONDS: Int = 30
+const val DEFAULT_HOME_PULSE_PERIOD: String = "MONTH"
+const val DEFAULT_CHART_PERIOD: String = "WEEK"
+const val DEFAULT_CHART_ENTITY: String = "ARTISTS"
+
+val ChartPeriodNames: List<String> = listOf("WEEK", "MONTH", "YEAR", "ALL")
+val ChartEntityNames: List<String> = listOf("ARTISTS", "ALBUMS", "TRACKS")
+
+/** Limita la fracción mínima reproducida al rango válido del tracker. */
+fun sanitizeScrobbleFraction(value: Double): Double =
+    if (value.isFinite()) value.coerceIn(0.05, 1.0) else DEFAULT_SCROBBLE_FRACTION
+
+/** Limita la duración mínima de pista (en segundos) a un rango razonable. */
+fun sanitizeMinTrackDurationSeconds(value: Int): Int = value.coerceIn(0, 3600)
+
+fun sanitizeChartPeriod(value: String?): String =
+    value?.takeIf { it in ChartPeriodNames } ?: DEFAULT_CHART_PERIOD
+
+fun sanitizeChartEntity(value: String?): String =
+    value?.takeIf { it in ChartEntityNames } ?: DEFAULT_CHART_ENTITY
+
+/** Preferencias de Ajustes que se muestran y actualizan en vivo en una sola emisión. */
+data class SettingsPreferences(
+    val homePulsePeriod: String = DEFAULT_HOME_PULSE_PERIOD,
+    val chartPeriod: String = DEFAULT_CHART_PERIOD,
+    val chartEntity: String = DEFAULT_CHART_ENTITY,
+    val externalImagesEnabled: Boolean = false,
+    val scrobbleFraction: Double = DEFAULT_SCROBBLE_FRACTION,
+    val minTrackDurationSeconds: Int = DEFAULT_MIN_TRACK_DURATION_SECONDS,
+)
+
+/** Ajustes de servidor, scrobbling, pantallas y secretos cifrados (DataStore + Keystore). */
+class SettingsRepository(
+    context: Context,
+    private val apiKeyStore: ApiKeyStore,
+    private val onServerUrlChanged: suspend () -> Unit = {},
+    private val onProfileDeleted: suspend (String) -> Unit = {},
+) {
+    private val appContext = context.applicationContext
+
+    @Volatile
+    private var cachedServerUrl: String = ""
+
+    @Volatile
+    private var cachedActiveProfileId: String = DEFAULT_SERVER_PROFILE_ID
+
+    private val snapshotReady = CountDownLatch(1)
+
+    @Volatile
+    private var cachedCustomHeaders: LoadedCustomHeaders? = null
+
+    @Volatile
+    private var cachedHeadersProfileId: String? = null
+
+    private val profilesState: Flow<ServerProfilesState> =
+        appContext.settingsDataStore.data.map { prefs ->
+            parseServerProfiles(
+                rawProfiles = prefs[KEY_SERVER_PROFILES],
+                legacyUrl = prefs[KEY_SERVER_URL] ?: "",
+                savedActiveId = prefs[KEY_ACTIVE_SERVER_PROFILE],
+            )
+        }
+
+    val profiles: Flow<List<ServerProfile>> = profilesState.map { it.profiles }
+
+    val activeProfileId: Flow<String> = profilesState.map { it.activeProfileId }
+
+    val serverUrl: Flow<String> = profilesState.map { state ->
+        state.profiles.firstOrNull { it.id == state.activeProfileId }?.url
+            ?: state.profiles.firstOrNull()?.url
+            ?: ""
+    }
+
+    val onboardingCompleted: Flow<Boolean> = appContext.settingsDataStore.data.map { prefs ->
+        prefs[KEY_ONBOARDING_COMPLETED] ?: false
+    }
+
+    val homePulsePeriod: Flow<String> = appContext.settingsDataStore.data.map { prefs ->
+        prefs[KEY_HOME_PULSE_PERIOD] ?: DEFAULT_HOME_PULSE_PERIOD
+    }
+
+    /** Fracción mínima reproducida (0..1) para que una pista cuente como scrobble. */
+    val scrobbleFraction: Flow<Double> = appContext.settingsDataStore.data.map { prefs ->
+        sanitizeScrobbleFraction(
+            prefs[KEY_SCROBBLE_FRACTION] ?: DEFAULT_SCROBBLE_FRACTION,
+        )
+    }
+
+    /** Duración mínima de pista en segundos para que cuente como scrobble. */
+    val minTrackDurationSeconds: Flow<Int> = appContext.settingsDataStore.data.map { prefs ->
+        sanitizeMinTrackDurationSeconds(
+            prefs[KEY_MIN_TRACK_DURATION_SECONDS] ?: DEFAULT_MIN_TRACK_DURATION_SECONDS,
+        )
+    }
+
+    /** Periodo por defecto de Charts (WEEK/MONTH/YEAR/ALL). */
+    val chartPeriod: Flow<String> = appContext.settingsDataStore.data.map { prefs ->
+        sanitizeChartPeriod(prefs[KEY_CHART_PERIOD])
+    }
+
+    /** Entidad por defecto de Charts (ARTISTS/ALBUMS/TRACKS). */
+    val chartEntity: Flow<String> = appContext.settingsDataStore.data.map { prefs ->
+        sanitizeChartEntity(prefs[KEY_CHART_ENTITY])
+    }
+
+    /** Permite descargar imágenes redirigidas a hosts externos con un cliente limpio y solo https. */
+    val externalImagesEnabled: Flow<Boolean> = appContext.settingsDataStore.data.map { prefs ->
+        prefs[KEY_EXTERNAL_IMAGES] ?: false
+    }
+
+    /**
+     * Todas las preferencias que muestra Ajustes en una sola suscripción a DataStore y una sola
+     * emisión por cambio, para evitar varias recomposiciones encadenadas al entrar en la pantalla.
+     */
+    val uiPreferences: Flow<SettingsPreferences> = appContext.settingsDataStore.data.map { prefs ->
+        SettingsPreferences(
+            homePulsePeriod = prefs[KEY_HOME_PULSE_PERIOD] ?: DEFAULT_HOME_PULSE_PERIOD,
+            chartPeriod = sanitizeChartPeriod(prefs[KEY_CHART_PERIOD]),
+            chartEntity = sanitizeChartEntity(prefs[KEY_CHART_ENTITY]),
+            externalImagesEnabled = prefs[KEY_EXTERNAL_IMAGES] ?: false,
+            scrobbleFraction = sanitizeScrobbleFraction(
+                prefs[KEY_SCROBBLE_FRACTION] ?: DEFAULT_SCROBBLE_FRACTION,
+            ),
+            minTrackDurationSeconds = sanitizeMinTrackDurationSeconds(
+                prefs[KEY_MIN_TRACK_DURATION_SECONDS] ?: DEFAULT_MIN_TRACK_DURATION_SECONDS,
+            ),
+        )
+    }
+
+    suspend fun loadExternalImagesEnabled(): Boolean =
+        externalImagesEnabled.first()
+
+    suspend fun setExternalImagesEnabled(enabled: Boolean) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_EXTERNAL_IMAGES] = enabled
+        }
+    }
+
+    suspend fun setHomePulsePeriod(period: String) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_HOME_PULSE_PERIOD] = period
+        }
+    }
+
+    suspend fun setScrobbleFraction(value: Double) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_SCROBBLE_FRACTION] = sanitizeScrobbleFraction(value)
+        }
+    }
+
+    suspend fun setMinTrackDurationSeconds(value: Int) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_MIN_TRACK_DURATION_SECONDS] = sanitizeMinTrackDurationSeconds(value)
+        }
+    }
+
+    suspend fun setChartPeriod(value: String) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_CHART_PERIOD] = sanitizeChartPeriod(value)
+        }
+    }
+
+    suspend fun setChartEntity(value: String) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_CHART_ENTITY] = sanitizeChartEntity(value)
+        }
+    }
+
+    suspend fun currentChartPeriod(): String = chartPeriod.first()
+
+    suspend fun currentChartEntity(): String = chartEntity.first()
+
+    /** Umbrales efectivos para construir `ScrobbleTracker`/`PlaybackScrobbleEngine`. */
+    suspend fun scrobbleThresholds(): ScrobbleThresholds = ScrobbleThresholds(
+        minimumTrackDurationMs = minTrackDurationSeconds.first() * 1000L,
+        fraction = scrobbleFraction.first(),
+    )
+
+    suspend fun currentProfiles(): List<ServerProfile> = profilesState.first().profiles
+
+    suspend fun profileById(id: String): ServerProfile? =
+        profilesState.first().profiles.firstOrNull { it.id == id }
+
+    suspend fun currentProfile(): ServerProfile {
+        val state = profilesState.first()
+        return state.profiles.firstOrNull { it.id == state.activeProfileId }
+            ?: state.profiles.first()
+    }
+
+    suspend fun addProfile(name: String, url: String): ServerProfile {
+        val state = profilesState.first()
+        val profile = ServerProfile(
+            id = "p-${UUID.randomUUID()}",
+            name = name.trim().ifBlank { url.trim().ifBlank { "Servidor" } },
+            url = url.trim(),
+        )
+        persistProfilesState(state.copy(profiles = state.profiles + profile))
+        return profile
+    }
+
+    suspend fun updateProfileName(id: String, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val state = profilesState.first()
+        val updated = state.profiles.map { profile ->
+            if (profile.id == id) profile.copy(name = trimmed) else profile
+        }
+        persistProfilesState(state.copy(profiles = updated))
+    }
+
+    /**
+     * Activa un perfil. Devuelve `true` si cambió el origen respecto al perfil anterior.
+     * Purga la caché (callback) cuando cambia la URL activa y resetea las cabeceras cacheadas.
+     */
+    suspend fun setActiveProfile(id: String): Boolean {
+        val state = profilesState.first()
+        val target = state.profiles.firstOrNull { it.id == id } ?: return false
+        if (state.activeProfileId == id) return false
+        val previousUrl = state.profiles.firstOrNull { it.id == state.activeProfileId }?.url.orEmpty()
+        val newState = state.copy(activeProfileId = id)
+        persistProfilesState(newState)
+        updateActiveSnapshots(id, target.url)
+        if (previousUrl.trim() != target.url.trim()) {
+            onServerUrlChanged()
+        }
+        return ServerOrigin.changed(previousUrl, target.url)
+    }
+
+    suspend fun deleteProfile(id: String): Boolean {
+        val state = profilesState.first()
+        if (state.profiles.size <= 1) return false
+        val removed = state.profiles.firstOrNull { it.id == id } ?: return false
+        val remaining = state.profiles.filterNot { it.id == id }
+        val activeChanged = state.activeProfileId == id
+        val newActiveId = if (activeChanged) remaining.first().id else state.activeProfileId
+        val previousUrl = state.profiles.firstOrNull { it.id == state.activeProfileId }?.url.orEmpty()
+        val newUrl = remaining.first { it.id == newActiveId }.url
+        persistProfilesState(
+            state.copy(profiles = remaining, activeProfileId = newActiveId),
+        )
+        apiKeyStore.clearProfileSecrets(removed.id)
+        runCatching { onProfileDeleted(removed.id) }
+        if (activeChanged) {
+            updateActiveSnapshots(newActiveId, newUrl)
+            if (previousUrl.trim() != newUrl.trim()) {
+                onServerUrlChanged()
+            }
+        }
+        return true
+    }
+
+    private fun updateActiveSnapshots(profileId: String, url: String) {
+        cachedActiveProfileId = profileId
+        cachedServerUrl = url
+        cachedCustomHeaders = null
+        cachedHeadersProfileId = null
+        snapshotReady.countDown()
+    }
+
+    private suspend fun persistProfilesState(state: ServerProfilesState) {
+        val active = state.profiles.firstOrNull { it.id == state.activeProfileId }
+            ?: state.profiles.first()
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_SERVER_PROFILES] = encodeServerProfiles(state.profiles)
+            prefs[KEY_ACTIVE_SERVER_PROFILE] = active.id
+            prefs[KEY_SERVER_URL] = active.url
+        }
+    }
+
+    suspend fun setServerUrl(url: String) {
+        val normalized = url.trim()
+        val state = profilesState.first()
+        val active = state.profiles.firstOrNull { it.id == state.activeProfileId }
+            ?: state.profiles.first()
+        val previous = active.url.trim()
+        val updated = state.profiles.map { profile ->
+            if (profile.id == active.id) profile.copy(url = normalized) else profile
+        }
+        persistProfilesState(state.copy(profiles = updated))
+        updateActiveSnapshots(active.id, normalized)
+        if (normalized != previous) {
+            onServerUrlChanged()
+        }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_ONBOARDING_COMPLETED] = completed
+        }
+    }
+
+    suspend fun currentServerUrl(): String {
+        val state = profilesState.first()
+        val active = state.profiles.firstOrNull { it.id == state.activeProfileId }
+            ?: state.profiles.first()
+        cachedActiveProfileId = active.id
+        cachedServerUrl = active.url
+        snapshotReady.countDown()
+        return active.url
+    }
+
+    /** Carga la URL guardada para el snapshot del interceptor; seguro desde IO. */
+    suspend fun loadServerUrlSnapshot(): String = try {
+        currentServerUrl()
+    } finally {
+        snapshotReady.countDown()
+    }
+
+    /**
+     * Espera la carga asíncrona inicial del snapshot. Solo debe llamarse desde un hilo de red
+     * (el interceptor HTTP), nunca desde el hilo principal.
+     */
+    fun awaitServerUrlSnapshot(): String {
+        try {
+            snapshotReady.await()
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        return cachedServerUrl
+    }
+
+    /** Última URL conocida; puede estar vacía hasta que termine [loadServerUrlSnapshot]. */
+    fun currentServerUrlSnapshot(): String = cachedServerUrl
+
+    fun loadApiKey(): String? = apiKeyStore.loadApiKey(cachedActiveProfileId)
+
+    fun loadApiKey(profileId: String): String? = apiKeyStore.loadApiKey(profileId)
+
+    fun saveApiKey(apiKey: String) =
+        apiKeyStore.saveApiKey(apiKey.trim(), cachedActiveProfileId)
+
+    fun clearApiKey() = apiKeyStore.clear(cachedActiveProfileId)
+
+    fun loadAdminPassword(): String? = apiKeyStore.loadAdminPassword(cachedActiveProfileId)
+
+    fun saveAdminPassword(password: String) =
+        apiKeyStore.saveAdminPassword(password, cachedActiveProfileId)
+
+    fun clearAdminPassword() = apiKeyStore.clearAdminPassword(cachedActiveProfileId)
+
+    fun loadCustomHeaders(): List<CustomHeader> = loadCustomHeadersResult().headers
+
+    fun loadCustomHeaders(profileId: String): List<CustomHeader> =
+        apiKeyStore.loadCustomHeaders(profileId).headers
+
+    /** Cabeceras guardadas más el número de valores que no se pudieron descifrar. */
+    fun loadCustomHeadersResult(): LoadedCustomHeaders {
+        val profileId = cachedActiveProfileId
+        cachedCustomHeaders?.let { cached ->
+            if (cachedHeadersProfileId == profileId) return cached
+        }
+        return synchronized(this) {
+            cachedCustomHeaders?.takeIf { cachedHeadersProfileId == profileId }
+                ?: apiKeyStore.loadCustomHeaders(profileId).also { loaded ->
+                    cachedCustomHeaders = loaded
+                    cachedHeadersProfileId = profileId
+                }
+        }
+    }
+
+    fun saveCustomHeaders(headers: List<CustomHeader>) {
+        val snapshot = headers.toList()
+        val profileId = cachedActiveProfileId
+        synchronized(this) {
+            apiKeyStore.saveCustomHeaders(snapshot, profileId)
+            cachedCustomHeaders = LoadedCustomHeaders(snapshot, unreadableCount = 0)
+            cachedHeadersProfileId = profileId
+        }
+    }
+
+    private companion object {
+        val KEY_SERVER_URL = stringPreferencesKey("server_url")
+        val KEY_SERVER_PROFILES = stringPreferencesKey("server_profiles")
+        val KEY_ACTIVE_SERVER_PROFILE = stringPreferencesKey("active_server_profile")
+        val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val KEY_HOME_PULSE_PERIOD = stringPreferencesKey("home_pulse_period")
+        val KEY_SCROBBLE_FRACTION = doublePreferencesKey("scrobble_fraction")
+        val KEY_MIN_TRACK_DURATION_SECONDS = intPreferencesKey("min_track_duration_seconds")
+        val KEY_CHART_PERIOD = stringPreferencesKey("chart_period")
+        val KEY_CHART_ENTITY = stringPreferencesKey("chart_entity")
+        val KEY_EXTERNAL_IMAGES = booleanPreferencesKey("external_images")
+    }
+}

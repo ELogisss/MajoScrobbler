@@ -1,0 +1,132 @@
+package dev.elogisss.majoscrobbler.settings
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import dev.elogisss.majoscrobbler.security.ApiKeyCipher
+import dev.elogisss.majoscrobbler.security.ApiKeyStore
+import dev.elogisss.majoscrobbler.security.SecretKeyProvider
+import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SettingsRepositoryPreferencesTest {
+    private lateinit var repository: SettingsRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cipher = ApiKeyCipher(
+            object : SecretKeyProvider {
+                override fun getOrCreateKey() = SecretKeySpec(ByteArray(32) { 9 }, "AES")
+            },
+        )
+        repository = SettingsRepository(context, ApiKeyStore(context, cipher))
+        runBlocking {
+            repository.setScrobbleFraction(0.5)
+            repository.setMinTrackDurationSeconds(30)
+            repository.setChartPeriod("WEEK")
+            repository.setChartEntity("ARTISTS")
+            repository.setExternalImagesEnabled(false)
+        }
+    }
+
+    @Test
+    fun defaultsMatchProductDecision() = runTest {
+        assertEquals(0.5, repository.scrobbleFraction.first(), 0.0001)
+        assertEquals(30, repository.minTrackDurationSeconds.first())
+        assertEquals("WEEK", repository.chartPeriod.first())
+        assertEquals("ARTISTS", repository.chartEntity.first())
+        assertEquals(false, repository.externalImagesEnabled.first())
+        val thresholds = repository.scrobbleThresholds()
+        assertEquals(30_000L, thresholds.minimumTrackDurationMs)
+        assertEquals(0.5, thresholds.fraction, 0.0001)
+    }
+
+    @Test
+    fun scrobbleThresholdsReadFromSettings() = runTest {
+        repository.setScrobbleFraction(0.8)
+        repository.setMinTrackDurationSeconds(45)
+        val thresholds = repository.scrobbleThresholds()
+        assertEquals(45_000L, thresholds.minimumTrackDurationMs)
+        assertEquals(0.8, thresholds.fraction, 0.0001)
+        assertEquals(0.8, repository.scrobbleFraction.first(), 0.0001)
+        assertEquals(45, repository.minTrackDurationSeconds.first())
+    }
+
+    @Test
+    fun invalidValuesAreSanitized() = runTest {
+        repository.setScrobbleFraction(0.0)
+        assertEquals(0.05, repository.scrobbleFraction.first(), 0.0001)
+        repository.setScrobbleFraction(Double.NaN)
+        assertEquals(0.5, repository.scrobbleFraction.first(), 0.0001)
+        repository.setMinTrackDurationSeconds(-10)
+        assertEquals(0, repository.minTrackDurationSeconds.first())
+        repository.setMinTrackDurationSeconds(99_999)
+        assertEquals(3600, repository.minTrackDurationSeconds.first())
+        repository.setChartPeriod("INVALIDO")
+        assertEquals("WEEK", repository.chartPeriod.first())
+        repository.setChartEntity("INVALIDO")
+        assertEquals("ARTISTS", repository.chartEntity.first())
+    }
+
+    @Test
+    fun externalImagesAreDisabledByDefaultAndCanBeEnabled() = runTest {
+        assertEquals(false, repository.loadExternalImagesEnabled())
+        repository.setExternalImagesEnabled(true)
+        assertEquals(true, repository.externalImagesEnabled.first())
+        assertEquals(true, repository.loadExternalImagesEnabled())
+    }
+
+    @Test
+    fun chartDefaultsPersist() = runTest {
+        repository.setChartPeriod("YEAR")
+        repository.setChartEntity("TRACKS")
+        assertEquals("YEAR", repository.currentChartPeriod())
+        assertEquals("TRACKS", repository.currentChartEntity())
+        assertEquals("YEAR", repository.chartPeriod.first())
+        assertEquals("TRACKS", repository.chartEntity.first())
+    }
+
+    @Test
+    fun uiPreferencesExposeAllSettingsInOneObject() = runTest {
+        repository.setHomePulsePeriod("YEAR")
+        repository.setChartPeriod("MONTH")
+        repository.setChartEntity("TRACKS")
+        repository.setExternalImagesEnabled(true)
+        repository.setScrobbleFraction(0.8)
+        repository.setMinTrackDurationSeconds(45)
+
+        val preferences = repository.uiPreferences.first()
+
+        assertEquals("YEAR", preferences.homePulsePeriod)
+        assertEquals("MONTH", preferences.chartPeriod)
+        assertEquals("TRACKS", preferences.chartEntity)
+        assertEquals(true, preferences.externalImagesEnabled)
+        assertEquals(0.8, preferences.scrobbleFraction, 0.0001)
+        assertEquals(45, preferences.minTrackDurationSeconds)
+    }
+
+    @Test
+    fun uiPreferencesSanitizeInvalidStoredValues() = runTest {
+        repository.setChartPeriod("INVALIDO")
+        repository.setChartEntity("INVALIDO")
+        repository.setScrobbleFraction(0.0)
+        repository.setMinTrackDurationSeconds(-5)
+
+        val preferences = repository.uiPreferences.first()
+
+        assertEquals("WEEK", preferences.chartPeriod)
+        assertEquals("ARTISTS", preferences.chartEntity)
+        assertEquals(0.05, preferences.scrobbleFraction, 0.0001)
+        assertEquals(0, preferences.minTrackDurationSeconds)
+    }
+}

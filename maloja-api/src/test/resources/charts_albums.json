@@ -1,0 +1,14 @@
+{
+  "status": "ok",
+  "list": [
+    {
+      "scrobbles": 1,
+      "album": {
+        "artists": ["MajoScrobbler H0 Test"],
+        "albumtitle": "H0 Test Album"
+      },
+      "album_id": 719,
+      "rank": 1
+    }
+  ]
+}

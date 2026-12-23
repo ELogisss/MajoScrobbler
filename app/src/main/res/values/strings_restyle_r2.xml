@@ -1,0 +1,6 @@
+<resources>
+    <string name="history_section_filters">Filtros</string>
+    <string name="history_section_scrobbles">Scrobbles</string>
+    <string name="pending_section_queue">En cola</string>
+    <string name="pending_status_line">%1$s · %2$s</string>
+</resources>

@@ -1,0 +1,8 @@
+{
+  "status": "success",
+  "track": {
+    "artists": ["MajoScrobbler H0 Test"],
+    "title": "API Spike Probe"
+  },
+  "desc": "Scrobbled API Spike Probe by MajoScrobbler H0 Test"
+}

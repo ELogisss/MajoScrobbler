@@ -1,0 +1,14 @@
+{
+  "track": {
+    "artists": ["<ARTISTA>"],
+    "title": "<TEMA>",
+    "album": {"artists": ["<ARTISTA>"], "albumtitle": "<ÁLBUM>"},
+    "length": null
+  },
+  "scrobbles": 12,
+  "position": 34,
+  "medals": {"gold": [], "silver": [], "bronze": []},
+  "certification": null,
+  "topweeks": 0,
+  "id": 123
+}

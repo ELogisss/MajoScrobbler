@@ -1,0 +1,128 @@
+package dev.elogisss.majoscrobbler.appearance
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.appearanceDataStore by preferencesDataStore(name = "appearance")
+
+/** Persiste las opciones de apariencia en DataStore y las expone como Flow. */
+class AppearanceRepository(context: Context) {
+    private val appContext = context.applicationContext
+
+    val options: Flow<AppearanceOptions> = appContext.appearanceDataStore.data.map(::toOptions)
+
+    suspend fun update(options: AppearanceOptions) {
+        appContext.appearanceDataStore.edit { prefs ->
+            prefs[KEY_COLOR] = options.colorMode.yamlName
+            prefs[KEY_THEME] = options.themeMode.yamlName
+            prefs[KEY_SHAPES] = options.shapeIntensity.yamlName
+            prefs[KEY_DENSITY] = options.density.yamlName
+            prefs[KEY_TEXT_SIZE] = options.textSize.yamlName
+            prefs[KEY_MOTION] = options.motionStyle.yamlName
+            prefs[KEY_NAV_BAR_STYLE] = options.navBarStyle.yamlName
+            prefs[KEY_NAV_BAR_TONE] = options.navBarTone.yamlName
+            prefs[KEY_TAB_LABEL_MODE] = options.tabLabelMode.yamlName
+            prefs[KEY_HIDE_NAV_ON_SCROLL] = options.hideNavOnScroll
+            prefs[KEY_AMBIENT_BACKGROUND] = options.ambientBackground.yamlName
+            prefs[KEY_AMBIENT_SPEED] = options.ambientSpeed.yamlName
+            prefs[KEY_FESTIVE_MODE] = options.festiveMode
+        }
+    }
+
+    suspend fun setColorMode(mode: ColorMode) {
+        appContext.appearanceDataStore.edit { it[KEY_COLOR] = mode.yamlName }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        appContext.appearanceDataStore.edit { it[KEY_THEME] = mode.yamlName }
+    }
+
+    suspend fun setShapeIntensity(intensity: ShapeIntensity) {
+        appContext.appearanceDataStore.edit { it[KEY_SHAPES] = intensity.yamlName }
+    }
+
+    suspend fun setDensity(density: DensityLevel) {
+        appContext.appearanceDataStore.edit { it[KEY_DENSITY] = density.yamlName }
+    }
+
+    suspend fun setTextSize(textSize: TextSize) {
+        appContext.appearanceDataStore.edit { it[KEY_TEXT_SIZE] = textSize.yamlName }
+    }
+
+    suspend fun setMotionStyle(style: MotionStyle) {
+        appContext.appearanceDataStore.edit { it[KEY_MOTION] = style.yamlName }
+    }
+
+    suspend fun setNavBarStyle(style: NavBarStyle) {
+        appContext.appearanceDataStore.edit { it[KEY_NAV_BAR_STYLE] = style.yamlName }
+    }
+
+    suspend fun setNavBarTone(tone: NavBarTone) {
+        appContext.appearanceDataStore.edit { it[KEY_NAV_BAR_TONE] = tone.yamlName }
+    }
+
+    suspend fun setTabLabelMode(mode: TabLabelMode) {
+        appContext.appearanceDataStore.edit { it[KEY_TAB_LABEL_MODE] = mode.yamlName }
+    }
+
+    suspend fun setHideNavOnScroll(hide: Boolean) {
+        appContext.appearanceDataStore.edit { it[KEY_HIDE_NAV_ON_SCROLL] = hide }
+    }
+
+    suspend fun setAmbientBackground(ambient: AmbientBackground) {
+        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_BACKGROUND] = ambient.yamlName }
+    }
+
+    suspend fun setAmbientSpeed(speed: AmbientSpeed) {
+        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_SPEED] = speed.yamlName }
+    }
+
+    suspend fun setFestiveMode(festive: Boolean) {
+        appContext.appearanceDataStore.edit { it[KEY_FESTIVE_MODE] = festive }
+    }
+
+    suspend fun current(): AppearanceOptions = options.first()
+
+    private fun toOptions(prefs: androidx.datastore.preferences.core.Preferences): AppearanceOptions {
+        val defaults = AppearanceOptions()
+        return AppearanceOptions(
+            colorMode = ColorMode.fromYaml(prefs[KEY_COLOR]) ?: defaults.colorMode,
+            themeMode = ThemeMode.fromYaml(prefs[KEY_THEME]) ?: defaults.themeMode,
+            shapeIntensity = ShapeIntensity.fromYaml(prefs[KEY_SHAPES]) ?: defaults.shapeIntensity,
+            density = DensityLevel.fromYaml(prefs[KEY_DENSITY]) ?: defaults.density,
+            textSize = TextSize.fromYaml(prefs[KEY_TEXT_SIZE]) ?: defaults.textSize,
+            motionStyle = MotionStyle.fromYaml(prefs[KEY_MOTION]) ?: defaults.motionStyle,
+            navBarStyle = NavBarStyle.fromYaml(prefs[KEY_NAV_BAR_STYLE]) ?: defaults.navBarStyle,
+            navBarTone = NavBarTone.fromYaml(prefs[KEY_NAV_BAR_TONE]) ?: defaults.navBarTone,
+            tabLabelMode = TabLabelMode.fromYaml(prefs[KEY_TAB_LABEL_MODE]) ?: defaults.tabLabelMode,
+            hideNavOnScroll = prefs[KEY_HIDE_NAV_ON_SCROLL] ?: defaults.hideNavOnScroll,
+            ambientBackground = AmbientBackground.fromYaml(prefs[KEY_AMBIENT_BACKGROUND])
+                ?: defaults.ambientBackground,
+            ambientSpeed = AmbientSpeed.fromYaml(prefs[KEY_AMBIENT_SPEED])
+                ?: defaults.ambientSpeed,
+            festiveMode = prefs[KEY_FESTIVE_MODE] ?: defaults.festiveMode,
+        )
+    }
+
+    private companion object {
+        val KEY_COLOR = stringPreferencesKey("color_mode")
+        val KEY_THEME = stringPreferencesKey("theme_mode")
+        val KEY_SHAPES = stringPreferencesKey("shape_intensity")
+        val KEY_DENSITY = stringPreferencesKey("density")
+        val KEY_TEXT_SIZE = stringPreferencesKey("text_size")
+        val KEY_MOTION = stringPreferencesKey("motion_style")
+        val KEY_NAV_BAR_STYLE = stringPreferencesKey("nav_bar_style")
+        val KEY_NAV_BAR_TONE = stringPreferencesKey("nav_bar_tone")
+        val KEY_TAB_LABEL_MODE = stringPreferencesKey("tab_label_mode")
+        val KEY_HIDE_NAV_ON_SCROLL = booleanPreferencesKey("hide_nav_on_scroll")
+        val KEY_AMBIENT_BACKGROUND = stringPreferencesKey("ambient_background")
+        val KEY_AMBIENT_SPEED = stringPreferencesKey("ambient_speed")
+        val KEY_FESTIVE_MODE = booleanPreferencesKey("festive_mode")
+    }
+}

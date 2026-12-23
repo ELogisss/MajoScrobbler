@@ -1,0 +1,98 @@
+<resources>
+    <string name="settings_scrobble_section">Regla de scrobble</string>
+    <string name="settings_apps_section">Filtro de apps</string>
+    <string name="settings_nav_labels_section">Etiquetas</string>
+    <string name="settings_nav_preview_section">Vista previa</string>
+    <string name="settings_screens_section">Inicio y Charts</string>
+    <string name="settings_data_section">Almacenamiento local</string>
+    <string name="settings_group_server">Servidor y conexión</string>
+    <string name="settings_group_scrobbling">Scrobbling</string>
+    <string name="settings_group_appearance">Apariencia</string>
+    <string name="settings_group_screens">Pantallas</string>
+    <string name="settings_group_data">Datos</string>
+    <string name="settings_group_about">Sistema</string>
+
+    <string name="settings_row_scrobble_thresholds">Umbrales de scrobble</string>
+    <string name="settings_row_scrobble_thresholds_summary">Fracción reproducida y duración mínima de pista</string>
+    <string name="settings_row_apps">Apps permitidas y bloqueadas</string>
+    <string name="settings_row_apps_summary">Elige qué apps pueden crear scrobbles</string>
+    <string name="settings_row_screens">Pantallas</string>
+    <string name="settings_row_screens_summary">Periodo de Inicio y valores por defecto de Charts</string>
+    <string name="settings_row_onboarding">Repetir bienvenida</string>
+    <string name="settings_row_connection">Conexión</string>
+    <string name="settings_row_connection_summary">Servidor, cabeceras personalizadas y sesión de administrador</string>
+    <string name="settings_row_appearance_grouped_summary">Tema, fondo animado y barra de navegación</string>
+    <string name="settings_row_data_grouped">Datos</string>
+    <string name="settings_row_data_grouped_summary">Caché del viewer, cola y respaldo YAML</string>
+    <string name="settings_tab_headers">Cabeceras</string>
+    <string name="settings_tab_session">Sesión</string>
+    <string name="settings_tab_theme">Tema</string>
+    <string name="settings_tab_background">Fondo</string>
+    <string name="settings_tab_bar">Barra</string>
+    <string name="settings_tab_cache">Caché</string>
+    <string name="settings_tab_backup">Respaldo</string>
+
+    <string name="settings_scrobble_title">Umbrales de scrobble</string>
+    <string name="settings_scrobble_fraction_label">Fracción mínima reproducida</string>
+    <string name="settings_scrobble_duration_label">Duración mínima de pista</string>
+    <string name="settings_percent">%1$d %%</string>
+    <string name="settings_seconds_short">%1$d s</string>
+
+    <string name="settings_apps_title">Apps permitidas y bloqueadas</string>
+
+    <string name="settings_nav_bar_section">Barra</string>
+    <string name="settings_nav_scroll_section">Desplazamiento</string>
+    <string name="settings_nav_style_label">Estilo de barra</string>
+    <string name="settings_nav_style_capsule">Cápsula</string>
+    <string name="settings_nav_style_legacy">Clásica (legacy)</string>
+    <string name="settings_nav_style_summary">Cápsula flotante o barra clásica</string>
+    <string name="settings_nav_tone_label">Color de la barra</string>
+    <string name="settings_nav_tone_tonal">Tonal</string>
+    <string name="settings_nav_tone_primary">Primario</string>
+    <string name="settings_nav_tone_secondary">Secundario</string>
+    <string name="settings_nav_tone_summary">Fondo de la barra y píldora activa</string>
+    <string name="settings_nav_labels_label">Nombres de pestañas</string>
+    <string name="settings_nav_labels_summary">Cuándo se muestran los nombres</string>
+    <string name="settings_nav_labels_auto">Auto</string>
+    <string name="settings_nav_labels_always">Siempre</string>
+    <string name="settings_nav_labels_active_only">Pestaña abierta</string>
+    <string name="settings_nav_labels_never">Nunca</string>
+    <string name="settings_nav_hide_label">Ocultar al desplazar</string>
+    <string name="settings_nav_hide_summary">La barra se esconde al bajar y reaparece al subir.</string>
+    <string name="settings_nav_preview">Vista previa de la cápsula</string>
+    <string name="settings_nav_preview_summary">Se adapta al tema y al color de la barra</string>
+
+    <string name="settings_screens_title">Pantallas</string>
+    <string name="settings_screens_home_label">Periodo por defecto del Pulse en Inicio</string>
+    <string name="settings_screens_charts_period_label">Periodo por defecto de Charts</string>
+    <string name="settings_screens_charts_entity_label">Entidad por defecto de Charts</string>
+
+    <string name="settings_data_cache_label">Caché del viewer</string>
+    <string name="settings_data_cache_summary">%1$d entradas · %2$s</string>
+    <string name="settings_data_cache_clear">Limpiar caché del viewer</string>
+    <string name="settings_data_cache_cleared">Caché del viewer limpiada.</string>
+    <string name="settings_data_queue_label">Cola de pendientes</string>
+    <string name="settings_data_queue_summary">%1$d scrobbles en cola (pendientes y fallidos)</string>
+    <string name="settings_data_queue_clear">Vaciar cola de pendientes</string>
+    <string name="settings_data_queue_confirm_title">Vaciar la cola</string>
+    <string name="settings_data_queue_confirm_message">Se descartarán %1$d scrobbles pendientes o fallidos que aún no se han enviado. Esta acción no se puede deshacer.</string>
+    <string name="settings_data_queue_confirm_continue">Vaciar cola</string>
+    <string name="settings_data_queue_cleared">Cola de pendientes vaciada.</string>
+    <string name="settings_size_bytes">%1$d B</string>
+    <string name="settings_size_kb">%1$.1f KB</string>
+    <string name="settings_size_mb">%1$.1f MB</string>
+
+
+    <string name="appearance_ambient_title">Fondo animado</string>
+    <string name="appearance_ambient_off">Desactivado</string>
+    <string name="appearance_ambient_subtle">Sutil</string>
+    <string name="appearance_ambient_normal">Normal</string>
+    <string name="appearance_ambient_summary">Formas flotantes de Material detrás de las pantallas</string>
+    <string name="appearance_ambient_preview_off">Sin figuras de fondo</string>
+    <string name="appearance_ambient_speed_title">Velocidad del fondo</string>
+    <string name="appearance_ambient_speed_slow">Lenta</string>
+    <string name="appearance_ambient_speed_normal">Normal</string>
+    <string name="appearance_ambient_speed_summary">Ritmo del movimiento del fondo</string>
+    <string name="appearance_festive_title">Tema festivo de Navidad</string>
+    <string name="appearance_festive_summary">Sustituye las formas del fondo por copitos de nieve.</string>
+</resources>

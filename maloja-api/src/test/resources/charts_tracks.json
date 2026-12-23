@@ -1,0 +1,19 @@
+{
+  "status": "ok",
+  "list": [
+    {
+      "scrobbles": 1,
+      "track": {
+        "artists": ["MajoScrobbler H0 Test"],
+        "title": "API Spike Probe",
+        "album": {
+          "artists": ["MajoScrobbler H0 Test"],
+          "albumtitle": "H0 Test Album"
+        },
+        "length": 123
+      },
+      "track_id": 1008,
+      "rank": 1
+    }
+  ]
+}

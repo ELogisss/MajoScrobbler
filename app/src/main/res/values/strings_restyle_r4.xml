@@ -1,0 +1,11 @@
+<resources>
+    <string name="rules_describe_block_exact">Bloqueo: exacto %1$s (%2$s)</string>
+    <string name="rules_describe_block_regex">Bloqueo: regex %1$s (%2$s)</string>
+    <string name="rules_describe_all_fields">todos</string>
+    <string name="rules_test_blocked">Bloqueado: %1$s</string>
+    <string name="rules_test_unchanged">Sin cambios</string>
+    <string name="rules_test_replaced">Reemplazado (%1$s)</string>
+    <string name="rules_test_candidate">%1$s: %2$s — %3$s — %4$s</string>
+    <string name="rules_test_no_album">(sin álbum)</string>
+    <string name="onboarding_permissions_label">Permisos</string>
+</resources>

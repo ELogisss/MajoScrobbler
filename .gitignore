@@ -1,0 +1,29 @@
+# Gradle / Android
+.gradle/
+build/
+*.iml
+.idea/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# Secretos y firma
+*.jks
+*.keystore
+keystore.properties
+*.p12
+*.b64
+.env
+
+# Documentación interna local
+docs/
+AGENTS.md
+
+# Sistema
+.DS_Store
+
+# Scratch local de skills
+.superpowers/

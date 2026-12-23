@@ -1,0 +1,623 @@
+package dev.elogisss.majoscrobbler.backup
+
+import dev.elogisss.majoscrobbler.appearance.AmbientBackground
+import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
+import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
+import dev.elogisss.majoscrobbler.appearance.ColorMode
+import dev.elogisss.majoscrobbler.appearance.DensityLevel
+import dev.elogisss.majoscrobbler.appearance.MotionStyle
+import dev.elogisss.majoscrobbler.appearance.NavBarStyle
+import dev.elogisss.majoscrobbler.appearance.NavBarTone
+import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
+import dev.elogisss.majoscrobbler.appearance.TabLabelMode
+import dev.elogisss.majoscrobbler.appearance.TextSize
+import dev.elogisss.majoscrobbler.appearance.ThemeMode
+import dev.elogisss.majoscrobbler.network.CustomHeader
+import dev.elogisss.majoscrobbler.network.ServerOrigin
+import dev.elogisss.majoscrobbler.network.isSafeHeaderValue
+import dev.elogisss.majoscrobbler.network.isValidHeaderName
+import dev.elogisss.majoscrobbler.rules.AppFilterConfig
+import dev.elogisss.majoscrobbler.rules.FieldReplacement
+import dev.elogisss.majoscrobbler.rules.RuleField
+import dev.elogisss.majoscrobbler.rules.ScrobbleRule
+import dev.elogisss.majoscrobbler.rules.validateRegex
+import org.yaml.snakeyaml.DumperOptions
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+
+/** Opciones presentes en un bloque `appearance:`; los `null` conservan el valor actual. */
+data class AppearanceOverrides(
+    val colorMode: ColorMode? = null,
+    val themeMode: ThemeMode? = null,
+    val shapeIntensity: ShapeIntensity? = null,
+    val density: DensityLevel? = null,
+    val textSize: TextSize? = null,
+    val motionStyle: MotionStyle? = null,
+    val navBarStyle: NavBarStyle? = null,
+    val navBarTone: NavBarTone? = null,
+    val tabLabelMode: TabLabelMode? = null,
+    val hideNavOnScroll: Boolean? = null,
+    val ambientBackground: AmbientBackground? = null,
+    val ambientSpeed: AmbientSpeed? = null,
+    val festiveMode: Boolean? = null,
+) {
+    fun applyTo(base: AppearanceOptions): AppearanceOptions = AppearanceOptions(
+        colorMode = colorMode ?: base.colorMode,
+        themeMode = themeMode ?: base.themeMode,
+        shapeIntensity = shapeIntensity ?: base.shapeIntensity,
+        density = density ?: base.density,
+        textSize = textSize ?: base.textSize,
+        motionStyle = motionStyle ?: base.motionStyle,
+        navBarStyle = navBarStyle ?: base.navBarStyle,
+        navBarTone = navBarTone ?: base.navBarTone,
+        tabLabelMode = tabLabelMode ?: base.tabLabelMode,
+        hideNavOnScroll = hideNavOnScroll ?: base.hideNavOnScroll,
+        ambientBackground = ambientBackground ?: base.ambientBackground,
+        ambientSpeed = ambientSpeed ?: base.ambientSpeed,
+        festiveMode = festiveMode ?: base.festiveMode,
+    )
+}
+
+/** Contenido de un YAML de respaldo/importación (esquema `version: 1`). */
+data class ParsedConfig(
+    val version: Int = CURRENT_VERSION,
+    val serverUrl: String? = null,
+    val apiKey: String? = null,
+    val rules: List<ScrobbleRule> = emptyList(),
+    val apps: AppFilterConfig = AppFilterConfig(),
+    val appearance: AppearanceOptions? = null,
+    val appearanceOverrides: AppearanceOverrides? = null,
+    /** `null` si el YAML no traía bloque `headers:` (se conservan las actuales al importar). */
+    val headers: List<CustomHeader>? = null,
+) {
+    companion object {
+        const val CURRENT_VERSION = 1
+    }
+}
+
+sealed interface ConfigParseResult {
+    data class Success(val config: ParsedConfig) : ConfigParseResult
+    data class Failure(val message: String) : ConfigParseResult
+}
+
+enum class ImportMode { REPLACE, MERGE }
+
+/** Exporta e importa ajustes, reglas y listas de apps en YAML versionado. */
+object ConfigYaml {
+    private val loader = Yaml(SafeConstructor(LoaderOptions()))
+    private val dumper = Yaml(
+        DumperOptions().apply {
+            defaultFlowStyle = DumperOptions.FlowStyle.BLOCK
+            isPrettyFlow = true
+        },
+    )
+
+    fun export(
+        serverUrl: String,
+        rules: List<ScrobbleRule>,
+        apps: AppFilterConfig,
+        apiKey: String? = null,
+        includeApiKey: Boolean = false,
+        appearance: AppearanceOptions? = null,
+        headers: List<CustomHeader> = emptyList(),
+    ): String {
+        val root = linkedMapOf<String, Any?>(
+            "version" to ParsedConfig.CURRENT_VERSION,
+            "settings" to linkedMapOf<String, Any?>(
+                "server_url" to serverUrl,
+            ).apply {
+                if (includeApiKey && !apiKey.isNullOrBlank()) put("api_key", apiKey)
+            },
+            "apps" to linkedMapOf<String, Any?>(
+                "allowed" to apps.allowedApps.sorted(),
+                "blocked" to apps.blockedApps.sorted(),
+            ),
+            "rules" to rules.map(::ruleToMap),
+        )
+        if (headers.isNotEmpty()) {
+            root["headers"] = headers.map { header ->
+                linkedMapOf<String, Any?>(
+                    "name" to header.name,
+                ).apply {
+                    if (includeApiKey) put("value", header.value)
+                }
+            }
+        }
+        if (appearance != null) {
+            root["appearance"] = linkedMapOf<String, Any?>(
+                "color" to appearance.colorMode.yamlName,
+                "theme" to appearance.themeMode.yamlName,
+                "shapes" to appearance.shapeIntensity.yamlName,
+                "density" to appearance.density.yamlName,
+                "text_size" to appearance.textSize.yamlName,
+                "motion" to appearance.motionStyle.yamlName,
+                "nav_bar" to appearance.navBarStyle.yamlName,
+                "nav_tone" to appearance.navBarTone.yamlName,
+                "tab_labels" to appearance.tabLabelMode.yamlName,
+                "hide_nav_on_scroll" to appearance.hideNavOnScroll,
+                "ambient_background" to appearance.ambientBackground.yamlName,
+                "ambient_speed" to appearance.ambientSpeed.yamlName,
+                "festive_mode" to appearance.festiveMode,
+            )
+        }
+        return dumper.dump(root)
+    }
+
+    fun parse(yamlText: String): ConfigParseResult {
+        val raw = try {
+            loader.load<Any?>(yamlText)
+        } catch (e: Exception) {
+            return ConfigParseResult.Failure("YAML inválido: ${e.message ?: "no se pudo leer"}")
+        }
+        val root = raw.asStringMap()
+            ?: return ConfigParseResult.Failure("El YAML debe ser un mapa en la raíz")
+
+        val version = (root["version"] as? Number)?.toInt()
+            ?: return ConfigParseResult.Failure("Falta la versión del YAML")
+        if (version != ParsedConfig.CURRENT_VERSION) {
+            return ConfigParseResult.Failure(
+                "Versión de YAML no soportada: $version (se esperaba ${ParsedConfig.CURRENT_VERSION})",
+            )
+        }
+
+        val settings = root["settings"].asStringMap() ?: emptyMap()
+        val serverUrl = settings["server_url"].asStringOrNull()
+        val apiKey = settings["api_key"].asStringOrNull()
+
+        val appsMap = root["apps"].asStringMap() ?: emptyMap()
+        val apps = AppFilterConfig(
+            allowedApps = appsMap["allowed"].asStringList().toSet(),
+            blockedApps = appsMap["blocked"].asStringList().toSet(),
+        )
+
+        val rulesRaw = root["rules"]
+        val rules = mutableListOf<ScrobbleRule>()
+        if (rulesRaw != null) {
+            val list = rulesRaw as? List<*>
+                ?: return ConfigParseResult.Failure("`rules` debe ser una lista")
+            for ((index, item) in list.withIndex()) {
+                when (val parsed = parseRule(item, index)) {
+                    is RuleParse.Ok -> rules += parsed.rule
+                    is RuleParse.Error -> return ConfigParseResult.Failure(parsed.message)
+                }
+            }
+        }
+
+        val appearanceParse = when (val parsed = parseAppearance(root["appearance"])) {
+            is AppearanceParse.Error -> return ConfigParseResult.Failure(parsed.message)
+            is AppearanceParse.Ok -> parsed
+        }
+        val headersParse = when (val parsed = parseHeaders(root["headers"])) {
+            is HeadersParse.Error -> return ConfigParseResult.Failure(parsed.message)
+            is HeadersParse.Ok -> parsed
+        }
+
+        return ConfigParseResult.Success(
+            ParsedConfig(
+                version = version,
+                serverUrl = serverUrl,
+                apiKey = apiKey,
+                rules = rules,
+                apps = apps,
+                appearance = appearanceParse.options,
+                appearanceOverrides = appearanceParse.overrides,
+                headers = headersParse.headers,
+            ),
+        )
+    }
+
+    fun merge(existing: ParsedConfig, imported: ParsedConfig, mode: ImportMode): ParsedConfig {
+        val appearance = resolveAppearance(existing, imported)
+        val originChanged = ServerOrigin.changed(
+            existing.serverUrl.orEmpty(),
+            imported.serverUrl.orEmpty(),
+        )
+        val headers = if (originChanged) {
+            imported.headers ?: emptyList()
+        } else {
+            mergeHeaders(existing.headers, imported.headers, mode)
+        }
+        val apiKey = if (originChanged) imported.apiKey else imported.apiKey ?: existing.apiKey
+        if (mode == ImportMode.REPLACE) {
+            return imported.copy(
+                apiKey = apiKey,
+                appearance = appearance,
+                appearanceOverrides = null,
+                headers = headers,
+            )
+        }
+        val existingById = existing.rules.associateBy { it.id }
+        val importedById = imported.rules.associateBy { it.id }
+        val mergedRules = existing.rules.map { rule -> importedById[rule.id] ?: rule } +
+            imported.rules.filter { it.id !in existingById }
+        return existing.copy(
+            serverUrl = imported.serverUrl?.takeIf { it.isNotBlank() } ?: existing.serverUrl,
+            apiKey = apiKey,
+            rules = mergedRules,
+            apps = AppFilterConfig(
+                allowedApps = existing.apps.allowedApps + imported.apps.allowedApps,
+                blockedApps = existing.apps.blockedApps + imported.apps.blockedApps,
+            ),
+            appearance = appearance,
+            appearanceOverrides = null,
+            headers = headers,
+        )
+    }
+
+    private fun mergeHeaders(
+        existing: List<CustomHeader>?,
+        imported: List<CustomHeader>?,
+        mode: ImportMode,
+    ): List<CustomHeader>? {
+        if (imported == null) return existing
+        val existingByName = existing.orEmpty().associateBy { it.name.lowercase() }
+        val resolved = imported.map { header ->
+            if (header.value.isEmpty()) {
+                header.copy(value = existingByName[header.name.lowercase()]?.value ?: "")
+            } else {
+                header
+            }
+        }
+        if (mode == ImportMode.REPLACE) return resolved
+        val importedNames = resolved.map { it.name.lowercase() }.toSet()
+        return existing.orEmpty().filter { it.name.lowercase() !in importedNames } + resolved
+    }
+
+    private fun resolveAppearance(
+        existing: ParsedConfig,
+        imported: ParsedConfig,
+    ): AppearanceOptions? {
+        if (imported.appearance == null) return existing.appearance
+        val overrides = imported.appearanceOverrides
+        return if (overrides != null) {
+            overrides.applyTo(existing.appearance ?: AppearanceOptions())
+        } else {
+            imported.appearance
+        }
+    }
+
+    private sealed interface AppearanceParse {
+        data class Ok(
+            val options: AppearanceOptions?,
+            val overrides: AppearanceOverrides?,
+        ) : AppearanceParse
+        data class Error(val message: String) : AppearanceParse
+    }
+
+    private fun parseAppearance(raw: Any?): AppearanceParse {
+        if (raw == null) return AppearanceParse.Ok(null, null)
+        val map = raw.asStringMap()
+            ?: return AppearanceParse.Error("`appearance` debe ser un mapa")
+
+        val colorRaw = map["color"].asStringOrNull()
+        val themeRaw = map["theme"].asStringOrNull()
+        val shapesRaw = map["shapes"].asStringOrNull()
+        val densityRaw = map["density"].asStringOrNull()
+        val textSizeRaw = map["text_size"].asStringOrNull()
+        val motionRaw = map["motion"].asStringOrNull()
+        val navBarRaw = map["nav_bar"].asStringOrNull()
+        val navToneRaw = map["nav_tone"].asStringOrNull()
+        val tabLabelsRaw = map["tab_labels"].asStringOrNull()
+        val hideNavOnScrollRaw = map["hide_nav_on_scroll"] as? Boolean
+        val ambientRaw = map["ambient_background"].asStringOrNull()
+        val ambientSpeedRaw = map["ambient_speed"].asStringOrNull()
+        val festiveModeRaw = map["festive_mode"] as? Boolean
+
+        val color = colorRaw?.let {
+            ColorMode.fromYaml(it)
+                ?: return AppearanceParse.Error("Color de apariencia desconocido: `$it`")
+        }
+        val theme = themeRaw?.let {
+            ThemeMode.fromYaml(it)
+                ?: return AppearanceParse.Error("Tema de apariencia desconocido: `$it`")
+        }
+        val shapes = shapesRaw?.let {
+            ShapeIntensity.fromYaml(it)
+                ?: return AppearanceParse.Error("Intensidad de formas desconocida: `$it`")
+        }
+        val density = densityRaw?.let {
+            DensityLevel.fromYaml(it)
+                ?: return AppearanceParse.Error("Densidad de apariencia desconocida: `$it`")
+        }
+        val textSize = textSizeRaw?.let {
+            TextSize.fromYaml(it)
+                ?: return AppearanceParse.Error("Tamaño de texto desconocido: `$it`")
+        }
+        val motion = motionRaw?.let {
+            MotionStyle.fromYaml(it)
+                ?: return AppearanceParse.Error("Estilo de movimiento desconocido: `$it`")
+        }
+        val navBarStyle = navBarRaw?.let {
+            NavBarStyle.fromYaml(it)
+                ?: return AppearanceParse.Error("Estilo de barra desconocido: `$it`")
+        }
+        val navBarTone = navToneRaw?.let {
+            NavBarTone.fromYaml(it)
+                ?: return AppearanceParse.Error("Tono de barra desconocido: `$it`")
+        }
+        val tabLabelMode = tabLabelsRaw?.let {
+            TabLabelMode.fromYaml(it)
+                ?: return AppearanceParse.Error("Modo de nombres de pestañas desconocido: `$it`")
+        }
+        val ambientBackground = ambientRaw?.let {
+            AmbientBackground.fromYaml(it)
+                ?: return AppearanceParse.Error("Fondo ambiental desconocido: `$it`")
+        }
+        val ambientSpeed = ambientSpeedRaw?.let {
+            AmbientSpeed.fromYaml(it)
+                ?: return AppearanceParse.Error("Velocidad de fondo desconocida: `$it`")
+        }
+
+        val overrides = AppearanceOverrides(
+            colorMode = color,
+            themeMode = theme,
+            shapeIntensity = shapes,
+            density = density,
+            textSize = textSize,
+            motionStyle = motion,
+            navBarStyle = navBarStyle,
+            navBarTone = navBarTone,
+            tabLabelMode = tabLabelMode,
+            hideNavOnScroll = hideNavOnScrollRaw,
+            ambientBackground = ambientBackground,
+            ambientSpeed = ambientSpeed,
+            festiveMode = festiveModeRaw,
+        )
+        val defaults = AppearanceOptions()
+        return AppearanceParse.Ok(
+            options = overrides.applyTo(defaults),
+            overrides = overrides,
+        )
+    }
+
+    private sealed interface HeadersParse {
+        data class Ok(val headers: List<CustomHeader>?) : HeadersParse
+        data class Error(val message: String) : HeadersParse
+    }
+
+    private fun parseHeaders(raw: Any?): HeadersParse {
+        if (raw == null) return HeadersParse.Ok(null)
+        val entries: List<Pair<Any?, Any?>> = when (raw) {
+            is List<*> -> raw.map { item -> item to null }
+            is Map<*, *> -> raw.entries.map { (key, value) -> key to value }
+            else -> return HeadersParse.Error("`headers` debe ser una lista o un mapa")
+        }
+        val headers = mutableListOf<CustomHeader>()
+        for ((index, entry) in entries.withIndex()) {
+            val name: String?
+            val value: String?
+            if (raw is List<*>) {
+                val map = entry.first.asStringMap()
+                    ?: return HeadersParse.Error("La cabecera #${index + 1} debe ser un mapa")
+                name = map["name"].asStringOrNull()
+                value = map["value"].asStringOrNull() ?: ""
+            } else {
+                name = entry.first?.toString()
+                value = entry.second?.toString() ?: ""
+            }
+            if (name.isNullOrBlank()) {
+                return HeadersParse.Error("La cabecera #${index + 1} no tiene `name`")
+            }
+            val trimmedName = name.trim()
+            if (!trimmedName.isValidHeaderName()) {
+                return HeadersParse.Error("La cabecera #${index + 1} tiene un nombre inválido")
+            }
+            if (!value.isSafeHeaderValue()) {
+                return HeadersParse.Error("La cabecera $trimmedName tiene un valor inválido")
+            }
+            headers += CustomHeader(name = trimmedName, value = value)
+        }
+        return HeadersParse.Ok(headers)
+    }
+
+    private sealed interface RuleParse {
+        data class Ok(val rule: ScrobbleRule) : RuleParse
+        data class Error(val message: String) : RuleParse
+    }
+
+    private fun parseRule(item: Any?, index: Int): RuleParse {
+        val map = item.asStringMap()
+            ?: return RuleParse.Error("La regla #${index + 1} debe ser un mapa")
+        val type = map["type"].asStringOrNull()
+            ?: return RuleParse.Error("La regla #${index + 1} no tiene `type`")
+        val id = map["id"].asStringOrNull()?.takeIf { it.isNotBlank() }
+            ?: return RuleParse.Error("La regla #${index + 1} no tiene `id`")
+        val name = map["name"].asStringOrNull() ?: ""
+        val apps = map["apps"].asStringList().toSet()
+        val enabled = (map["enabled"] as? Boolean) ?: true
+        val caseSensitive = (map["case_sensitive"] as? Boolean) ?: true
+        val continueOnMatch = (map["continue_on_match"] as? Boolean) ?: true
+
+        return when (type.lowercase()) {
+            "replacement" -> {
+                val replacementsRaw = map["replacements"]
+                val fieldReplacements = linkedMapOf<RuleField, FieldReplacement>()
+                if (replacementsRaw != null) {
+                    val replacementsMap = replacementsRaw.asStringMap()
+                        ?: return RuleParse.Error("Regla $id: `replacements` debe ser un mapa")
+                    for ((fieldName, value) in replacementsMap) {
+                        val field = RuleField.fromYamlName(fieldName)
+                            ?: return RuleParse.Error("Regla $id: campo desconocido `$fieldName`")
+                        val opMap = value.asStringMap()
+                            ?: return RuleParse.Error("Regla $id: el reemplazo de `$fieldName` debe ser un mapa")
+                        val opPattern = opMap["pattern"].asStringOrNull()
+                            ?: return RuleParse.Error("Regla $id: el reemplazo de `$fieldName` no tiene `pattern`")
+                        validateRegex(opPattern)?.let { error ->
+                            return RuleParse.Error("Regla $id ($fieldName): $error")
+                        }
+                        fieldReplacements[field] = FieldReplacement(
+                            pattern = opPattern,
+                            replacement = opMap["replacement"].asStringOrNull() ?: "",
+                        )
+                    }
+                }
+
+                val fields = if (fieldReplacements.isNotEmpty()) {
+                    if (!map.containsKey("fields")) {
+                        emptySet()
+                    } else {
+                        val fieldsRaw = map["fields"].asStringList()
+                        val parsedFields = fieldsRaw.mapNotNull { RuleField.fromYamlName(it) }.toSet()
+                        if (fieldsRaw.isNotEmpty() && parsedFields.isEmpty()) {
+                            return RuleParse.Error("Regla $id: `fields` no contiene campos válidos")
+                        }
+                        parsedFields
+                    }
+                } else {
+                    val fieldsRaw = map["fields"].asStringList()
+                    if (fieldsRaw.isEmpty()) {
+                        setOf(RuleField.TITLE)
+                    } else {
+                        val parsedFields = fieldsRaw.mapNotNull { RuleField.fromYamlName(it) }.toSet()
+                        if (parsedFields.isEmpty()) {
+                            return RuleParse.Error("Regla $id: `fields` no contiene campos válidos")
+                        }
+                        parsedFields
+                    }
+                }
+
+                val pattern = map["pattern"].asStringOrNull()
+                if (fieldReplacements.isEmpty()) {
+                    val requiredPattern = pattern
+                        ?: return RuleParse.Error("La regla $id no tiene `pattern`")
+                    validateRegex(requiredPattern)?.let { error ->
+                        return RuleParse.Error("Regla $id: $error")
+                    }
+                } else {
+                    pattern?.let { validateRegex(it)?.let { error -> return RuleParse.Error("Regla $id: $error") } }
+                }
+                val replacement = map["replacement"].asStringOrNull() ?: ""
+                val replaceAll = (map["replace_all"] as? Boolean) ?: true
+                RuleParse.Ok(
+                    ScrobbleRule.Replacement(
+                        id = id,
+                        pattern = pattern ?: "",
+                        replacement = replacement,
+                        fields = fields,
+                        apps = apps,
+                        enabled = enabled,
+                        name = name,
+                        replacements = fieldReplacements,
+                        caseSensitive = caseSensitive,
+                        continueOnMatch = continueOnMatch,
+                        replaceAll = replaceAll,
+                    ),
+                )
+            }
+
+            "block" -> {
+                val pattern = map["pattern"].asStringOrNull()
+                    ?: return RuleParse.Error("La regla $id no tiene `pattern`")
+                validateRegex(pattern)?.let { error ->
+                    return RuleParse.Error("Regla $id: $error")
+                }
+                val fieldName = map["field"].asStringOrNull()
+                val field = fieldName?.let {
+                    RuleField.fromYamlName(it)
+                        ?: return RuleParse.Error("Regla $id: campo desconocido `$it`")
+                }
+                RuleParse.Ok(
+                    ScrobbleRule.Block(
+                        id = id,
+                        pattern = pattern,
+                        field = field,
+                        exact = (map["exact"] as? Boolean) ?: false,
+                        apps = apps,
+                        enabled = enabled,
+                        name = name,
+                        caseSensitive = caseSensitive,
+                        continueOnMatch = continueOnMatch,
+                        unlessMetadataKey = map["unless_metadata_key"].asStringOrNull()
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() },
+                    ),
+                )
+            }
+
+            "extract" -> {
+                val pattern = map["pattern"].asStringOrNull()
+                    ?: return RuleParse.Error("La regla $id no tiene `pattern`")
+                validateRegex(pattern)?.let { error ->
+                    return RuleParse.Error("Regla $id: $error")
+                }
+                RuleParse.Ok(
+                    ScrobbleRule.Extract(
+                        id = id,
+                        pattern = pattern,
+                        apps = apps,
+                        enabled = enabled,
+                        name = name,
+                        caseSensitive = caseSensitive,
+                        continueOnMatch = continueOnMatch,
+                    ),
+                )
+            }
+
+            else -> RuleParse.Error("Regla $id: tipo desconocido `$type`")
+        }
+    }
+
+    private fun ruleToMap(rule: ScrobbleRule): Map<String, Any?> = when (rule) {
+        is ScrobbleRule.Replacement -> linkedMapOf(
+            "type" to "replacement",
+            "id" to rule.id,
+            "name" to rule.name,
+            "pattern" to rule.pattern,
+            "replacement" to rule.replacement,
+            "fields" to rule.fields.map { it.yamlName }.sorted(),
+            "apps" to rule.apps.sorted(),
+            "enabled" to rule.enabled,
+            "case_sensitive" to rule.caseSensitive,
+            "continue_on_match" to rule.continueOnMatch,
+            "replace_all" to rule.replaceAll,
+        ).apply {
+            if (rule.replacements.isNotEmpty()) {
+                val map = linkedMapOf<String, Any?>()
+                for ((field, op) in rule.replacements.entries.sortedBy { it.key.yamlName }) {
+                    map[field.yamlName] = linkedMapOf<String, Any?>(
+                        "pattern" to op.pattern,
+                        "replacement" to op.replacement,
+                    )
+                }
+                put("replacements", map)
+            }
+        }
+
+        is ScrobbleRule.Block -> linkedMapOf(
+            "type" to "block",
+            "id" to rule.id,
+            "name" to rule.name,
+            "pattern" to rule.pattern,
+            "field" to rule.field?.yamlName,
+            "exact" to rule.exact,
+            "apps" to rule.apps.sorted(),
+            "enabled" to rule.enabled,
+            "case_sensitive" to rule.caseSensitive,
+            "continue_on_match" to rule.continueOnMatch,
+        ).apply {
+            rule.unlessMetadataKey?.let { put("unless_metadata_key", it) }
+        }
+
+        is ScrobbleRule.Extract -> linkedMapOf(
+            "type" to "extract",
+            "id" to rule.id,
+            "name" to rule.name,
+            "pattern" to rule.pattern,
+            "apps" to rule.apps.sorted(),
+            "enabled" to rule.enabled,
+            "case_sensitive" to rule.caseSensitive,
+            "continue_on_match" to rule.continueOnMatch,
+        )
+    }
+
+    private fun Any?.asStringMap(): Map<String, Any?>? {
+        val map = this as? Map<*, *> ?: return null
+        return map.entries.associate { (key, value) -> key.toString() to value }
+    }
+
+    private fun Any?.asStringOrNull(): String? = this?.toString()?.takeIf { it.isNotEmpty() }
+
+    private fun Any?.asStringList(): List<String> =
+        (this as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+}

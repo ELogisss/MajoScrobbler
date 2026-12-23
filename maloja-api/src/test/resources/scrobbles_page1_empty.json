@@ -1,0 +1,10 @@
+{
+  "status": "ok",
+  "list": [],
+  "pagination": {
+    "page": 1,
+    "perpage": 1,
+    "next_page": null,
+    "prev_page": "/apis/mlj_1/scrobbles?in=2001&page=0&perpage=1"
+  }
+}
