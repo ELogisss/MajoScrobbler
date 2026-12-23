@@ -275,22 +275,41 @@ fun snowflakesFor(
     return List(safeCount) { index -> snowflakeSpec(index, style) }
 }
 
+fun snowflakeX(spec: SnowflakeSpec, timeSeconds: Float, swayScale: Float): Float =
+    spec.baseX + sin(timeSeconds * SWAY_SPEED + spec.phaseRadians) * spec.swayAmplitude * swayScale
+
+fun snowflakeY(spec: SnowflakeSpec, timeSeconds: Float, dropSpeed: Float): Float =
+    ((spec.baseY + timeSeconds * spec.fallSpeed * dropSpeed) % 1.1f) - 0.05f
+
+fun snowflakeRotation(
+    spec: SnowflakeSpec,
+    timeSeconds: Float,
+    rotationDegreesPerSecond: Float,
+    direction: AmbientRotationDirection = AmbientRotationDirection.ALTERNATING,
+): Float {
+    val signed = when (direction) {
+        AmbientRotationDirection.CLOCKWISE -> 1f
+        AmbientRotationDirection.COUNTERCLOCKWISE -> -1f
+        AmbientRotationDirection.ALTERNATING -> spec.alternatingSign
+    }
+    return normalizeDegrees(
+        spec.phaseRadians * 57.2958f +
+            timeSeconds * rotationDegreesPerSecond * spec.spinSpeed * signed,
+    )
+}
+
 fun snowflakeFrame(
     spec: SnowflakeSpec,
     timeSeconds: Float,
     rotationDegreesPerSecond: Float,
     dropSpeed: Float,
     swayScale: Float,
-): SnowflakeFrame {
-    val y = ((spec.baseY + timeSeconds * spec.fallSpeed * dropSpeed) % 1.1f) - 0.05f
-    val x = spec.baseX +
-        sin(timeSeconds * SWAY_SPEED + spec.phaseRadians) * spec.swayAmplitude * swayScale
-    val rotation = normalizeDegrees(
-        spec.phaseRadians * 57.2958f +
-            timeSeconds * rotationDegreesPerSecond * spec.spinSpeed * spec.alternatingSign,
-    )
-    return SnowflakeFrame(x = x, y = y, rotationDegrees = rotation)
-}
+    direction: AmbientRotationDirection = AmbientRotationDirection.ALTERNATING,
+): SnowflakeFrame = SnowflakeFrame(
+    x = snowflakeX(spec, timeSeconds, swayScale),
+    y = snowflakeY(spec, timeSeconds, dropSpeed),
+    rotationDegrees = snowflakeRotation(spec, timeSeconds, rotationDegreesPerSecond, direction),
+)
 
 fun ambientFigureFrame(
     spec: AmbientFigureSpec,
@@ -409,12 +428,11 @@ fun AmbientBackgroundLayer(
 }
 
 /** Alfa efectivo del fondo: OFF no dibuja y el resto queda dentro del límite de contraste. */
-fun effectiveAmbientAlpha(mode: AmbientBackground, opacity: Float): Float =
-    if (mode == AmbientBackground.OFF) {
-        0f
-    } else {
-        opacity.coerceIn(0.02f, MAX_AMBIENT_ALPHA)
-    }
+fun effectiveAmbientAlpha(mode: AmbientBackground, opacity: Float): Float {
+    if (mode == AmbientBackground.OFF) return 0f
+    val safe = if (opacity.isFinite()) opacity else 0.05f
+    return safe.coerceIn(0.02f, MAX_AMBIENT_ALPHA)
+}
 
 /**
  * Dibuja las figuras en una View Android propia (fuera del árbol de dibujo de Compose): así la
@@ -575,22 +593,23 @@ private class AmbientShapesView(context: Context) : View(context) {
         if (snowflakeSpecs.isEmpty() || paths.isEmpty()) return
         for (index in snowflakeSpecs.indices) {
             val spec = snowflakeSpecs[index]
-            val frame = snowflakeFrame(
+            val x = snowflakeX(spec, timeSeconds, sway)
+            val y = snowflakeY(spec, timeSeconds, dropSpeed)
+            val rotation = snowflakeRotation(
                 spec = spec,
                 timeSeconds = timeSeconds,
                 rotationDegreesPerSecond = ROTATION_SPEED * rotationSpeed,
-                dropSpeed = dropSpeed,
-                swayScale = sway,
+                direction = rotationDirection,
             )
             val color = colors[spec.colorIndex % colors.size]
             val side = (minSide * spec.sizeFraction * scale).coerceAtLeast(2f)
-            val centerX = frame.x * widthPx
-            val centerY = frame.y * heightPx
+            val centerX = x * widthPx
+            val centerY = y * heightPx
             paint.color = color
             paint.alpha = alphaInt
             canvas.save()
             canvas.translate(centerX, centerY)
-            canvas.rotate(frame.rotationDegrees)
+            canvas.rotate(rotation)
             if (spec.variant == 0) {
                 paint.style = Paint.Style.FILL
                 canvas.drawCircle(0f, 0f, side * 0.22f, paint)

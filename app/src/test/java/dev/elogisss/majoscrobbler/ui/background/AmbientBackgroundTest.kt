@@ -156,6 +156,18 @@ class AmbientBackgroundTest {
     }
 
     @Test
+    fun snowflakeRotationHonoursDirection() {
+        val spec = snowflakesFor(30, SnowflakeStyle.MIXED).first()
+        val cw = snowflakeFrame(spec, 2f, 12f, 1f, 1f, AmbientRotationDirection.CLOCKWISE)
+        val ccw = snowflakeFrame(spec, 2f, 12f, 1f, 1f, AmbientRotationDirection.COUNTERCLOCKWISE)
+        assertNotEquals(cw.rotationDegrees, ccw.rotationDegrees)
+        val cw0 = snowflakeFrame(spec, 0f, 12f, 1f, 1f, AmbientRotationDirection.CLOCKWISE)
+        assertTrue(forwardDegrees(cw0.rotationDegrees, cw.rotationDegrees) > 0f)
+        val ccw0 = snowflakeFrame(spec, 0f, 12f, 1f, 1f, AmbientRotationDirection.COUNTERCLOCKWISE)
+        assertTrue(forwardDegrees(ccw.rotationDegrees, ccw0.rotationDegrees) > 0f)
+    }
+
+    @Test
     fun offStillDrawsNothingAndAlphasStayUnderContrastLimit() {
         assertFalse(ambientDrawsFigures(AmbientBackground.OFF))
         assertEquals(0f, ambientAlphaFor(AmbientBackground.OFF), 0f)
@@ -178,6 +190,8 @@ class AmbientBackgroundTest {
         assertEquals(0.05f, effectiveAmbientAlpha(AmbientBackground.SUBTLE, 0.05f), 0f)
         assertEquals(MAX_AMBIENT_ALPHA, effectiveAmbientAlpha(AmbientBackground.NORMAL, 0.5f), 0f)
         assertEquals(0.08f, effectiveAmbientAlpha(AmbientBackground.NORMAL, 0.08f), 0f)
+        assertEquals(0.05f, effectiveAmbientAlpha(AmbientBackground.NORMAL, Float.NaN), 0f)
+        assertEquals(0.05f, effectiveAmbientAlpha(AmbientBackground.NORMAL, Float.POSITIVE_INFINITY), 0f)
     }
 
     @Test

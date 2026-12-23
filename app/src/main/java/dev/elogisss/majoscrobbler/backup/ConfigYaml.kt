@@ -339,15 +339,45 @@ object ConfigYaml {
                 ?: return AppearanceParse.Error("Modo festivo desconocido: `$rawFestive`")
             else -> return AppearanceParse.Error("`festive_mode` debe ser auto, on, off o booleano")
         }
-        val ambientFigureCountRaw = map["ambient_figures"].asIntOrNull()
-        val snowflakeMultiplierRaw = map["snowflake_multiplier"].asFloatOrNull()
-        val ambientScaleRaw = map["ambient_scale"].asFloatOrNull()
-        val ambientOpacityRaw = map["ambient_opacity"].asFloatOrNull()
-        val ambientRotationSpeedRaw = map["ambient_rotation_speed"].asFloatOrNull()
+        var numericError: String? = null
+        fun parseFloatInRange(key: String, range: ClosedFloatingPointRange<Float>, label: String): Float? {
+            val rawValue = map[key] ?: return null
+            val number = rawValue as? Number
+            if (number == null) {
+                numericError = "$label debe ser numérico"
+                return null
+            }
+            val value = number.toFloat()
+            if (!value.isFinite() || value !in range) {
+                numericError = "$label fuera de rango (${range.start}..${range.endInclusive})"
+                return null
+            }
+            return value
+        }
+        fun parseIntInRange(key: String, range: IntRange, label: String): Int? {
+            val rawValue = map[key] ?: return null
+            val number = rawValue as? Number
+            if (number == null) {
+                numericError = "$label debe ser entero"
+                return null
+            }
+            val value = number.toDouble()
+            if (!value.isFinite() || value % 1.0 != 0.0 || value < range.first || value > range.last) {
+                numericError = "$label fuera de rango (${range.first}..${range.last})"
+                return null
+            }
+            return value.toInt()
+        }
+        val ambientFigureCountRaw = parseIntInRange("ambient_figures", 1..10, "Cantidad de figuras")
+        val snowflakeMultiplierRaw = parseFloatInRange("snowflake_multiplier", 0.1f..2f, "Multiplicador de copos")
+        val ambientScaleRaw = parseFloatInRange("ambient_scale", 0.5f..2f, "Tamaño del fondo")
+        val ambientOpacityRaw = parseFloatInRange("ambient_opacity", 0.02f..0.10f, "Opacidad del fondo")
+        val ambientRotationSpeedRaw = parseFloatInRange("ambient_rotation_speed", 0f..2f, "Velocidad de giro")
         val ambientRotationDirectionRaw = map["ambient_rotation_direction"].asStringOrNull()
-        val ambientSwayRaw = map["ambient_sway"].asFloatOrNull()
-        val snowflakeDropSpeedRaw = map["snowflake_drop_speed"].asFloatOrNull()
+        val ambientSwayRaw = parseFloatInRange("ambient_sway", 0f..2f, "Balanceo")
+        val snowflakeDropSpeedRaw = parseFloatInRange("snowflake_drop_speed", 0.5f..2f, "Velocidad de caída")
         val snowflakeStyleRaw = map["snowflake_style"].asStringOrNull()
+        if (numericError != null) return AppearanceParse.Error(numericError!!)
 
         val color = colorRaw?.let {
             ColorMode.fromYaml(it)
@@ -680,10 +710,6 @@ object ConfigYaml {
     }
 
     private fun Any?.asStringOrNull(): String? = this?.toString()?.takeIf { it.isNotEmpty() }
-
-    private fun Any?.asIntOrNull(): Int? = (this as? Number)?.toInt()
-
-    private fun Any?.asFloatOrNull(): Float? = (this as? Number)?.toFloat()
 
     private fun Any?.asStringList(): List<String> =
         (this as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()

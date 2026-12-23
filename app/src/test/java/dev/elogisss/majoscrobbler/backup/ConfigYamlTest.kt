@@ -808,4 +808,31 @@ class ConfigYamlTest {
         assertEquals(FestiveMode.ON, quotedOn.config.appearance!!.festiveMode)
         assertTrue(parseFestive("siempre") is ConfigParseResult.Failure)
     }
+
+    @Test
+    fun invalidAmbientNumbersAreRejected() {
+        fun parseField(line: String): ConfigParseResult = ConfigYaml.parse(
+            """
+                version: 1
+                appearance:
+                  $line
+                rules: []
+            """.trimIndent(),
+        )
+        for (line in listOf(
+            "ambient_figures: 0",
+            "ambient_figures: 11",
+            "snowflake_multiplier: -1",
+            "snowflake_multiplier: 5",
+            "ambient_scale: 5",
+            "ambient_opacity: .nan",
+            "ambient_opacity: .inf",
+            "ambient_rotation_speed: -1",
+            "ambient_sway: 5",
+            "snowflake_drop_speed: 0",
+            "ambient_scale: alto",
+        )) {
+            assertTrue("esperaba fallo para $line", parseField(line) is ConfigParseResult.Failure)
+        }
+    }
 }

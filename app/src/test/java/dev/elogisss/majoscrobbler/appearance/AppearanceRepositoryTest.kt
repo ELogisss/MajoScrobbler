@@ -1,6 +1,8 @@
 package dev.elogisss.majoscrobbler.appearance
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -107,5 +109,13 @@ class AppearanceRepositoryTest {
 
         repository.setFestiveMode(FestiveMode.ON)
         assertEquals(FestiveMode.ON, repository.current().festiveMode)
+    }
+
+    @Test
+    fun legacyBooleanFestivePreferenceMigratesWithoutClassCastCrash() {
+        val legacyTrue = mutablePreferencesOf(booleanPreferencesKey("festive_mode") to true)
+        assertEquals(FestiveMode.ON, appearanceOptionsFromPreferences(legacyTrue).festiveMode)
+        val legacyFalse = mutablePreferencesOf(booleanPreferencesKey("festive_mode") to false)
+        assertEquals(FestiveMode.AUTO, appearanceOptionsFromPreferences(legacyFalse).festiveMode)
     }
 }
