@@ -206,9 +206,10 @@ class ScrobbleDetectionService : NotificationListenerService() {
 
     private fun closeTrackers(sessionIds: Set<String>) {
         if (sessionIds.isEmpty()) return
+        val now = System.currentTimeMillis()
         synchronized(engineLock) {
             sessionIds.forEach { sessionId ->
-                engine.onSessionRemoved(sessionId)
+                engine.onSessionRemoved(sessionId, atEpochMillis = now)
             }
         }
     }

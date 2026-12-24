@@ -32,6 +32,8 @@ import dev.elogisss.majoscrobbler.ui.components.TonalCard
 data class EntityMergeField(
     val label: String,
     val initialValue: String,
+    /** Si es false, admite varias líneas (una por artista) sin romper comas del nombre. */
+    val singleLine: Boolean = true,
 )
 
 /**
@@ -199,7 +201,8 @@ fun EntityAdminControls(
                                             }
                                         },
                                         label = { Text(field.label) },
-                                        singleLine = true,
+                                        singleLine = field.singleLine,
+                                        minLines = if (field.singleLine) 1 else 2,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }

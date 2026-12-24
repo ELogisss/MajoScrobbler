@@ -363,6 +363,25 @@ class PlaybackScrobbleEngineTest {
     }
 
     @Test
+    fun removingOneSessionWithTimestampCreditsElapsedClock() {
+        assertNull(
+            engine.onSnapshot(
+                snapshot(
+                    durationMs = 200_000L,
+                    positionMs = 0L,
+                    atMs = 1_000_000L,
+                ),
+            ),
+        )
+        val completed = engine.onSessionRemoved(
+            sessionId = "com.example.music",
+            atEpochMillis = 1_120_000L,
+        )
+        assertNotNull(completed)
+        assertEquals(120_000L, completed!!.playedMs)
+    }
+
+    @Test
     fun removingOneSessionKeepsOthersAndReregisteringRemovedStartsFresh() {
         val pkgA = "com.example.a"
         val pkgB = "com.example.b"

@@ -162,13 +162,17 @@ class ScrobbleTracker(
         }
 
         val elapsedMs = (atEpochMillis - current.lastObservedAtMs).coerceAtLeast(0L)
+        val expectedMs = (elapsedMs * current.lastPlaybackSpeed).roundToLong()
         val deltaMs = positionMs - current.lastPositionMs
         val countedMs = when {
-            deltaMs <= 0L -> 0L
-            // Avance normal (la posición acompaña al tiempo transcurrido).
-            deltaMs <= elapsedMs + thresholds.seekToleranceMs -> deltaMs
-            // Seek hacia delante: solo cuenta el tiempo real transcurrido.
-            else -> elapsedMs
+            // Seek hacia delante: solo cuenta el tiempo real transcurrido a la velocidad actual.
+            deltaMs > expectedMs + thresholds.seekToleranceMs -> expectedMs
+            // La posición retrocede mucho de golpe: seek hacia atrás, no suma ni borra.
+            deltaMs < -thresholds.seekToleranceMs -> 0L
+            // Posición estancada o redondeada mientras suena: cuenta el reloj real.
+            deltaMs <= 0L -> expectedMs
+            // Avance normal: si el reproductor informa de menos, completa con el reloj.
+            else -> maxOf(deltaMs, expectedMs)
         }
         val accumulatedMs = current.playedMs + countedMs
         current.playedMs = if (current.track.durationMs > 0L) {
@@ -220,9 +224,10 @@ class ScrobbleTracker(
             val remainingDuration = if (current.track.durationMs > 0L) {
                 (current.track.durationMs - current.playedMs).coerceAtLeast(0L)
             } else {
-                elapsedMs
+                Long.MAX_VALUE
             }
-            effectiveMs += minOf(elapsedMs, remainingDuration)
+            val expectedMs = (elapsedMs * current.lastPlaybackSpeed).roundToLong()
+            effectiveMs += minOf(expectedMs, remainingDuration)
         }
         if (effectiveMs >= requiredMs) return 0L
         return requiredMs - effectiveMs
@@ -276,7 +281,8 @@ class ScrobbleTracker(
         } else {
             Long.MAX_VALUE
         }
-        current.playedMs += minOf(elapsedMs, remainingDurationMs)
+        val creditedMs = (elapsedMs * current.lastPlaybackSpeed).roundToLong()
+        current.playedMs += minOf(creditedMs, remainingDurationMs)
         current.lastObservedAtMs = atEpochMillis
     }
 

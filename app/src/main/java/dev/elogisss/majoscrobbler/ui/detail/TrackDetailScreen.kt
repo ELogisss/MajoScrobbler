@@ -195,7 +195,8 @@ fun TrackDetailScreen(
                         mergeFields = listOf(
                             EntityMergeField(
                                 label = stringResource(R.string.detail_merge_target_artists),
-                                initialValue = data.track.artists.joinToString(", "),
+                                initialValue = DetailRoutes.formatArtistLines(data.track.artists),
+                                singleLine = false,
                             ),
                             EntityMergeField(
                                 label = stringResource(R.string.detail_merge_target_track),
@@ -208,10 +209,9 @@ fun TrackDetailScreen(
                         onRename = viewModel::renameEntity,
                         onMerge = { values ->
                             viewModel.mergeEntity(
-                                targetArtists = values.getOrElse(0) { "" }
-                                    .split(",")
-                                    .map { it.trim() }
-                                    .filter { it.isNotEmpty() },
+                                targetArtists = DetailRoutes.parseArtistLines(
+                                    values.getOrElse(0) { "" },
+                                ),
                                 targetTitle = values.getOrElse(1) { "" },
                             )
                         },

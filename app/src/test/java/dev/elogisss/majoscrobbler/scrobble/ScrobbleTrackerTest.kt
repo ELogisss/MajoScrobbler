@@ -667,4 +667,69 @@ class ScrobbleTrackerTest {
         assertNotNull(completed)
         assertEquals(40_000L, completed!!.playedMs)
     }
+
+    @Test
+    fun fasterPlaybackWithSparseEventsCreditsMediaTimeNotWallClock() {
+        val tracker = ScrobbleTracker()
+        val track = track(durationMs = 100_000L)
+        tracker.onTrackObserved(
+            track,
+            positionMs = 0L,
+            isPlaying = true,
+            atEpochMillis = baseEpochMs,
+            playbackSpeed = 2f,
+        )
+
+        var completed: CompletedPlay? = null
+        for (step in 1..5) {
+            completed = tracker.onProgress(
+                positionMs = (step * 10_000L),
+                isPlaying = true,
+                atEpochMillis = baseEpochMs + step * 5_000L,
+                playbackSpeed = 2f,
+            ) ?: completed
+            if (step < 5) assertNull(completed)
+        }
+
+        assertNotNull(completed)
+        assertEquals(50_000L, completed!!.playedMs)
+    }
+
+    @Test
+    fun stalledPositionWhilePlayingStillCreditsElapsedMediaTime() {
+        val tracker = ScrobbleTracker()
+        val track = track(durationMs = 40_000L)
+        tracker.onTrackObserved(track, positionMs = 0L, isPlaying = true, atEpochMillis = baseEpochMs)
+
+        assertNull(tracker.onProgress(0L, isPlaying = true, atEpochMillis = baseEpochMs + 10_000L))
+        assertEquals(10_000L, tracker.playedMs)
+
+        assertNull(tracker.onProgress(0L, isPlaying = true, atEpochMillis = baseEpochMs + 19_000L))
+        val completed = tracker.onProgress(0L, isPlaying = true, atEpochMillis = baseEpochMs + 20_000L)
+        assertNotNull(completed)
+        assertEquals(20_000L, completed!!.playedMs)
+    }
+
+    @Test
+    fun pauseAfterFasterPlaybackCreditsScaledClockTime() {
+        val tracker = ScrobbleTracker()
+        val track = track(durationMs = 100_000L)
+        tracker.onTrackObserved(
+            track,
+            positionMs = 0L,
+            isPlaying = true,
+            atEpochMillis = baseEpochMs,
+            playbackSpeed = 2f,
+        )
+
+        assertNull(
+            tracker.onProgress(
+                positionMs = 20_000L,
+                isPlaying = false,
+                atEpochMillis = baseEpochMs + 10_000L,
+                playbackSpeed = 0f,
+            ),
+        )
+        assertEquals(20_000L, tracker.playedMs)
+    }
 }

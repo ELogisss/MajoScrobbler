@@ -84,11 +84,15 @@ class PlaybackScrobbleEngine(
         trackers[sessionId]?.msUntilThreshold(atEpochMillis)
 
     /**
-     * Retira una sesión multimedia: cierra su tracker sin acreditar el tiempo transcurrido desde
-     * la última observación y lo elimina para que un re-registro empiece desde cero.
+     * Retira una sesión multimedia: cierra su tracker acreditando el tiempo hasta
+     * [atEpochMillis] (por defecto, sin acreditar reloj) y lo elimina para que un re-registro
+     * empiece desde cero.
      */
-    fun onSessionRemoved(sessionId: String): CompletedPlay? =
-        trackers.remove(sessionId)?.onStopped()
+    fun onSessionRemoved(
+        sessionId: String,
+        atEpochMillis: Long? = null,
+    ): CompletedPlay? =
+        trackers.remove(sessionId)?.onStopped(atEpochMillis)
 }
 
 /** Convierte una reproducción completada en la fila que se guarda en la cola. */

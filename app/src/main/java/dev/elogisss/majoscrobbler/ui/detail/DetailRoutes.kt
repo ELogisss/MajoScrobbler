@@ -29,6 +29,13 @@ object DetailRoutes {
             value.split(ARTISTS_DELIMITER).filter { it.isNotBlank() }
         }
 
+    /** Un artista por línea: conserva comas dentro del nombre al fusionar canciones o álbumes. */
+    fun parseArtistLines(value: String): List<String> =
+        value.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun formatArtistLines(artists: List<String>): String =
+        artists.joinToString("\n")
+
     private fun encode(value: String): String =
         URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 }

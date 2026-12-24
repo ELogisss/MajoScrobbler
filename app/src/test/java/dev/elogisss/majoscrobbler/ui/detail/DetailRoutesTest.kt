@@ -26,6 +26,15 @@ class DetailRoutesTest {
     }
 
     @Test
+    fun artistLinesPreserveCommasInsideSingleArtistNames() {
+        val artists = listOf("Earth, Wind & Fire", "Tyler, The Creator", "AC/DC")
+        val text = DetailRoutes.formatArtistLines(artists)
+        assertEquals("Earth, Wind & Fire\nTyler, The Creator\nAC/DC", text)
+        assertEquals(artists, DetailRoutes.parseArtistLines(text))
+        assertEquals(listOf("A, B"), DetailRoutes.parseArtistLines("  A, B  "))
+    }
+
+    @Test
     fun trackAndAlbumRoutesIncludeEncodedArguments() {
         val trackRoute = DetailRoutes.track(listOf("Artist A", "Artist B"), "Song / Title")
         assertTrue(trackRoute.startsWith("track?artists="))
