@@ -54,9 +54,9 @@ import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 
 /**
@@ -92,7 +92,7 @@ private val RefreshThreshold = 120.dp
 private val RefreshTargetDrop = 96.dp
 private val RefreshIndicatorSize = 48.dp
 
-/** Cuánto puede viajar el botón hacia la izquierda al seguir tirando tras el centro. */
+/** Escala base del desplazamiento a la izquierda al seguir tirando tras el centro. */
 private val RefreshOverscroll = 36.dp
 
 /** Las recargas son muy rápidas: se mantiene el indicador lo suficiente para ver las formas. */
@@ -100,30 +100,27 @@ private const val MIN_REFRESH_VISIBLE_MS = 900L
 private const val FULL_TURN_DEGREES = 360f
 
 /** Factores del rebote inercial al sobrepasar el centro y al soltar. */
-private const val OVERSHOOT_PULL_FACTOR = 0.6f
-private const val OVERSHOOT_VELOCITY_SECONDS = 0.06f
+private const val OVERSHOOT_PULL_FACTOR = 0.18f
+private const val OVERSHOOT_VELOCITY_SECONDS = 0.02f
 private const val RELEASE_VELOCITY_FACTOR = 0.55f
 private const val RELEASE_MAX_OFFSETS_PER_SECOND = 12f
 
 /**
- * Desplazamiento a la izquierda (px) cuando el dedo pasa del umbral de recarga. Cuanto más se
- * arrastra o más rápido se hace el gesto, más se va; la resistencia hace que se acerque al
- * máximo sin superarlo nunca.
+ * Desplazamiento a la izquierda (px) cuando el dedo pasa del centro de recarga. No hay tope:
+ * el coste de mover el icono crece al cuadrado con la distancia recorrida, así que cada vez
+ * cuesta más seguir tirando, pero siempre se puede mover un poco más.
  */
 internal fun refreshOverscrollOffsetPx(
-    distanceFraction: Float,
+    extraPullPx: Float,
     dragVelocityPxPerSec: Float,
-    thresholdPx: Float,
-    maxOffsetPx: Float,
+    scalePx: Float,
 ): Float {
-    if (thresholdPx <= 0f || maxOffsetPx <= 0f) return 0f
-    val extraPull = (distanceFraction - 1f).coerceAtLeast(0f)
-    val pulledPx = extraPull * thresholdPx * OVERSHOOT_PULL_FACTOR
-    val flingPx = dragVelocityPxPerSec.coerceAtLeast(0f) * OVERSHOOT_VELOCITY_SECONDS
-    val raw = pulledPx + flingPx
+    if (scalePx <= 0f) return 0f
+    val raw = extraPullPx.coerceAtLeast(0f) * OVERSHOOT_PULL_FACTOR +
+        dragVelocityPxPerSec.coerceAtLeast(0f) * OVERSHOOT_VELOCITY_SECONDS
     if (raw <= 0f) return 0f
-    val ratio = raw / maxOffsetPx
-    return maxOffsetPx * (ratio / (1f + ratio))
+    val ratio = 2f * raw / scalePx
+    return scalePx * (sqrt(1f + ratio) - 1f)
 }
 
 /**
@@ -132,11 +129,11 @@ internal fun refreshOverscrollOffsetPx(
  */
 internal fun refreshReleaseVelocityPx(
     dragVelocityPxPerSec: Float,
-    maxOffsetPx: Float,
+    scalePx: Float,
 ): Float {
-    if (maxOffsetPx <= 0f) return 0f
+    if (scalePx <= 0f) return 0f
     return (dragVelocityPxPerSec.coerceAtLeast(0f) * RELEASE_VELOCITY_FACTOR)
-        .coerceAtMost(maxOffsetPx * RELEASE_MAX_OFFSETS_PER_SECOND)
+        .coerceAtMost(scalePx * RELEASE_MAX_OFFSETS_PER_SECOND)
 }
 
 /** Copia del botón de la cabecera que viaja con el dedo; gana fondo al llegar al punto de recarga. */
@@ -169,8 +166,9 @@ private fun TravelingRefreshButton(ready: Boolean, rotation: () -> Float) {
  * Expressive plan:
  * - Formas: el botón circular se transforma en ContainedLoadingIndicator con formas de Material.
  * - Movimiento: el botón de actualizar entero sigue al dedo por una curva; al pasar del centro
- *   se va a la izquierda con inercia y resistencia, y al soltar el resorte rápido del tema lo
- *   devuelve al centro con un pequeño rebote mientras arranca la carga. Su flecha gira.
+ *   se va a la izquierda con inercia y una resistencia que crece al cuadrado, sin tope, y al
+ *   soltar el resorte rápido del tema lo devuelve al centro con un pequeño rebote mientras
+ *   arranca la carga. Su flecha gira.
  * - Componentes: Modifier.pullToRefresh y ContainedLoadingIndicator.
  * - Énfasis: contenedor tonal sobre el contenido; vibración ligera al llegar al punto de recarga.
  * - Ajustes: colores del tema, vibración y "quitar animaciones" (sin recorrido ni inercia).
@@ -194,10 +192,21 @@ fun PathPullToRefreshBox(
     var containerPosition by remember { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var dragVelocityY by remember { mutableFloatStateOf(0f) }
+    var pointerY by remember { mutableFloatStateOf(0f) }
+    var centerPullY by remember { mutableFloatStateOf(Float.NaN) }
     var releaseStartPx by remember { mutableFloatStateOf(0f) }
     var releaseVelocityPx by remember { mutableFloatStateOf(0f) }
     var releaseInProgress by remember { mutableStateOf(false) }
     val settleOffset = remember { Animatable(0f) }
+    val extraPullPx = remember {
+        derivedStateOf {
+            if (centerPullY.isFinite()) {
+                (pointerY - centerPullY).coerceAtLeast(0f)
+            } else {
+                0f
+            }
+        }
+    }
 
     LaunchedEffect(holding, animationsEnabled, motionScheme) {
         if (holding && animationsEnabled) {
@@ -226,8 +235,10 @@ fun PathPullToRefreshBox(
         // Solo al cruzar el punto arrastrando: no debe vibrar otra vez al terminar la recarga.
         snapshotFlow { state.distanceFraction >= 1f }
             .distinctUntilChanged()
-            .filter { it && !holding }
-            .collect { currentHaptics.light() }
+            .collect { reached ->
+                centerPullY = if (reached) pointerY else Float.NaN
+                if (reached && !holding) currentHaptics.light()
+            }
     }
 
     val visible by remember { derivedStateOf { holding || state.distanceFraction > 0f } }
@@ -237,8 +248,7 @@ fun PathPullToRefreshBox(
     val density = LocalDensity.current
     val sizePx = with(density) { RefreshIndicatorSize.toPx() }
     val dropPx = with(density) { RefreshTargetDrop.toPx() }
-    val thresholdPx = with(density) { RefreshThreshold.roundToPx().toFloat() }
-    val maxOverscrollPx = with(density) { RefreshOverscroll.toPx() }
+    val overscrollScalePx = with(density) { RefreshOverscroll.toPx() }
 
     Box(
         modifier = modifier
@@ -258,6 +268,7 @@ fun PathPullToRefreshBox(
                             if (change != null) {
                                 activePointer = change.id
                                 lastMoveUptime = change.uptimeMillis
+                                pointerY = change.position.y
                                 dragVelocityY = 0f
                                 tracker = VelocityTracker().also {
                                     it.addPosition(change.uptimeMillis, change.position)
@@ -269,6 +280,7 @@ fun PathPullToRefreshBox(
                             if (currentTracker != null && pointer != null) {
                                 val change = event.changes.firstOrNull { it.id == pointer }
                                 if (change != null) {
+                                    pointerY = change.position.y
                                     currentTracker.addPosition(change.uptimeMillis, change.position)
                                     lastMoveUptime = change.uptimeMillis
                                     dragVelocityY = currentTracker.calculateVelocity().y
@@ -283,8 +295,11 @@ fun PathPullToRefreshBox(
                             }
                             // Si el dedo se quedó quieto antes de soltar no hay inercia;
                             // si venía moviéndose se conserva la última velocidad de arrastre.
-                            if (change != null && change.uptimeMillis - lastMoveUptime > 80L) {
-                                dragVelocityY = 0f
+                            if (change != null) {
+                                pointerY = change.position.y
+                                if (change.uptimeMillis - lastMoveUptime > 80L) {
+                                    dragVelocityY = 0f
+                                }
                             }
                             tracker = null
                             activePointer = null
@@ -299,14 +314,13 @@ fun PathPullToRefreshBox(
                 onRefresh = {
                     if (animationsEnabled) {
                         releaseStartPx = refreshOverscrollOffsetPx(
-                            distanceFraction = state.distanceFraction,
+                            extraPullPx = extraPullPx.value,
                             dragVelocityPxPerSec = dragVelocityY,
-                            thresholdPx = thresholdPx,
-                            maxOffsetPx = maxOverscrollPx,
+                            scalePx = overscrollScalePx,
                         )
                         releaseVelocityPx = refreshReleaseVelocityPx(
                             dragVelocityPxPerSec = dragVelocityY,
-                            maxOffsetPx = maxOverscrollPx,
+                            scalePx = overscrollScalePx,
                         )
                     } else {
                         releaseStartPx = 0f
@@ -335,10 +349,9 @@ fun PathPullToRefreshBox(
                         !animationsEnabled -> 0f
                         holding -> if (releaseInProgress) settleOffset.value else releaseStartPx
                         else -> refreshOverscrollOffsetPx(
-                            distanceFraction = state.distanceFraction,
+                            extraPullPx = extraPullPx.value,
                             dragVelocityPxPerSec = dragVelocityY,
-                            thresholdPx = thresholdPx,
-                            maxOffsetPx = maxOverscrollPx,
+                            scalePx = overscrollScalePx,
                         )
                     }
                     IntOffset(

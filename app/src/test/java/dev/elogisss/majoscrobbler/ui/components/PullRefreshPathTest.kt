@@ -30,46 +30,38 @@ class PullRefreshPathTest {
     }
 
     @Test
-    fun overscrollStaysCenteredUntilThreshold() {
-        val threshold = 300f
-        val maxOffset = 108f
-        assertEquals(
-            0f,
-            refreshOverscrollOffsetPx(0.8f, 0f, threshold, maxOffset),
-            0.001f,
-        )
-        assertEquals(
-            0f,
-            refreshOverscrollOffsetPx(1f, 0f, threshold, maxOffset),
-            0.001f,
-        )
+    fun overscrollStaysCenteredWithoutExtraPull() {
+        val scale = 108f
+        assertEquals(0f, refreshOverscrollOffsetPx(0f, 0f, scale), 0.001f)
+        assertEquals(0f, refreshOverscrollOffsetPx(-50f, 0f, scale), 0.001f)
     }
 
     @Test
-    fun extraPullGoesLeftAndResistsTheLimit() {
-        val threshold = 300f
-        val maxOffset = 108f
-        val small = refreshOverscrollOffsetPx(1.2f, 0f, threshold, maxOffset)
-        val medium = refreshOverscrollOffsetPx(1.5f, 0f, threshold, maxOffset)
-        val huge = refreshOverscrollOffsetPx(5f, 0f, threshold, maxOffset)
-        assertTrue(small > 0f)
-        assertTrue(medium > small)
-        assertTrue(huge > medium)
-        assertTrue(huge < maxOffset)
+    fun extraPullGoesLeftWithIncreasingResistanceButNoCap() {
+        val scale = 108f
+        val first = refreshOverscrollOffsetPx(200f, 0f, scale)
+        val second = refreshOverscrollOffsetPx(400f, 0f, scale)
+        val third = refreshOverscrollOffsetPx(600f, 0f, scale)
+        val huge = refreshOverscrollOffsetPx(10_000f, 0f, scale)
+        assertTrue(first > 0f)
+        assertTrue(second > first)
+        assertTrue(third > second)
+        assertTrue(huge > third)
+        assertTrue(huge > scale * 3f)
+        assertTrue(second - first > third - second)
     }
 
     @Test
-    fun fastPullGoesFurtherLeftButStaysBounded() {
-        val threshold = 300f
-        val maxOffset = 108f
-        val slow = refreshOverscrollOffsetPx(1.25f, 0f, threshold, maxOffset)
-        val fast = refreshOverscrollOffsetPx(1.25f, 1800f, threshold, maxOffset)
-        val extreme = refreshOverscrollOffsetPx(1.25f, 80_000f, threshold, maxOffset)
+    fun fastPullGoesFurtherLeftAndKeepsGrowing() {
+        val scale = 108f
+        val slow = refreshOverscrollOffsetPx(400f, 0f, scale)
+        val fast = refreshOverscrollOffsetPx(400f, 1800f, scale)
+        val faster = refreshOverscrollOffsetPx(400f, 3600f, scale)
         assertTrue(fast > slow)
-        assertTrue(extreme < maxOffset)
+        assertTrue(faster > fast)
         assertEquals(
             slow,
-            refreshOverscrollOffsetPx(1.25f, -1800f, threshold, maxOffset),
+            refreshOverscrollOffsetPx(400f, -1800f, scale),
             0.001f,
         )
     }
