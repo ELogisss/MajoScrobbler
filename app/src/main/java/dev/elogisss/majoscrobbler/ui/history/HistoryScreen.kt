@@ -167,12 +167,6 @@ fun HistoryScreen(
                         )
                     }
 
-                    item(key = "filters_label") {
-                        Box(modifier = Modifier.padding(top = 14.dp)) {
-                            SectionLabel(stringResource(R.string.history_section_filters))
-                        }
-                    }
-
                     item(key = "filters") {
                         Box(modifier = Modifier.padding(top = 14.dp)) {
                             TonalCard {
