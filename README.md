@@ -45,6 +45,7 @@ Datos de demostración:
 
 Compilación, firmas, CI, dependencias y estructura: [`BUILD.md`](BUILD.md).
 
+---
 ### Uso de IA
 He vibecodeado toda la app, bruh
 
