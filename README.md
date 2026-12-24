@@ -45,8 +45,9 @@ Datos de demostración:
 
 Compilación, firmas, CI, dependencias y estructura: [`BUILD.md`](BUILD.md).
 
----
-### Uso de IA
+
+## Uso de IA
+
 He vibecodeado toda la app, bruh
 Identidad visual en [`branding/`](branding/).
 
