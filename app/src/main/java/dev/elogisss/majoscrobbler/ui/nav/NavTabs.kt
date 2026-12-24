@@ -117,6 +117,12 @@ fun shouldAnimateFarJumpTransition(
     animationsEnabled: Boolean,
 ): Boolean = animationsEnabled && distance > 1
 
+/** True si el pager principal puede arrastrarse: en Ajustes se bloquea dentro de un submenú. */
+fun mainPagerUserScrollEnabled(
+    currentRoute: String?,
+    settingsInSubmenu: Boolean,
+): Boolean = !(currentRoute == NavRoutes.SETTINGS && settingsInSubmenu)
+
 /** Umbral de ancho por debajo del cual AUTO muestra solo iconos (sin nombres). */
 const val ULTRA_NARROW_WIDTH_DP = 360
 

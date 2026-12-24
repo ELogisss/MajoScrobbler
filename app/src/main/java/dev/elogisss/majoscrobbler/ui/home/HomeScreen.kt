@@ -42,9 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +67,7 @@ import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
+import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
@@ -105,7 +104,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val bottomInset = LocalBottomBarInset.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberAppHaptics()
     val configuration = LocalConfiguration.current
     val deviceLocale = remember(configuration) {
         configuration.locales[0]?.let { Locale.forLanguageTag(it.toLanguageTag()) } ?: Locale.getDefault()
@@ -125,7 +124,7 @@ fun HomeScreen(
     var wasRefreshing by remember { mutableStateOf(state.refreshing) }
     LaunchedEffect(state.refreshing) {
         if (wasRefreshing && !state.refreshing) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            haptics.light()
         }
         wasRefreshing = state.refreshing
     }

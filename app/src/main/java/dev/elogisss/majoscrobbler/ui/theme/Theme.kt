@@ -8,6 +8,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -20,6 +21,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -39,9 +43,18 @@ import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
+import dev.elogisss.majoscrobbler.ui.haptics.AppHapticFeedback
+import dev.elogisss.majoscrobbler.ui.haptics.AppHaptics
+import dev.elogisss.majoscrobbler.ui.haptics.HapticIndication
+import dev.elogisss.majoscrobbler.ui.haptics.LocalHapticStrength
 
 /** Grosor del trazo de los gráficos; vive en el tema para no fijarlo en pantallas. */
 val ChartStrokeWidth = 2.dp
+
+/** Intensidad de formas activa; la usan también las insignias MaterialShapes. */
+val LocalShapeIntensity = androidx.compose.runtime.staticCompositionLocalOf {
+    ShapeIntensity.BALANCED
+}
 
 /** Tipografía con énfasis Expressive en titulares y displays. */
 private val BaseTypography = Typography()
@@ -115,13 +128,28 @@ fun MajoScrobblerTheme(
         LocalDensity provides density,
         LocalMinimumInteractiveComponentSize provides minimumInteractiveSize,
     ) {
+        val view = LocalView.current
+        val appHaptics = remember(options.hapticStrength, view) {
+            AppHaptics(options.hapticStrength) { constant ->
+                view.performHapticFeedback(constant)
+            }
+        }
+        val indication = remember(appHaptics) { HapticIndication(ripple(), appHaptics) }
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = motionScheme,
             shapes = shapes,
             typography = AppTypography,
-            content = content,
-        )
+        ) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalShapeIntensity provides options.shapeIntensity,
+                LocalHapticStrength provides options.hapticStrength,
+                LocalHapticFeedback provides AppHapticFeedback(appHaptics),
+                LocalIndication provides indication,
+            ) {
+                content()
+            }
+        }
     }
 }
 

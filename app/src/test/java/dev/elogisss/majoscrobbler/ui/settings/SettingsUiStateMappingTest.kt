@@ -32,6 +32,7 @@ class SettingsUiStateMappingTest {
             externalImagesEnabled = true,
             scrobbleFraction = 0.8,
             minTrackDurationSeconds = 45,
+            ignoreRemotePlayback = false,
         )
 
         val mapped = original.withPreferences(preferences, queueCount = 7)
@@ -42,6 +43,7 @@ class SettingsUiStateMappingTest {
         assertEquals(true, mapped.externalImagesEnabled)
         assertEquals(0.8, mapped.scrobbleFraction, 0.0001)
         assertEquals(45, mapped.minTrackDurationSeconds)
+        assertEquals(false, mapped.ignoreRemotePlayback)
         assertEquals(7, mapped.queueCount)
         assertEquals(
             original.copy(
@@ -51,6 +53,7 @@ class SettingsUiStateMappingTest {
                 externalImagesEnabled = true,
                 scrobbleFraction = 0.8,
                 minTrackDurationSeconds = 45,
+                ignoreRemotePlayback = false,
                 queueCount = 7,
             ),
             mapped,

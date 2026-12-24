@@ -46,8 +46,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -68,6 +66,7 @@ import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
+import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
@@ -99,7 +98,7 @@ fun HistoryScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val visibleScrobbles = state.visibleScrobbles
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberAppHaptics()
     val bottomInset = LocalBottomBarInset.current
     var pendingDelete by remember { mutableStateOf<Scrobble?>(null) }
     var wasLoading by remember { mutableStateOf(state.loading) }
@@ -108,7 +107,7 @@ fun HistoryScreen(
     }
     LaunchedEffect(state.loading) {
         if (wasLoading && !state.loading) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            haptics.light()
         }
         wasLoading = state.loading
     }
@@ -324,6 +323,11 @@ fun HistoryScreen(
                                     count = visibleScrobbles.size,
                                     deleteEnabled = state.adminAvailable && state.deletingTime == null,
                                     deleting = state.deletingTime == scrobble.time,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                        placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                        fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                    ),
                                     onClick = {
                                         onOpenTrack(scrobble.track.artists, scrobble.track.title)
                                     },
@@ -365,7 +369,6 @@ fun HistoryScreen(
                 TextButton(
                     onClick = {
                         pendingDelete = null
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         viewModel.deleteScrobble(scrobble)
                     },
                     colors = ButtonDefaults.textButtonColors(
@@ -394,6 +397,7 @@ private fun ScrobbleRow(
     deleting: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val time = formatScrobbleTime(scrobble.time)
     val artists = scrobble.track.artists.joinToString(", ")
@@ -410,6 +414,7 @@ private fun ScrobbleRow(
         badgeShape = badgeShapeFor(index),
         tone = badgeToneFor(index),
         onClick = onClick,
+        modifier = modifier,
         trailing = {
             if (deleting) {
                 Box(

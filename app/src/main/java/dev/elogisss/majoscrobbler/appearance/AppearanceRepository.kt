@@ -44,6 +44,8 @@ class AppearanceRepository(context: Context) {
             prefs[KEY_AMBIENT_SWAY] = options.ambientSway
             prefs[KEY_SNOWFLAKE_DROP_SPEED] = options.snowflakeDropSpeed
             prefs[KEY_SNOWFLAKE_STYLE] = options.snowflakeStyle.yamlName
+            prefs[KEY_HAPTIC_STRENGTH] = options.hapticStrength.yamlName
+            prefs[KEY_AMBIENT_FPS] = sanitizeAmbientFps(options.ambientFps)
         }
     }
 
@@ -138,6 +140,14 @@ class AppearanceRepository(context: Context) {
         appContext.appearanceDataStore.edit { it[KEY_SNOWFLAKE_STYLE] = style.yamlName }
     }
 
+    suspend fun setHapticStrength(strength: HapticStrength) {
+        appContext.appearanceDataStore.edit { it[KEY_HAPTIC_STRENGTH] = strength.yamlName }
+    }
+
+    suspend fun setAmbientFps(fps: Int) {
+        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_FPS] = sanitizeAmbientFps(fps) }
+    }
+
     suspend fun current(): AppearanceOptions = options.first()
 
     private fun toOptions(prefs: androidx.datastore.preferences.core.Preferences): AppearanceOptions =
@@ -178,6 +188,10 @@ class AppearanceRepository(context: Context) {
                 snowflakeDropSpeed = prefs[KEY_SNOWFLAKE_DROP_SPEED] ?: defaults.snowflakeDropSpeed,
                 snowflakeStyle = SnowflakeStyle.fromYaml(prefs[KEY_SNOWFLAKE_STYLE])
                     ?: defaults.snowflakeStyle,
+                hapticStrength = HapticStrength.fromYaml(prefs[KEY_HAPTIC_STRENGTH])
+                    ?: defaults.hapticStrength,
+                ambientFps = prefs[KEY_AMBIENT_FPS]?.let(::sanitizeAmbientFps)
+                    ?: defaults.ambientFps,
             )
         }
 
@@ -204,6 +218,8 @@ class AppearanceRepository(context: Context) {
         private val KEY_AMBIENT_SWAY = floatPreferencesKey("ambient_sway")
         private val KEY_SNOWFLAKE_DROP_SPEED = floatPreferencesKey("snowflake_drop_speed")
         private val KEY_SNOWFLAKE_STYLE = stringPreferencesKey("snowflake_style")
+        private val KEY_HAPTIC_STRENGTH = stringPreferencesKey("haptic_strength")
+        private val KEY_AMBIENT_FPS = intPreferencesKey("ambient_fps")
     }
 }
 

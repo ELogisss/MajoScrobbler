@@ -7,6 +7,7 @@ import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
+import dev.elogisss.majoscrobbler.appearance.HapticStrength
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
@@ -170,6 +171,8 @@ class ConfigYamlTest {
             ambientSway = 0.7f,
             snowflakeDropSpeed = 1.8f,
             snowflakeStyle = SnowflakeStyle.CLASSIC,
+            hapticStrength = HapticStrength.NORMAL,
+            ambientFps = 90,
         )
         val yaml = ConfigYaml.export(
             serverUrl = "https://maloja.example",
@@ -196,11 +199,28 @@ class ConfigYamlTest {
         assertTrue(yaml.contains("ambient_sway: 0.7"))
         assertTrue(yaml.contains("snowflake_drop_speed: 1.8"))
         assertTrue(yaml.contains("snowflake_style: classic"))
+        assertTrue(yaml.contains("haptics: normal"))
+        assertTrue(yaml.contains("ambient_fps: 90"))
         val parsed = ConfigYaml.parse(yaml)
         assertTrue(parsed is ConfigParseResult.Success)
         val config = (parsed as ConfigParseResult.Success).config
         assertEquals(1, config.version)
         assertEquals(appearance, config.appearance)
+    }
+
+    @Test
+    fun invalidAmbientFpsOrHapticsAreRejected() {
+        val badFps = ConfigYaml.parse(
+            "version: 1\nappearance:\n  ambient_fps: 1\n",
+        )
+        assertTrue(badFps is ConfigParseResult.Failure)
+        assertTrue((badFps as ConfigParseResult.Failure).message.contains("FPS"))
+
+        val badHaptics = ConfigYaml.parse(
+            "version: 1\nappearance:\n  haptics: superfuerte\n",
+        )
+        assertTrue(badHaptics is ConfigParseResult.Failure)
+        assertTrue((badHaptics as ConfigParseResult.Failure).message.contains("Vibración"))
     }
 
     @Test

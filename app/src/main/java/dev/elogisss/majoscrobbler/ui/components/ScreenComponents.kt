@@ -1,6 +1,9 @@
 package dev.elogisss.majoscrobbler.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,15 +19,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -32,7 +39,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
+import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.ui.ScreenHeader
+import dev.elogisss.majoscrobbler.ui.theme.LocalShapeIntensity
 
 /** Ancho máximo del contenido de una columna en pantallas anchas. */
 val MaxContentWidth = 840.dp
@@ -61,10 +70,23 @@ fun badgeShapeIndex(index: Int): Int {
     return ((index % size) + size) % size
 }
 
-/** Forma de insignia estable para un índice de fila o categoría. */
+/** Variante de forma para cada intensidad: SUBTLE más redonda, BOLD más angular. */
+fun badgeShapeVariant(intensity: ShapeIntensity, index: Int): Int {
+    val order = when (intensity) {
+        ShapeIntensity.SUBTLE -> intArrayOf(0, 1, 6, 3, 4, 2, 8, 5, 7, 9)
+        ShapeIntensity.BALANCED -> intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+        ShapeIntensity.BOLD -> intArrayOf(9, 7, 8, 5, 2, 3, 4, 0, 1, 6)
+    }
+    return order[badgeShapeIndex(index)]
+}
+
+/** Forma de insignia estable para un índice de fila o categoría; cambia con ShapeIntensity. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun badgeShapeFor(index: Int): Shape = ExpressiveBadgePolygons[badgeShapeIndex(index)].toShape()
+fun badgeShapeFor(index: Int): Shape {
+    val intensity = LocalShapeIntensity.current
+    return ExpressiveBadgePolygons[badgeShapeVariant(intensity, index)].toShape()
+}
 
 /** Roles tonales rotativos para las insignias de icono. */
 enum class BadgeTone { PRIMARY, SECONDARY, TERTIARY }
@@ -130,6 +152,7 @@ fun PageHeader(
                 FilledTonalIconButton(
                     onClick = onBack,
                     modifier = Modifier.size(48.dp),
+                    shapes = IconButtonDefaults.shapes(),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -349,6 +372,21 @@ fun OptionCard(
     }
 }
 
+/** Escala de pulsación con el spring espacial del motionScheme activo. */
+@Composable
+internal fun Modifier.expressivePressScale(interactionSource: MutableInteractionSource): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "expressivePressScale",
+    )
+    return graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
 /**
  * Fila tonal de al menos 72dp. El icono se muestra en una forma Expressive distinta por fila;
  * `shape` y `badgeShape` permiten reutilizarla fuera de [ListGroup].
@@ -421,13 +459,15 @@ fun ListRow(
         }
     }
     if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
         Surface(
             onClick = onClick,
             enabled = enabled,
-            modifier = rowModifier,
+            modifier = rowModifier.expressivePressScale(interactionSource),
             shape = shape,
             color = resolvedContainer,
             contentColor = resolvedContent,
+            interactionSource = interactionSource,
         ) {
             body()
         }

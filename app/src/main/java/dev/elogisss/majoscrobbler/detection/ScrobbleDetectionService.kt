@@ -174,6 +174,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
                 val callback = object : MediaController.Callback() {
                     override fun onPlaybackStateChanged(state: PlaybackState?) = process(controller)
                     override fun onMetadataChanged(metadata: MediaMetadata?) = process(controller)
+                    override fun onAudioInfoChanged(info: MediaController.PlaybackInfo) = process(controller)
                     override fun onSessionDestroyed() = process(controller, forceStopped = true)
                 }
                 controller.registerCallback(callback, mainHandler)
@@ -252,6 +253,8 @@ class ScrobbleDetectionService : NotificationListenerService() {
         val durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)
 
         val state = controller.playbackState
+        val isRemote = controller.playbackInfo?.playbackType ==
+            MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
         val stopped = forceStopped ||
             state == null ||
             state.state == PlaybackState.STATE_STOPPED ||
@@ -283,6 +286,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
             albumArtists = albumArtists,
             metadataKeys = metadata.keySet().toSet(),
             sessionId = sessionId,
+            isRemote = isRemote,
         )
         if (stopped) {
             lastSnapshots.remove(controller)
@@ -309,6 +313,10 @@ class ScrobbleDetectionService : NotificationListenerService() {
             val thresholds = runCatching {
                 container.settingsRepository.scrobbleThresholds()
             }.getOrDefault(ScrobbleThresholds())
+            val ignoreRemote = runCatching {
+                container.settingsRepository.loadIgnoreRemotePlayback()
+            }.getOrDefault(true)
+            val ignoredRemote = snapshot.isRemote && ignoreRemote && !snapshot.stopped
             val (currentEngine, completed) = synchronized(engineLock) {
                 if (!isRegistered(controller, token)) return@launch
                 val current = if (thresholds != engineThresholds) {
@@ -317,7 +325,10 @@ class ScrobbleDetectionService : NotificationListenerService() {
                 } else {
                     engine
                 }
-                current to current.onSnapshot(snapshot)
+                current to current.onSnapshot(
+                    snapshot = snapshot,
+                    ignoreRemotePlayback = ignoreRemote,
+                )
             }
             if (completed != null) {
                 val profileId = runCatching {
@@ -331,6 +342,10 @@ class ScrobbleDetectionService : NotificationListenerService() {
                     container.pendingScrobbleDao.insert(filtered)
                     container.syncScheduler.enqueueSync()
                 }
+            }
+            if (ignoredRemote) {
+                mainHandler.post { cancelScheduledCheck(sessionId) }
+                return@launch
             }
             val delayMs = if (!snapshot.stopped && snapshot.isPlaying) {
                 synchronized(engineLock) {

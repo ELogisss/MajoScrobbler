@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -64,6 +65,7 @@ import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
+import dev.elogisss.majoscrobbler.appearance.HapticStrength
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
@@ -75,8 +77,15 @@ import dev.elogisss.majoscrobbler.ui.background.MAX_AMBIENT_FIGURES
 import dev.elogisss.majoscrobbler.ui.background.MIN_AMBIENT_FIGURES
 import dev.elogisss.majoscrobbler.ui.background.MIN_SNOWFLAKE_MULTIPLIER
 import dev.elogisss.majoscrobbler.ui.background.MAX_SNOWFLAKE_MULTIPLIER
+import dev.elogisss.majoscrobbler.ui.background.ambientDrawAlpha
 import dev.elogisss.majoscrobbler.ui.background.ambientFiguresFor
+import dev.elogisss.majoscrobbler.ui.background.ambientFpsOptions
 import dev.elogisss.majoscrobbler.ui.background.ambientShapeStyleFor
+import dev.elogisss.majoscrobbler.ui.background.effectiveAmbientAlpha
+import dev.elogisss.majoscrobbler.ui.background.isLightSurfaceColor
+import dev.elogisss.majoscrobbler.ui.background.nearestAmbientFpsOption
+import dev.elogisss.majoscrobbler.ui.background.rememberDisplayRefreshRateHz
+import dev.elogisss.majoscrobbler.ui.background.resolveAmbientFps
 import dev.elogisss.majoscrobbler.ui.background.snowflakeCountFor
 import dev.elogisss.majoscrobbler.ui.background.snowflakesFor
 import dev.elogisss.majoscrobbler.ui.components.OptionCard
@@ -86,6 +95,7 @@ import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.optionCardShape
+import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -117,6 +127,8 @@ fun AppearanceOptionsContent(
     onAmbientSwayChange: (Float) -> Unit,
     onSnowflakeDropSpeedChange: (Float) -> Unit,
     onSnowflakeStyleChange: (SnowflakeStyle) -> Unit,
+    onHapticStrengthChange: (HapticStrength) -> Unit,
+    onAmbientFpsChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     showPreview: Boolean = true,
     showBaseAppearance: Boolean = true,
@@ -131,7 +143,7 @@ fun AppearanceOptionsContent(
             if (showPreview) {
                 AppearancePreview()
             }
-            val baseCount = 6
+            val baseCount = 7
             OptionCardGroup {
                 AppearanceOptionCard(
                     index = 0,
@@ -215,6 +227,20 @@ fun AppearanceOptionsContent(
                     selected = options.motionStyle,
                     onSelect = onMotionStyleChange,
                 )
+                AppearanceOptionCard(
+                    index = 6,
+                    count = baseCount,
+                    icon = Icons.Filled.Vibration,
+                    title = stringResource(R.string.appearance_haptics_title),
+                    summary = stringResource(R.string.appearance_haptics_summary),
+                    options = listOf(
+                        HapticStrength.NONE to stringResource(R.string.appearance_haptics_none),
+                        HapticStrength.SUBTLE to stringResource(R.string.appearance_haptics_subtle),
+                        HapticStrength.NORMAL to stringResource(R.string.appearance_haptics_normal),
+                    ),
+                    selected = options.hapticStrength,
+                    onSelect = onHapticStrengthChange,
+                )
             }
 
             if (!animationsEnabled) {
@@ -239,7 +265,11 @@ fun AppearanceOptionsContent(
             val isSnow = ambientShapeStyleFor(
                 resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue),
             ) == AmbientShapeStyle.SNOWFLAKES
-            val ambientCardCount = if (isSnow) 10 else 8
+            val ambientCardCount = if (isSnow) 11 else 9
+            val maxRefreshRateHz = rememberDisplayRefreshRateHz()
+            val fpsOptions = ambientFpsOptions(maxRefreshRateHz)
+            val resolvedFps = resolveAmbientFps(options.ambientFps, maxRefreshRateHz)
+            val selectedFps = nearestAmbientFpsOption(resolvedFps, fpsOptions)
             OptionCardGroup {
                 OptionCard(
                     icon = Icons.Filled.BlurOn,
@@ -302,6 +332,31 @@ fun AppearanceOptionsContent(
                     )
                 }
                 OptionCard(
+                    icon = Icons.Filled.Speed,
+                    title = stringResource(R.string.appearance_ambient_fps_title),
+                    summary = stringResource(R.string.appearance_ambient_fps_summary),
+                    shape = optionCardShape(3, ambientCardCount),
+                    badgeShape = badgeShapeFor(3),
+                    tone = badgeToneFor(3),
+                ) {
+                    AmbientFpsSlider(
+                        options = fpsOptions,
+                        selected = selectedFps,
+                        onSelect = onAmbientFpsChange,
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.appearance_ambient_fps_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+                OptionCard(
                     icon = Icons.Filled.Star,
                     title = stringResource(
                         if (isSnow) {
@@ -317,9 +372,9 @@ fun AppearanceOptionsContent(
                             R.string.appearance_ambient_count_summary
                         },
                     ),
-                    shape = optionCardShape(3, ambientCardCount),
-                    badgeShape = badgeShapeFor(3),
-                    tone = badgeToneFor(3),
+                    shape = optionCardShape(4, ambientCardCount),
+                    badgeShape = badgeShapeFor(4),
+                    tone = badgeToneFor(4),
                 ) {
                     if (isSnow) {
                         AmbientValueSlider(
@@ -348,9 +403,9 @@ fun AppearanceOptionsContent(
                     icon = Icons.Filled.AspectRatio,
                     title = stringResource(R.string.appearance_ambient_scale_title),
                     summary = stringResource(R.string.appearance_ambient_scale_summary),
-                    shape = optionCardShape(4, ambientCardCount),
-                    badgeShape = badgeShapeFor(4),
-                    tone = badgeToneFor(4),
+                    shape = optionCardShape(5, ambientCardCount),
+                    badgeShape = badgeShapeFor(5),
+                    tone = badgeToneFor(5),
                 ) {
                     AmbientValueSlider(
                         title = stringResource(R.string.appearance_ambient_scale_title),
@@ -368,9 +423,9 @@ fun AppearanceOptionsContent(
                     icon = Icons.Filled.BlurOn,
                     title = stringResource(R.string.appearance_ambient_opacity_title),
                     summary = stringResource(R.string.appearance_ambient_opacity_summary),
-                    shape = optionCardShape(5, ambientCardCount),
-                    badgeShape = badgeShapeFor(5),
-                    tone = badgeToneFor(5),
+                    shape = optionCardShape(6, ambientCardCount),
+                    badgeShape = badgeShapeFor(6),
+                    tone = badgeToneFor(6),
                 ) {
                     AmbientValueSlider(
                         title = stringResource(R.string.appearance_ambient_opacity_title),
@@ -388,9 +443,9 @@ fun AppearanceOptionsContent(
                     icon = Icons.Filled.Animation,
                     title = stringResource(R.string.appearance_ambient_rotation_title),
                     summary = stringResource(R.string.appearance_ambient_rotation_summary),
-                    shape = optionCardShape(6, ambientCardCount),
-                    badgeShape = badgeShapeFor(6),
-                    tone = badgeToneFor(6),
+                    shape = optionCardShape(7, ambientCardCount),
+                    badgeShape = badgeShapeFor(7),
+                    tone = badgeToneFor(7),
                 ) {
                     AmbientValueSlider(
                         title = stringResource(R.string.appearance_ambient_rotation_title),
@@ -419,9 +474,9 @@ fun AppearanceOptionsContent(
                     icon = Icons.Filled.AutoAwesome,
                     title = stringResource(R.string.appearance_ambient_sway_title),
                     summary = stringResource(R.string.appearance_ambient_sway_summary),
-                    shape = optionCardShape(7, ambientCardCount),
-                    badgeShape = badgeShapeFor(7),
-                    tone = badgeToneFor(7),
+                    shape = optionCardShape(8, ambientCardCount),
+                    badgeShape = badgeShapeFor(8),
+                    tone = badgeToneFor(8),
                 ) {
                     AmbientValueSlider(
                         title = stringResource(R.string.appearance_ambient_sway_title),
@@ -440,9 +495,9 @@ fun AppearanceOptionsContent(
                         icon = Icons.Filled.Star,
                         title = stringResource(R.string.appearance_ambient_snowflake_style_title),
                         summary = stringResource(R.string.appearance_ambient_snowflake_style_summary),
-                        shape = optionCardShape(8, ambientCardCount),
-                        badgeShape = badgeShapeFor(8),
-                        tone = badgeToneFor(8),
+                        shape = optionCardShape(9, ambientCardCount),
+                        badgeShape = badgeShapeFor(9),
+                        tone = badgeToneFor(9),
                     ) {
                         OptionToggleGroup(
                             labels = listOf(
@@ -461,9 +516,9 @@ fun AppearanceOptionsContent(
                         icon = Icons.Filled.Speed,
                         title = stringResource(R.string.appearance_ambient_drop_title),
                         summary = stringResource(R.string.appearance_ambient_drop_summary),
-                        shape = optionCardShape(9, ambientCardCount),
-                        badgeShape = badgeShapeFor(9),
-                        tone = badgeToneFor(9),
+                        shape = optionCardShape(10, ambientCardCount),
+                        badgeShape = badgeShapeFor(10),
+                        tone = badgeToneFor(10),
                     ) {
                         AmbientValueSlider(
                             title = stringResource(R.string.appearance_ambient_drop_title),
@@ -492,6 +547,7 @@ private fun AmbientValueSlider(
     steps: Int,
     onValueChange: (Float) -> Unit,
 ) {
+    val haptics = rememberAppHaptics()
     val step = (valueRange.endInclusive - valueRange.start) / (steps + 1)
     val sliderState = rememberSliderState(
         value = value,
@@ -528,10 +584,82 @@ private fun AmbientValueSlider(
                 val snapped = valueRange.start +
                     ((raw - valueRange.start) / step).roundToInt() * step
                 val next = snapped.coerceIn(valueRange.start, valueRange.endInclusive)
-                if (next != value) onValueChange(next)
+                if (next != value) {
+                    haptics.light()
+                    onValueChange(next)
+                }
             },
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun AmbientFpsSlider(
+    options: List<Int>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    if (options.isEmpty()) return
+    val haptics = rememberAppHaptics()
+    val selectedIndex = options.indexOf(selected).takeIf { it >= 0 }
+        ?: options.indices.minByOrNull { kotlin.math.abs(options[it] - selected) } ?: 0
+    val sliderState = rememberSliderState(
+        value = selectedIndex.toFloat(),
+        steps = (options.size - 2).coerceAtLeast(0),
+        trackRange = 0f..options.lastIndex.toFloat(),
+    )
+    LaunchedEffect(selectedIndex) {
+        sliderState.value = selectedIndex.toFloat()
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.appearance_ambient_fps_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(R.string.appearance_ambient_fps_value, options[selectedIndex]),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            state = sliderState,
+            onValueChange = { raw ->
+                val index = raw.roundToInt().coerceIn(0, options.lastIndex)
+                if (index != selectedIndex) {
+                    haptics.light()
+                    onSelect(options[index])
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            options.forEach { fps ->
+                Text(
+                    text = fps.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (fps == options[selectedIndex]) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -593,16 +721,21 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
         MaterialShapes.Flower,
         MaterialShapes.Puffy,
     )
-    val fillColors = listOf(
-        scheme.primaryContainer,
-        scheme.tertiaryContainer,
-        scheme.secondaryContainer,
-    )
+    val light = isLightSurfaceColor(scheme.surface)
+    val fillColors = if (light) {
+        listOf(scheme.primary, scheme.tertiary, scheme.secondary)
+    } else {
+        listOf(
+            scheme.primaryContainer,
+            scheme.tertiaryContainer,
+            scheme.secondaryContainer,
+        )
+    }
     val lineColors = listOf(scheme.primary, scheme.tertiary, scheme.secondary)
     val alpha = when (options.ambientBackground) {
         AmbientBackground.OFF -> 0f
-        AmbientBackground.SUBTLE -> 0.65f
-        AmbientBackground.NORMAL -> 0.95f
+        AmbientBackground.SUBTLE -> if (light) 0.75f else 0.65f
+        AmbientBackground.NORMAL -> if (light) 1f else 0.95f
     }
 
     BoxWithConstraints(
@@ -630,7 +763,9 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
                         spec.sizeFraction * options.ambientScale * 0.55f
                     val centerX = size.width * spec.baseX
                     val centerY = size.height * ((spec.baseY + index * 0.137f) % 1f)
-                    val color = lineColors[index % lineColors.size].copy(alpha = 0.85f)
+                    val color = lineColors[index % lineColors.size].copy(
+                        alpha = if (light) 1f else 0.85f,
+                    )
                     if (spec.variant == 0) {
                         drawCircle(
                             color = color,

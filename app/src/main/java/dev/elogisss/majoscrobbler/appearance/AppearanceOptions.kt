@@ -173,6 +173,26 @@ enum class NavBarTone(val yamlName: String) {
     }
 }
 
+/** Fuerza de la respuesta háptica global; NONE desactiva también los hápticos del sistema en la app. */
+enum class HapticStrength(val yamlName: String) {
+    NONE("none"),
+    SUBTLE("subtle"),
+    NORMAL("normal");
+
+    companion object {
+        fun fromYaml(value: String?): HapticStrength? =
+            entries.firstOrNull { it.yamlName.equals(value, ignoreCase = true) }
+    }
+}
+
+/** Rango aceptado para los FPS del fondo; el máximo efectivo depende de la pantalla. */
+const val MIN_AMBIENT_FPS = 4
+const val DEFAULT_AMBIENT_FPS = 30
+const val MAX_AMBIENT_FPS = 240
+
+fun sanitizeAmbientFps(value: Int): Int =
+    value.coerceIn(MIN_AMBIENT_FPS, MAX_AMBIENT_FPS)
+
 /** Opciones de apariencia que alimentan `MaterialExpressiveTheme`. */
 data class AppearanceOptions(
     val colorMode: ColorMode = ColorMode.DYNAMIC,
@@ -197,4 +217,6 @@ data class AppearanceOptions(
     val ambientSway: Float = 1f,
     val snowflakeDropSpeed: Float = 1f,
     val snowflakeStyle: SnowflakeStyle = SnowflakeStyle.MIXED,
+    val hapticStrength: HapticStrength = HapticStrength.SUBTLE,
+    val ambientFps: Int = DEFAULT_AMBIENT_FPS,
 )

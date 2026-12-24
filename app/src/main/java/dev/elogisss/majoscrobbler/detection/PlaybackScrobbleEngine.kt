@@ -31,6 +31,8 @@ data class PlaybackSnapshot(
      * ejemplo, música y vídeo de Koda) deben llevar trackers independientes.
      */
     val sessionId: String = packageName,
+    /** `true` si la sesión se reproduce en otro dispositivo (Spotify Connect, Cast...). */
+    val isRemote: Boolean = false,
 )
 
 /**
@@ -42,7 +44,15 @@ class PlaybackScrobbleEngine(
 ) {
     private val trackers = mutableMapOf<String, ScrobbleTracker>()
 
-    fun onSnapshot(snapshot: PlaybackSnapshot): CompletedPlay? {
+    fun onSnapshot(
+        snapshot: PlaybackSnapshot,
+        ignoreRemotePlayback: Boolean = true,
+    ): CompletedPlay? {
+        if (snapshot.isRemote && ignoreRemotePlayback && !snapshot.stopped) {
+            // No cuenta ni publica "reproduciendo ahora" de otro dispositivo; si había una
+            // reproducción local en la misma sesión, congela su tiempo sin sumar el remoto.
+            return trackers[snapshot.sessionId]?.onIgnoredRemote(snapshot.atEpochMillis)
+        }
         val title = snapshot.title.trim()
         val artists = snapshot.artists.map { it.trim() }.filter { it.isNotEmpty() }
         if (title.isEmpty() || artists.isEmpty()) return null

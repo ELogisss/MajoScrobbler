@@ -74,6 +74,7 @@ data class SettingsUiState(
     val externalImagesEnabled: Boolean = false,
     val scrobbleFraction: Double = 0.5,
     val minTrackDurationSeconds: Int = 30,
+    val ignoreRemotePlayback: Boolean = true,
     val allowedApps: Set<String> = emptySet(),
     val blockedApps: Set<String> = emptySet(),
     val appsSavedNotice: Boolean = false,
@@ -113,6 +114,7 @@ internal fun SettingsUiState.withPreferences(
     externalImagesEnabled = preferences.externalImagesEnabled,
     scrobbleFraction = preferences.scrobbleFraction,
     minTrackDurationSeconds = preferences.minTrackDurationSeconds,
+    ignoreRemotePlayback = preferences.ignoreRemotePlayback,
     queueCount = queueCount,
 )
 
@@ -228,6 +230,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setMinTrackDurationSeconds(seconds: Int) {
         viewModelScope.launch { container.settingsRepository.setMinTrackDurationSeconds(seconds) }
+    }
+
+    fun setIgnoreRemotePlayback(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.setIgnoreRemotePlayback(enabled) }
     }
 
     fun onAllowedAppsChange(value: Set<String>) {

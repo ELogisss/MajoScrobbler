@@ -11,6 +11,7 @@ import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
+import dev.elogisss.majoscrobbler.appearance.HapticStrength
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
@@ -116,5 +117,13 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
 
     fun onSnowflakeStyleChange(value: SnowflakeStyle) {
         viewModelScope.launch { repository.setSnowflakeStyle(value) }
+    }
+
+    fun onHapticStrengthChange(value: HapticStrength) {
+        viewModelScope.launch { repository.setHapticStrength(value) }
+    }
+
+    fun onAmbientFpsChange(value: Int) {
+        viewModelScope.launch { repository.setAmbientFps(value) }
     }
 }

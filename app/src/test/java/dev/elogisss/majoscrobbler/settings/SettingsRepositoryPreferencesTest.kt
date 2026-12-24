@@ -87,6 +87,16 @@ class SettingsRepositoryPreferencesTest {
     }
 
     @Test
+    fun ignoreRemotePlaybackIsEnabledByDefaultAndCanBeDisabled() = runTest {
+        assertEquals(true, repository.loadIgnoreRemotePlayback())
+        assertEquals(true, repository.uiPreferences.first().ignoreRemotePlayback)
+        repository.setIgnoreRemotePlayback(false)
+        assertEquals(false, repository.loadIgnoreRemotePlayback())
+        assertEquals(false, repository.ignoreRemotePlayback.first())
+        assertEquals(false, repository.uiPreferences.first().ignoreRemotePlayback)
+    }
+
+    @Test
     fun chartDefaultsPersist() = runTest {
         repository.setChartPeriod("YEAR")
         repository.setChartEntity("TRACKS")
@@ -104,6 +114,7 @@ class SettingsRepositoryPreferencesTest {
         repository.setExternalImagesEnabled(true)
         repository.setScrobbleFraction(0.8)
         repository.setMinTrackDurationSeconds(45)
+        repository.setIgnoreRemotePlayback(false)
 
         val preferences = repository.uiPreferences.first()
 
@@ -113,6 +124,7 @@ class SettingsRepositoryPreferencesTest {
         assertEquals(true, preferences.externalImagesEnabled)
         assertEquals(0.8, preferences.scrobbleFraction, 0.0001)
         assertEquals(45, preferences.minTrackDurationSeconds)
+        assertEquals(false, preferences.ignoreRemotePlayback)
     }
 
     @Test

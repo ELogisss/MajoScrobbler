@@ -24,6 +24,7 @@ class PlaybackScrobbleEngineTest {
         albumArtists: List<String> = emptyList(),
         metadataKeys: Set<String> = emptySet(),
         sessionId: String = packageName,
+        isRemote: Boolean = false,
     ) = PlaybackSnapshot(
         packageName = packageName,
         mediaId = mediaId,
@@ -38,6 +39,7 @@ class PlaybackScrobbleEngineTest {
         albumArtists = albumArtists,
         metadataKeys = metadataKeys,
         sessionId = sessionId,
+        isRemote = isRemote,
     )
 
     @Test
@@ -248,6 +250,116 @@ class PlaybackScrobbleEngineTest {
 
         // Si el tracker siguiera vivo, este stopped acreditaría 150 s no observados y emitiría.
         assertNull(engine.onSnapshot(snapshot(packageName = pkg, stopped = true, atMs = 1_180_000L)))
+    }
+
+    @Test
+    fun localPlaybackStillScrobblesWithRemoteIgnoreEnabled() {
+        assertNull(
+            engine.onSnapshot(
+                snapshot(positionMs = 0L, atMs = 1_000_000L, isRemote = false),
+                ignoreRemotePlayback = true,
+            ),
+        )
+        val completed = engine.onSnapshot(
+            snapshot(positionMs = 100_000L, atMs = 1_100_000L, isRemote = false),
+            ignoreRemotePlayback = true,
+        )
+        assertNotNull(completed)
+        assertEquals("Canción", completed!!.track.title)
+    }
+
+    @Test
+    fun remotePlaybackIsIgnoredWhenSettingEnabled() {
+        assertNull(
+            engine.onSnapshot(
+                snapshot(positionMs = 0L, atMs = 1_000_000L, isRemote = true),
+                ignoreRemotePlayback = true,
+            ),
+        )
+        assertNull(
+            engine.onSnapshot(
+                snapshot(positionMs = 100_000L, atMs = 1_100_000L, isRemote = true),
+                ignoreRemotePlayback = true,
+            ),
+        )
+        assertNull(engine.msUntilThreshold("com.example.music", 1_101_000L))
+    }
+
+    @Test
+    fun remotePlaybackCountsWhenIgnoreSettingDisabled() {
+        assertNull(
+            engine.onSnapshot(
+                snapshot(positionMs = 0L, atMs = 1_000_000L, isRemote = true),
+                ignoreRemotePlayback = false,
+            ),
+        )
+        val completed = engine.onSnapshot(
+            snapshot(positionMs = 100_000L, atMs = 1_100_000L, isRemote = true),
+            ignoreRemotePlayback = false,
+        )
+        assertNotNull(completed)
+    }
+
+    @Test
+    fun switchingToRemoteMidTrackDoesNotAddRemoteTime() {
+        val durationMs = 200_000L
+        assertNull(
+            engine.onSnapshot(
+                snapshot(durationMs = durationMs, positionMs = 0L, atMs = 1_000_000L),
+            ),
+        )
+        assertNull(
+            engine.onSnapshot(
+                snapshot(durationMs = durationMs, positionMs = 10_000L, atMs = 1_010_000L),
+            ),
+        )
+        // Cambio a remoto (Spotify Connect/Cast) en mitad de pista: se congela el tiempo local.
+        assertNull(
+            engine.onSnapshot(
+                snapshot(
+                    durationMs = durationMs,
+                    positionMs = 10_000L,
+                    atMs = 1_010_000L,
+                    isRemote = true,
+                ),
+                ignoreRemotePlayback = true,
+            ),
+        )
+        // 100 s en remoto no deben sumar; al volver a local no se cruza el umbral.
+        assertNull(
+            engine.onSnapshot(
+                snapshot(
+                    durationMs = durationMs,
+                    positionMs = 110_000L,
+                    atMs = 1_110_000L,
+                    isRemote = false,
+                ),
+                ignoreRemotePlayback = true,
+            ),
+        )
+        // Solo los 10 s locales de antes + 89 s locales nuevos aún no llegan a 100 s.
+        assertNull(
+            engine.onSnapshot(
+                snapshot(
+                    durationMs = durationMs,
+                    positionMs = 199_000L,
+                    atMs = 1_199_000L,
+                    isRemote = false,
+                ),
+                ignoreRemotePlayback = true,
+            ),
+        )
+        // Al completar 90 s locales (10 + 90 = 100) sí emite.
+        val completed = engine.onSnapshot(
+            snapshot(
+                durationMs = durationMs,
+                positionMs = 200_000L,
+                atMs = 1_200_000L,
+                isRemote = false,
+            ),
+            ignoreRemotePlayback = true,
+        )
+        assertNotNull(completed)
     }
 
     @Test

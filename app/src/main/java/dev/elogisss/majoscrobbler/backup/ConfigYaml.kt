@@ -7,6 +7,9 @@ import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
+import dev.elogisss.majoscrobbler.appearance.HapticStrength
+import dev.elogisss.majoscrobbler.appearance.MAX_AMBIENT_FPS
+import dev.elogisss.majoscrobbler.appearance.MIN_AMBIENT_FPS
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
@@ -53,6 +56,8 @@ data class AppearanceOverrides(
     val ambientSway: Float? = null,
     val snowflakeDropSpeed: Float? = null,
     val snowflakeStyle: SnowflakeStyle? = null,
+    val hapticStrength: HapticStrength? = null,
+    val ambientFps: Int? = null,
 ) {
     fun applyTo(base: AppearanceOptions): AppearanceOptions = AppearanceOptions(
         colorMode = colorMode ?: base.colorMode,
@@ -77,6 +82,8 @@ data class AppearanceOverrides(
         ambientSway = ambientSway ?: base.ambientSway,
         snowflakeDropSpeed = snowflakeDropSpeed ?: base.snowflakeDropSpeed,
         snowflakeStyle = snowflakeStyle ?: base.snowflakeStyle,
+        hapticStrength = hapticStrength ?: base.hapticStrength,
+        ambientFps = ambientFps ?: base.ambientFps,
     )
 }
 
@@ -169,6 +176,8 @@ object ConfigYaml {
                 "ambient_sway" to appearance.ambientSway,
                 "snowflake_drop_speed" to appearance.snowflakeDropSpeed,
                 "snowflake_style" to appearance.snowflakeStyle.yamlName,
+                "haptics" to appearance.hapticStrength.yamlName,
+                "ambient_fps" to appearance.ambientFps,
             )
         }
         return dumper.dump(root)
@@ -377,6 +386,8 @@ object ConfigYaml {
         val ambientSwayRaw = parseFloatInRange("ambient_sway", 0f..2f, "Balanceo")
         val snowflakeDropSpeedRaw = parseFloatInRange("snowflake_drop_speed", 0.5f..2f, "Velocidad de caída")
         val snowflakeStyleRaw = map["snowflake_style"].asStringOrNull()
+        val hapticStrengthRaw = map["haptics"].asStringOrNull()
+        val ambientFpsRaw = parseIntInRange("ambient_fps", MIN_AMBIENT_FPS..MAX_AMBIENT_FPS, "FPS del fondo")
         if (numericError != null) return AppearanceParse.Error(numericError!!)
 
         val color = colorRaw?.let {
@@ -432,6 +443,10 @@ object ConfigYaml {
             SnowflakeStyle.fromYaml(it)
                 ?: return AppearanceParse.Error("Estilo de copo desconocido: `$it`")
         }
+        val hapticStrength = hapticStrengthRaw?.let {
+            HapticStrength.fromYaml(it)
+                ?: return AppearanceParse.Error("Vibración desconocida: `$it`")
+        }
 
         val overrides = AppearanceOverrides(
             colorMode = color,
@@ -456,6 +471,8 @@ object ConfigYaml {
             ambientSway = ambientSwayRaw,
             snowflakeDropSpeed = snowflakeDropSpeedRaw,
             snowflakeStyle = snowflakeStyle,
+            hapticStrength = hapticStrength,
+            ambientFps = ambientFpsRaw,
         )
         val defaults = AppearanceOptions()
         return AppearanceParse.Ok(

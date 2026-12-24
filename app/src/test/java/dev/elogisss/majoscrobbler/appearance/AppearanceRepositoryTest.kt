@@ -55,6 +55,8 @@ class AppearanceRepositoryTest {
             ambientSway = 0.7f,
             snowflakeDropSpeed = 1.8f,
             snowflakeStyle = SnowflakeStyle.CLASSIC,
+            hapticStrength = HapticStrength.NORMAL,
+            ambientFps = MIN_AMBIENT_FPS + 2,
         )
         repository.update(custom)
         assertEquals(custom, repository.current())
@@ -103,9 +105,16 @@ class AppearanceRepositoryTest {
                 ambientSway = 1.9f,
                 snowflakeDropSpeed = 0.5f,
                 snowflakeStyle = SnowflakeStyle.DOT,
+                hapticStrength = HapticStrength.NORMAL,
+                ambientFps = MIN_AMBIENT_FPS + 2,
             ),
             repository.current(),
         )
+
+        repository.setHapticStrength(HapticStrength.NONE)
+        repository.setAmbientFps(60)
+        assertEquals(HapticStrength.NONE, repository.current().hapticStrength)
+        assertEquals(60, repository.current().ambientFps)
 
         repository.setFestiveMode(FestiveMode.ON)
         assertEquals(FestiveMode.ON, repository.current().festiveMode)

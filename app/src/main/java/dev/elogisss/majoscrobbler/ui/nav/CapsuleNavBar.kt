@@ -1,5 +1,6 @@
 package dev.elogisss.majoscrobbler.ui.nav
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
@@ -136,6 +138,32 @@ fun shouldShowTabLabel(
  */
 fun tabSelectionWeight(position: Float, index: Int): Float =
     (1f - abs(position - index.toFloat())).coerceIn(0f, 1f)
+
+/** Posición y tamaño continuos de la píldora activa entre pestañas (en la unidad de sus tamaños). */
+data class CapsulePillGeometry(val start: Float, val size: Float)
+
+/**
+ * Calcula dónde y cuánto mide la píldora para una posición continua del pager
+ * (`currentPage + currentPageOffsetFraction`). `sizes` son anchos (horizontal) o altos (vertical)
+ * de cada pestaña y `spacing` la separación entre ellas.
+ */
+fun interpolatedPillGeometry(
+    position: Float,
+    sizes: List<Float>,
+    spacing: Float = 0f,
+): CapsulePillGeometry {
+    if (sizes.isEmpty()) return CapsulePillGeometry(0f, 0f)
+    if (sizes.size == 1) return CapsulePillGeometry(0f, sizes[0])
+    val clamped = position.coerceIn(0f, sizes.lastIndex.toFloat())
+    val lower = kotlin.math.floor(clamped).toInt().coerceIn(0, sizes.lastIndex)
+    val upper = (lower + 1).coerceAtMost(sizes.lastIndex)
+    val fraction = (clamped - lower).coerceIn(0f, 1f)
+    val lowerStart = sizes.take(lower).sum() + spacing * lower
+    val upperStart = sizes.take(upper).sum() + spacing * upper
+    val start = lowerStart + (upperStart - lowerStart) * fraction
+    val size = sizes[lower] + (sizes[upper] - sizes[lower]) * fraction
+    return CapsulePillGeometry(start = start, size = size)
+}
 
 /**
  * Fracción visible del texto de una pestaña (0 sin texto, 1 completo). Para los modos que solo
@@ -505,6 +533,33 @@ fun CapsuleNavBar(
                 availableWidth = availableWidth,
             )
         }
+        val itemSizes: List<Dp> = if (isVertical) {
+            tabVisuals.map { visual ->
+                CapsulePillHeight +
+                    (CapsuleVerticalLabelGap + labelMetrics.height) * visual.reveal
+            }
+        } else {
+            tabVisuals.map { visual ->
+                if (horizontalLayout == CapsuleHorizontalLayout.ROW) {
+                    capsulePillWidth(visual.labelWidth, visual.reveal)
+                } else {
+                    stackedPillWidth(visual.smallLabelWidth)
+                }
+            }
+        }
+        val pillSpacing = if (isVertical) verticalFit.itemSpacing else CapsuleItemSpacing
+        val pillGeometry = interpolatedPillGeometry(
+            position = position,
+            sizes = itemSizes.map { it.value },
+            spacing = pillSpacing.value,
+        )
+        val horizontalPillOffsetX = CapsulePadding + pillGeometry.start.dp
+        val verticalPillOffsetY = verticalFit.outerPadding + pillGeometry.start.dp
+        val pillShape = if (isVertical) {
+            MaterialTheme.shapes.extraExtraLarge
+        } else {
+            MaterialTheme.shapes.extraLarge
+        }
         Surface(
             modifier = Modifier
                 .then(
@@ -520,202 +575,226 @@ fun CapsuleNavBar(
                         Modifier
                     },
                 ),
-            shape = if (isVertical) {
-                MaterialTheme.shapes.extraExtraLarge
-            } else {
-                MaterialTheme.shapes.extraLarge
-            },
+            shape = pillShape,
             color = palette.container,
             contentColor = palette.content,
             tonalElevation = 0.dp,
         ) {
-            if (isVertical) {
-                Column(
-                modifier = Modifier
-                    .then(
-                        if (verticalFit.scrollable) {
-                            Modifier.verticalScroll(verticalScrollState)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(verticalFit.outerPadding),
-                verticalArrangement = Arrangement.spacedBy(verticalFit.itemSpacing),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                tabVisuals.forEach { visual ->
-                    val itemHeight = CapsulePillHeight +
-                        (CapsuleVerticalLabelGap + labelMetrics.height) * visual.reveal
-                    Surface(
-                        onClick = { onTabClick(visual.tab.route) },
+            val scrollModifier = when {
+                isVertical && verticalFit.scrollable -> Modifier.verticalScroll(verticalScrollState)
+                !isVertical && horizontalLayout != CapsuleHorizontalLayout.STACKED ->
+                    Modifier.horizontalScroll(horizontalScrollState)
+
+                else -> Modifier
+            }
+            Box(modifier = scrollModifier) {
+                Box {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(itemHeight),
-                        shape = MaterialTheme.shapes.extraExtraLarge,
-                        color = visual.container,
-                        contentColor = visual.content,
-                        tonalElevation = 0.dp,
-                    ) {
+                            .offset(
+                                x = if (isVertical) 0.dp else horizontalPillOffsetX,
+                                y = if (isVertical) verticalPillOffsetY else CapsulePadding,
+                            )
+                            .then(
+                                if (isVertical) {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(pillGeometry.size.dp)
+                                } else {
+                                    Modifier
+                                        .width(pillGeometry.size.dp)
+                                        .height(CapsulePillHeight)
+                                },
+                            )
+                            .background(palette.activeContainer, pillShape),
+                    )
+                    if (isVertical) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(itemHeight)
-                                .padding(horizontal = CapsuleVerticalPillHorizontalPadding),
+                                .padding(vertical = verticalFit.outerPadding),
+                            verticalArrangement = Arrangement.spacedBy(verticalFit.itemSpacing),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
                         ) {
-                            CapsuleTabIcon(
-                                tab = visual.tab,
-                                label = visual.label,
-                                weight = visual.weight,
-                            )
-                            if (visual.reveal > 0f) {
-                                Spacer(modifier = Modifier.height(CapsuleVerticalLabelGap * visual.reveal))
-                                Box(
+                            tabVisuals.forEach { visual ->
+                                val itemHeight = CapsulePillHeight +
+                                    (CapsuleVerticalLabelGap + labelMetrics.height) * visual.reveal
+                                Surface(
+                                    onClick = { onTabClick(visual.tab.route) },
                                     modifier = Modifier
-                                        .width(visual.labelWidth)
-                                        .height(labelMetrics.height * visual.reveal),
-                                    contentAlignment = Alignment.Center,
+                                        .fillMaxWidth()
+                                        .height(itemHeight),
+                                    shape = pillShape,
+                                    color = Color.Transparent,
+                                    contentColor = visual.content,
+                                    tonalElevation = 0.dp,
                                 ) {
-                                    Text(
-                                        text = visual.label,
-                                        style = labelStyle,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Clip,
+                                    Column(
                                         modifier = Modifier
-                                            .requiredWidth(visual.labelWidth)
-                                            .requiredHeight(labelMetrics.height)
-                                            .graphicsLayer {
-                                                val labelScale = 0.7f + 0.3f * visual.reveal
-                                                alpha = visual.reveal
-                                                scaleX = labelScale
-                                                scaleY = labelScale
-                                            },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .then(
-                            if (horizontalLayout != CapsuleHorizontalLayout.STACKED) {
-                                Modifier.horizontalScroll(horizontalScrollState)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .padding(horizontal = CapsulePadding, vertical = CapsulePadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(CapsuleItemSpacing),
-                ) {
-                    tabVisuals.forEach { visual ->
-                        if (horizontalLayout == CapsuleHorizontalLayout.ROW) {
-                            Surface(
-                                onClick = { onTabClick(visual.tab.route) },
-                                modifier = Modifier
-                                    .height(CapsulePillHeight)
-                                    .width(capsulePillWidth(visual.labelWidth, visual.reveal)),
-                                shape = MaterialTheme.shapes.extraLarge,
-                                color = visual.container,
-                                contentColor = visual.content,
-                                tonalElevation = 0.dp,
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .height(CapsulePillHeight)
-                                        .padding(horizontal = CapsulePillHorizontalPadding),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Start,
-                                ) {
-                                    CapsuleTabIcon(
-                                        tab = visual.tab,
-                                        label = visual.label,
-                                        weight = visual.weight,
-                                    )
-                                    Spacer(modifier = Modifier.width(CapsuleLabelGap * visual.reveal))
-                                    if (visual.reveal > 0f) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(visual.labelWidth * visual.reveal)
-                                                .heightIn(min = CapsuleIconSize),
-                                            contentAlignment = Alignment.CenterStart,
-                                        ) {
-                                            Text(
-                                                text = visual.label,
-                                                style = labelStyle,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Clip,
-                                                modifier = Modifier
-                                                    .requiredWidth(visual.labelWidth)
-                                                    .graphicsLayer {
-                                                        scaleX = visual.reveal
-                                                        alpha = visual.reveal
-                                                        transformOrigin = TransformOrigin(0f, 0.5f)
-                                                    },
+                                            .fillMaxWidth()
+                                            .height(itemHeight)
+                                            .padding(horizontal = CapsuleVerticalPillHorizontalPadding),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        CapsuleTabIcon(
+                                            tab = visual.tab,
+                                            label = visual.label,
+                                            weight = visual.weight,
+                                        )
+                                        if (visual.reveal > 0f) {
+                                            Spacer(
+                                                modifier = Modifier.height(
+                                                    CapsuleVerticalLabelGap * visual.reveal,
+                                                ),
                                             )
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(visual.labelWidth)
+                                                    .height(labelMetrics.height * visual.reveal),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = visual.label,
+                                                    style = labelStyle,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Clip,
+                                                    modifier = Modifier
+                                                        .requiredWidth(visual.labelWidth)
+                                                        .requiredHeight(labelMetrics.height)
+                                                        .graphicsLayer {
+                                                            val labelScale = 0.7f + 0.3f * visual.reveal
+                                                            alpha = visual.reveal
+                                                            scaleX = labelScale
+                                                            scaleY = labelScale
+                                                        },
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        } else {
-                            Surface(
-                                onClick = { onTabClick(visual.tab.route) },
-                                modifier = Modifier
-                                    .height(CapsulePillHeight)
-                                    .width(stackedPillWidth(visual.smallLabelWidth)),
-                                shape = MaterialTheme.shapes.extraLarge,
-                                color = visual.container,
-                                contentColor = visual.content,
-                                tonalElevation = 0.dp,
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .height(CapsulePillHeight)
-                                        .fillMaxWidth()
-                                        .padding(horizontal = CapsuleVerticalPillHorizontalPadding),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    CapsuleTabIcon(
-                                        tab = visual.tab,
-                                        label = visual.label,
-                                        weight = visual.weight,
-                                    )
-                                    if (visual.reveal > 0f) {
-                                        Spacer(
-                                            modifier = Modifier.height(
-                                                CapsuleStackedLabelGap * visual.reveal,
-                                            ),
-                                        )
-                                        Box(
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = CapsulePadding,
+                                vertical = CapsulePadding,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(CapsuleItemSpacing),
+                        ) {
+                            tabVisuals.forEach { visual ->
+                                if (horizontalLayout == CapsuleHorizontalLayout.ROW) {
+                                    Surface(
+                                        onClick = { onTabClick(visual.tab.route) },
+                                        modifier = Modifier
+                                            .height(CapsulePillHeight)
+                                            .width(capsulePillWidth(visual.labelWidth, visual.reveal)),
+                                        shape = pillShape,
+                                        color = Color.Transparent,
+                                        contentColor = visual.content,
+                                        tonalElevation = 0.dp,
+                                    ) {
+                                        Row(
                                             modifier = Modifier
-                                                .width(visual.smallLabelWidth)
-                                                .height(stackedLabelHeight * visual.reveal),
-                                            contentAlignment = Alignment.Center,
+                                                .height(CapsulePillHeight)
+                                                .padding(horizontal = CapsulePillHorizontalPadding),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Start,
                                         ) {
-                                            Text(
-                                                text = visual.label,
-                                                style = smallLabelStyle,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Clip,
-                                                modifier = Modifier
-                                                    .requiredWidth(visual.smallLabelWidth)
-                                                    .requiredHeight(labelMetrics.smallHeight)
-                                                    .graphicsLayer {
-                                                        val labelScale =
-                                                            (0.7f + 0.3f * visual.reveal) * stackedLabelFitScale
-                                                        alpha = visual.reveal
-                                                        scaleX = labelScale
-                                                        scaleY = labelScale
-                                                    },
+                                            CapsuleTabIcon(
+                                                tab = visual.tab,
+                                                label = visual.label,
+                                                weight = visual.weight,
                                             )
+                                            Spacer(
+                                                modifier = Modifier.width(
+                                                    CapsuleLabelGap * visual.reveal,
+                                                ),
+                                            )
+                                            if (visual.reveal > 0f) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(visual.labelWidth * visual.reveal)
+                                                        .heightIn(min = CapsuleIconSize),
+                                                    contentAlignment = Alignment.CenterStart,
+                                                ) {
+                                                    Text(
+                                                        text = visual.label,
+                                                        style = labelStyle,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Clip,
+                                                        modifier = Modifier
+                                                            .requiredWidth(visual.labelWidth)
+                                                            .graphicsLayer {
+                                                                scaleX = visual.reveal
+                                                                alpha = visual.reveal
+                                                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                                            },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Surface(
+                                        onClick = { onTabClick(visual.tab.route) },
+                                        modifier = Modifier
+                                            .height(CapsulePillHeight)
+                                            .width(stackedPillWidth(visual.smallLabelWidth)),
+                                        shape = pillShape,
+                                        color = Color.Transparent,
+                                        contentColor = visual.content,
+                                        tonalElevation = 0.dp,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .height(CapsulePillHeight)
+                                                .fillMaxWidth()
+                                                .padding(horizontal = CapsuleVerticalPillHorizontalPadding),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            CapsuleTabIcon(
+                                                tab = visual.tab,
+                                                label = visual.label,
+                                                weight = visual.weight,
+                                            )
+                                            if (visual.reveal > 0f) {
+                                                Spacer(
+                                                    modifier = Modifier.height(
+                                                        CapsuleStackedLabelGap * visual.reveal,
+                                                    ),
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(visual.smallLabelWidth)
+                                                        .height(stackedLabelHeight * visual.reveal),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        text = visual.label,
+                                                        style = smallLabelStyle,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Clip,
+                                                        modifier = Modifier
+                                                            .requiredWidth(visual.smallLabelWidth)
+                                                            .requiredHeight(labelMetrics.smallHeight)
+                                                            .graphicsLayer {
+                                                                val labelScale =
+                                                                    (0.7f + 0.3f * visual.reveal) *
+                                                                        stackedLabelFitScale
+                                                                alpha = visual.reveal
+                                                                scaleX = labelScale
+                                                                scaleY = labelScale
+                                                            },
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
