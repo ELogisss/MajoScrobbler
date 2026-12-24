@@ -245,15 +245,11 @@ class HistoryViewModel internal constructor(
         val query = state.searchQuery.trim()
         val field = state.searchField
         val epoch = profileEpoch
-        val artist = query.takeIf { it.isNotEmpty() && field == HistorySearchField.ARTIST }
-        val title = query.takeIf { it.isNotEmpty() && field == HistorySearchField.TITLE }
         loadJob = viewModelScope.launch {
             _uiState.update { it.copy(loadingMore = true, loadMoreError = null) }
             val result = repository.historyPage(
                 page = page,
                 perpage = ViewerRepository.HISTORY_PAGE_SIZE,
-                artist = artist,
-                title = title,
                 forceRefresh = false,
             )
             if (epoch != profileEpoch) return@launch
@@ -305,8 +301,6 @@ class HistoryViewModel internal constructor(
         val field = _uiState.value.searchField
         val epoch = profileEpoch
         val generation = ++loadGeneration
-        val artist = query.takeIf { it.isNotEmpty() && field == HistorySearchField.ARTIST }
-        val title = query.takeIf { it.isNotEmpty() && field == HistorySearchField.TITLE }
         loadJob = viewModelScope.launch {
             _uiState.update { state ->
                 state.copy(
@@ -322,8 +316,6 @@ class HistoryViewModel internal constructor(
                 val result = repository.historyPage(
                     page = 0,
                     perpage = ViewerRepository.HISTORY_PAGE_SIZE,
-                    artist = artist,
-                    title = title,
                     forceRefresh = forceRefresh,
                     onCached = { cached ->
                         if (epoch != profileEpoch || generation != loadGeneration) {
@@ -358,12 +350,24 @@ class HistoryViewModel internal constructor(
                                 scrobbles = visible,
                                 initialLoading = false,
                                 refreshing = false,
-                                searching = false,
+                                searching = mode == FirstPageMode.SEARCH,
                                 offline = result.offline,
                                 fromCache = result.fromCache,
                                 error = null,
                                 endReached = !hasMore,
                                 nextPage = if (hasMore) 1 else 0,
+                            )
+                        }
+                        if (query.isNotEmpty() &&
+                            hasMore &&
+                            visible.none { it.matchesSearch(query, field) }
+                        ) {
+                            loadSearchMatchesUntilFound(
+                                query = query,
+                                field = field,
+                                epoch = epoch,
+                                generation = generation,
+                                startPage = 1,
                             )
                         }
                     }
@@ -395,6 +399,75 @@ class HistoryViewModel internal constructor(
                     _uiState.update {
                         it.copy(initialLoading = false, refreshing = false, searching = false)
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Maloja solo filtra `/scrobbles` por entidad exacta (`artist` o `trackartist` + `title`),
+     * no por texto parcial. Mientras una búsqueda local no encuentra coincidencias en las
+     * páginas ya cargadas, se siguen pidiendo páginas sin filtros hasta encontrar alguna o
+     * agotar el historial. Al cambiar la consulta o el campo se cancela por generación.
+     */
+    private suspend fun loadSearchMatchesUntilFound(
+        query: String,
+        field: HistorySearchField,
+        epoch: Long,
+        generation: Long,
+        startPage: Int,
+    ) {
+        var page = startPage
+        var hasMore = true
+        while (hasMore && epoch == profileEpoch && generation == loadGeneration) {
+            val current = _uiState.value
+            if (current.searchQuery.trim() != query ||
+                current.searchField != field ||
+                current.scrobbles.any { it.matchesSearch(query, field) }
+            ) {
+                return
+            }
+            when (
+                val result = repository.historyPage(
+                    page = page,
+                    perpage = ViewerRepository.HISTORY_PAGE_SIZE,
+                    forceRefresh = false,
+                )
+            ) {
+                is ViewerResult.Success -> {
+                    if (epoch != profileEpoch || generation != loadGeneration) return
+                    val incoming = result.data.list.filterNot { it.time in deletedTimestamps }
+                    hasMore = hasNextPage(result.data)
+                    _uiState.update { state ->
+                        if (epoch != profileEpoch ||
+                            state.searchQuery.trim() != query ||
+                            state.searchField != field
+                        ) {
+                            return@update state
+                        }
+                        val merged = (state.scrobbles + incoming).distinctBy { it.stableKey() }
+                        state.copy(
+                            scrobbles = merged,
+                            offline = result.offline,
+                            fromCache = result.fromCache,
+                            endReached = !hasMore,
+                            nextPage = if (hasMore) page + 1 else page,
+                        )
+                    }
+                    page += 1
+                }
+
+                is ViewerResult.Failure -> {
+                    _uiState.update { state ->
+                        if (epoch != profileEpoch ||
+                            state.searchQuery.trim() != query ||
+                            state.searchField != field
+                        ) {
+                            return@update state
+                        }
+                        state.copy(loadMoreError = result.error)
+                    }
+                    return
                 }
             }
         }

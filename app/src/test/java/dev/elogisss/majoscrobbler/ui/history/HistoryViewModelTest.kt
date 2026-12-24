@@ -52,6 +52,7 @@ class HistoryViewModelTest {
     private lateinit var database: MajoScrobblerDatabase
     private lateinit var gateway: FakeHistoryGateway
     private lateinit var repository: ViewerRepository
+    private var now = 1_700_000_000_000L
 
     @Before
     fun setUp() {
@@ -62,7 +63,10 @@ class HistoryViewModelTest {
             .setTransactionExecutor { it.run() }
             .build()
         gateway = FakeHistoryGateway()
-        repository = ViewerRepository(ViewerCache(database.cachedResponseDao()), { gateway })
+        repository = ViewerRepository(
+            ViewerCache(database.cachedResponseDao(), clock = { now }),
+            { gateway },
+        )
     }
 
     @After
@@ -119,7 +123,7 @@ class HistoryViewModelTest {
     )
 
     @Test
-    fun searchDebouncesAndQueriesByArtistThenTitleWithLocalFiltering() = runTest {
+    fun searchDebouncesAndFiltersLocallyWithoutSendingEntityFilters() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val ado = scrobble(1L, artist = "Ado", title = "Useeewa")
@@ -130,16 +134,16 @@ class HistoryViewModelTest {
 
         advanceUntilIdle()
         assertEquals(1, gateway.requests.size)
+        assertEquals(null, gateway.requests.last().artist)
+        assertEquals(null, gateway.requests.last().title)
 
         viewModel.onSearchQueryChange("Ado")
         advanceTimeBy(100L)
-        assertEquals(1, gateway.requests.size)
-
+        assertTrue(viewModel.uiState.value.searching)
         advanceTimeBy(300L)
         advanceUntilIdle()
-        assertEquals(2, gateway.requests.size)
-        assertEquals("Ado", gateway.requests.last().artist)
-        assertEquals(null, gateway.requests.last().title)
+        assertFalse(viewModel.uiState.value.searching)
+        assertEquals(1, gateway.requests.size)
         assertEquals(
             listOf(ado.stableKey()),
             viewModel.uiState.value.visibleScrobbles.map { it.stableKey() },
@@ -147,10 +151,39 @@ class HistoryViewModelTest {
 
         viewModel.onSearchFieldChange(HistorySearchField.TITLE)
         advanceUntilIdle()
-        assertEquals(3, gateway.requests.size)
-        assertEquals(null, gateway.requests.last().artist)
-        assertEquals("Ado", gateway.requests.last().title)
-        assertEquals(listOf("Ado Song"), viewModel.uiState.value.visibleScrobbles.map { it.track.title })
+        assertEquals(
+            listOf("Ado Song"),
+            viewModel.uiState.value.visibleScrobbles.map { it.track.title },
+        )
+        assertTrue(gateway.requests.all { it.artist == null && it.title == null })
+    }
+
+    @Test
+    fun searchLoadsOlderPagesWhenFirstPageHasNoLocalMatches() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val firstPage = (1L..25L).map { scrobble(it, artist = "Otro") }
+        val match = scrobble(26L, artist = "Ado", title = "Useeewa")
+        gateway.handler = { pageNumber, _, _, _ ->
+            if (pageNumber == 0) {
+                page(firstPage, page = 0, hasNext = true)
+            } else {
+                page(listOf(match), page = 1, hasNext = false)
+            }
+        }
+        val viewModel = ViewModelFixture().create()
+        advanceUntilIdle()
+        assertEquals(1, gateway.requests.size)
+
+        viewModel.onSearchQueryChange("Ado")
+        advanceTimeBy(HistoryViewModel.SEARCH_DEBOUNCE_MS)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(match.stableKey()), state.visibleScrobbles.map { it.stableKey() })
+        assertEquals(listOf(0, 1), gateway.requests.map { it.page })
+        assertTrue(gateway.requests.all { it.artist == null && it.title == null })
+        assertFalse(state.searching)
+        assertTrue(state.endReached)
     }
 
     @Test
@@ -203,6 +236,7 @@ class HistoryViewModelTest {
         runCurrent()
         assertTrue(viewModel.uiState.value.refreshing)
 
+        now += 120_000L
         viewModel.onSearchQueryChange("First")
         advanceTimeBy(400L)
         runCurrent()
@@ -233,6 +267,7 @@ class HistoryViewModelTest {
         val viewModel = ViewModelFixture().create()
         advanceUntilIdle()
 
+        now += 120_000L
         viewModel.onSearchQueryChange("First")
         advanceTimeBy(400L)
         runCurrent()
@@ -337,6 +372,7 @@ class HistoryViewModelTest {
         assertTrue(viewModel.uiState.value.loadingMore)
         assertEquals(listOf(0, 1), gateway.requests.map { it.page })
 
+        now += 120_000L
         viewModel.onSearchQueryChange("Ado")
         advanceTimeBy(HistoryViewModel.SEARCH_DEBOUNCE_MS)
         runCurrent()
@@ -347,12 +383,12 @@ class HistoryViewModelTest {
         assertFalse(state.loadingMore)
         assertEquals(1, state.nextPage)
         assertEquals(listOf(0, 1, 0), gateway.requests.map { it.page })
-        assertEquals("Ado", gateway.requests.last().artist)
+        assertTrue(gateway.requests.all { it.artist == null && it.title == null })
 
         viewModel.loadMore()
         advanceUntilIdle()
         assertEquals(listOf(0, 1, 0, 1), gateway.requests.map { it.page })
-        assertEquals("Ado", gateway.requests.last().artist)
+        assertTrue(gateway.requests.all { it.artist == null && it.title == null })
     }
 
     @Test
