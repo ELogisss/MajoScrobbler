@@ -69,8 +69,8 @@ gradle/libs.versions.toml Catálogo de versiones
 ## Configuración de la app
 
 - `namespace` y `applicationId`: `dev.elogisss.majoscrobbler`
-- `versionCode`: 4
-- `versionName`: `0.1.0`
+- `versionCode`: 5
+- `versionName`: `0.2.0`
 - `minSdk`: 26
 - `targetSdk`: 37
 - `compileSdk`: 37, `compileSdkMinor`: 1
@@ -176,8 +176,8 @@ Secretos necesarios en GitHub Actions:
 Publicar un tag:
 
 ```bash
-git tag v0.1.0-beta.1
-git push origin v0.1.0-beta.1
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 ## Licencia
