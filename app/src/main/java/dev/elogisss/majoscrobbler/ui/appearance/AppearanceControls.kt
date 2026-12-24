@@ -191,11 +191,6 @@ fun AppearanceOptionsContent(
                     steps = ((MAX_TEXT_SCALE - MIN_TEXT_SCALE) / SCALE_SLIDER_STEP)
                         .roundToInt() - 1,
                     defaultValue = DEFAULT_TEXT_SCALE,
-                    tickLabels = listOf(
-                        stringResource(R.string.appearance_text_size_small),
-                        stringResource(R.string.appearance_text_size_default),
-                        stringResource(R.string.appearance_text_size_large),
-                    ),
                     presets = scalePresets(
                         small = stringResource(R.string.appearance_text_size_small),
                         normal = stringResource(R.string.appearance_text_size_default),
@@ -235,11 +230,6 @@ fun AppearanceOptionsContent(
                     steps = ((MAX_DENSITY_SCALE - MIN_DENSITY_SCALE) / SCALE_SLIDER_STEP)
                         .roundToInt() - 1,
                     defaultValue = DEFAULT_DENSITY_SCALE,
-                    tickLabels = listOf(
-                        stringResource(R.string.appearance_density_compact),
-                        stringResource(R.string.appearance_density_default),
-                        stringResource(R.string.appearance_density_comfortable),
-                    ),
                     presets = scalePresets(
                         small = stringResource(R.string.appearance_density_compact),
                         normal = stringResource(R.string.appearance_density_default),
@@ -279,7 +269,6 @@ fun AppearanceOptionsContent(
                     valueRange = 0f..2f,
                     steps = 1,
                     defaultValue = HapticStrength.SUBTLE.ordinal.toFloat(),
-                    tickLabels = hapticLabels,
                     presets = hapticLabels.mapIndexed { index, label ->
                         SliderPreset(label, index.toFloat())
                     },
@@ -428,16 +417,6 @@ fun AppearanceOptionsContent(
                             valueRange = MIN_SNOWFLAKE_MULTIPLIER..MAX_SNOWFLAKE_MULTIPLIER,
                             steps = 18,
                             defaultValue = 1f,
-                            tickLabels = listOf(
-                                stringResource(
-                                    R.string.appearance_ambient_multiplier_value,
-                                    MIN_SNOWFLAKE_MULTIPLIER,
-                                ),
-                                stringResource(
-                                    R.string.appearance_ambient_multiplier_value,
-                                    MAX_SNOWFLAKE_MULTIPLIER,
-                                ),
-                            ),
                             onValueChange = onSnowflakeMultiplierChange,
                         )
                     } else {
@@ -447,10 +426,6 @@ fun AppearanceOptionsContent(
                             valueRange = MIN_AMBIENT_FIGURES.toFloat()..MAX_AMBIENT_FIGURES.toFloat(),
                             steps = (MAX_AMBIENT_FIGURES - MIN_AMBIENT_FIGURES) - 1,
                             defaultValue = 5f,
-                            tickLabels = listOf(
-                                MIN_AMBIENT_FIGURES.toString(),
-                                MAX_AMBIENT_FIGURES.toString(),
-                            ),
                             onValueChange = { onAmbientFigureCountChange(it.roundToInt()) },
                         )
                     }
@@ -472,10 +447,6 @@ fun AppearanceOptionsContent(
                         valueRange = 0.5f..2f,
                         steps = 14,
                         defaultValue = 1f,
-                        tickLabels = listOf(
-                            stringResource(R.string.appearance_ambient_percent, 50),
-                            stringResource(R.string.appearance_ambient_percent, 200),
-                        ),
                         onValueChange = onAmbientScaleChange,
                     )
                 }
@@ -496,10 +467,6 @@ fun AppearanceOptionsContent(
                         valueRange = 0.02f..0.10f,
                         steps = 7,
                         defaultValue = 0.05f,
-                        tickLabels = listOf(
-                            stringResource(R.string.appearance_ambient_percent, 2),
-                            stringResource(R.string.appearance_ambient_percent, 10),
-                        ),
                         onValueChange = onAmbientOpacityChange,
                     )
                 }
@@ -520,10 +487,6 @@ fun AppearanceOptionsContent(
                         valueRange = 0f..2f,
                         steps = 19,
                         defaultValue = 1f,
-                        tickLabels = listOf(
-                            stringResource(R.string.appearance_ambient_percent, 0),
-                            stringResource(R.string.appearance_ambient_percent, 200),
-                        ),
                         onValueChange = onAmbientRotationSpeedChange,
                     )
                     OptionToggleGroup(
@@ -555,10 +518,6 @@ fun AppearanceOptionsContent(
                         valueRange = 0f..2f,
                         steps = 19,
                         defaultValue = 1f,
-                        tickLabels = listOf(
-                            stringResource(R.string.appearance_ambient_percent, 0),
-                            stringResource(R.string.appearance_ambient_percent, 200),
-                        ),
                         onValueChange = onAmbientSwayChange,
                     )
                 }
@@ -601,10 +560,6 @@ fun AppearanceOptionsContent(
                             valueRange = 0.5f..2f,
                             steps = 14,
                             defaultValue = 1f,
-                            tickLabels = listOf(
-                                stringResource(R.string.appearance_ambient_percent, 50),
-                                stringResource(R.string.appearance_ambient_percent, 200),
-                            ),
                             onValueChange = onSnowflakeDropSpeedChange,
                         )
                     }
@@ -622,7 +577,6 @@ private fun AmbientValueSlider(
     steps: Int,
     defaultValue: Float,
     onValueChange: (Float) -> Unit,
-    tickLabels: List<String> = emptyList(),
 ) {
     ExpressiveSlider(
         value = value,
@@ -631,7 +585,6 @@ private fun AmbientValueSlider(
         valueText = valueText,
         onValueChange = onValueChange,
         defaultValue = defaultValue,
-        tickLabels = tickLabels,
     )
 }
 
@@ -689,7 +642,6 @@ private fun AppearanceSliderCard(
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
     defaultValue: Float,
-    tickLabels: List<String>,
     presets: List<SliderPreset>,
     onValueChange: (Float) -> Unit,
 ) {
@@ -708,7 +660,6 @@ private fun AppearanceSliderCard(
             valueText = valueText,
             onValueChange = onValueChange,
             defaultValue = defaultValue,
-            tickLabels = tickLabels,
             presets = presets,
         )
     }

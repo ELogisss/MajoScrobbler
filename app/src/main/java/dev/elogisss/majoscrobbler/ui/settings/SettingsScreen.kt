@@ -1514,7 +1514,6 @@ private fun <T> ChoiceSlider(
             if (index != selectedIndex) onSelect(options[index].first)
         },
         defaultValue = defaultIndex.toFloat(),
-        tickLabels = labels,
         presets = labels.mapIndexed { index, label -> SliderPreset(label, index.toFloat()) },
     )
 }

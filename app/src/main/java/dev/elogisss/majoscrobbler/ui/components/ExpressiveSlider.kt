@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -53,7 +52,6 @@ fun ExpressiveSlider(
     modifier: Modifier = Modifier,
     title: String? = null,
     defaultValue: Float? = null,
-    tickLabels: List<String> = emptyList(),
     presets: List<SliderPreset> = emptyList(),
 ) {
     val haptics = rememberAppHaptics()
@@ -137,22 +135,6 @@ fun ExpressiveSlider(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
-        if (tickLabels.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                tickLabels.forEach { label ->
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
         }
         if (presets.isNotEmpty()) {
             val selectedPreset = presets.indexOfFirst { abs(it.value - safeValue) <= 0.005f }
