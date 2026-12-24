@@ -136,6 +136,7 @@ import dev.elogisss.majoscrobbler.ui.nav.horizontalExit
 import dev.elogisss.majoscrobbler.ui.nav.LocalNavBarVisibilityController
 import dev.elogisss.majoscrobbler.ui.nav.NavRoutes
 import dev.elogisss.majoscrobbler.ui.nav.mainTabIndex
+import dev.elogisss.majoscrobbler.ui.nav.settingsBackProgressToOverlay
 import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayMotionSpec
 import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayOffsetY
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
@@ -279,19 +280,14 @@ fun SettingsScreen(
         if (section != SettingsSection.MAIN) {
             try {
                 backEvent.collect { event ->
-                    if (overlaySection != null &&
-                        animationsEnabled &&
-                        appearance.motionStyle == MotionStyle.EXPRESSIVE
-                    ) {
-                        overlayProgress.snapTo((1f - event.progress).coerceIn(0f, 1f))
+                    if (overlaySection != null && animationsEnabled) {
+                        overlayProgress.snapTo(settingsBackProgressToOverlay(event.progress))
                     }
                 }
                 updateSection(SettingsSection.MAIN.name)
             } catch (e: CancellationException) {
                 if (overlaySection != null) {
-                    if (animationsEnabled &&
-                        appearance.motionStyle == MotionStyle.EXPRESSIVE
-                    ) {
+                    if (animationsEnabled) {
                         overlayProgress.animateTo(
                             targetValue = 1f,
                             animationSpec = settingsOverlayMotionSpec(),

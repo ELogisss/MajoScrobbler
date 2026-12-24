@@ -34,6 +34,13 @@ fun scrollHidesMainNavigation(layout: MainNavLayout, hideNavOnScroll: Boolean): 
     hideNavOnScroll && layout.usesBottomBar
 
 /**
+ * Desplazamiento de salida de la cápsula inferior: suma margen extra para que desaparezca
+ * completamente incluso con insets de navegación de 3 botones o barra de gestos.
+ */
+fun capsuleSlideOffset(fullHeightPx: Int, extraClearancePx: Int): Int =
+    fullHeightPx + extraClearancePx.coerceAtLeast(0)
+
+/**
  * Elige la navegación principal:
  * - por debajo de 600dp no cambia nada: cápsula abajo o barra legacy abajo;
  * - desde 600dp: cápsula vertical con estilo CAPSULE y rail con estilo LEGACY.

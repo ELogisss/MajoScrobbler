@@ -41,6 +41,13 @@ class MainNavLayoutTest {
     }
 
     @Test
+    fun capsuleSlideOffsetAddsExtraClearance() {
+        assertEquals(132, capsuleSlideOffset(100, 32))
+        assertEquals(100, capsuleSlideOffset(100, 0))
+        assertEquals(100, capsuleSlideOffset(100, -5))
+    }
+
+    @Test
     fun mainNavigationHiddenInPortraitSettingsSubmenu() {
         assertTrue(
             !shouldShowMainNavigation(

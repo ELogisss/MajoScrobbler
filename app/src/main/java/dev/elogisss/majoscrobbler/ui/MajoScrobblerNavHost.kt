@@ -105,6 +105,7 @@ import dev.elogisss.majoscrobbler.ui.nav.ULTRA_NARROW_WIDTH_DP
 import dev.elogisss.majoscrobbler.ui.nav.fitVerticalCapsule
 import dev.elogisss.majoscrobbler.ui.nav.horizontalEnter
 import dev.elogisss.majoscrobbler.ui.nav.horizontalExit
+import dev.elogisss.majoscrobbler.ui.nav.capsuleSlideOffset
 import dev.elogisss.majoscrobbler.ui.nav.mainNavLayout
 import dev.elogisss.majoscrobbler.ui.nav.navBarPalette
 import dev.elogisss.majoscrobbler.ui.nav.shouldShowMainNavigation
@@ -692,14 +693,15 @@ private fun LegacyBottomNavigation(
     onTabClick: (String) -> Unit,
 ) {
     val palette = navBarPalette(tone)
+    val hiddenClearancePx = with(LocalDensity.current) { CapsuleBarHeight.roundToPx() }
     AnimatedVisibility(
         visible = showMainNavigation && navBarVisible.value,
         enter = slideInVertically(
             animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        ) { it },
+        ) { fullHeight -> capsuleSlideOffset(fullHeight, hiddenClearancePx) },
         exit = slideOutVertically(
             animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        ) { it },
+        ) { fullHeight -> capsuleSlideOffset(fullHeight, hiddenClearancePx) },
     ) {
         ShortNavigationBar(
             containerColor = palette.container,
@@ -748,15 +750,16 @@ private fun CapsuleBottomNavigation(
     onTabClick: (String) -> Unit,
     maxWidth: Dp,
 ) {
+    val hiddenClearancePx = with(LocalDensity.current) { CapsuleBarHeight.roundToPx() }
     AnimatedVisibility(
         visible = showMainNavigation && navBarVisible.value,
         modifier = modifier,
         enter = slideInVertically(
             animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        ) { it },
+        ) { fullHeight -> capsuleSlideOffset(fullHeight, hiddenClearancePx) },
         exit = slideOutVertically(
             animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        ) { it },
+        ) { fullHeight -> capsuleSlideOffset(fullHeight, hiddenClearancePx) },
     ) {
         Box(
             modifier = Modifier

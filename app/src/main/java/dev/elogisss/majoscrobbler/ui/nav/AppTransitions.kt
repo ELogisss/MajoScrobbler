@@ -15,6 +15,10 @@ import androidx.compose.material3.MotionScheme
 internal fun settingsOverlayOffsetY(progress: Float, heightPx: Float): Float =
     -heightPx * (1f - progress.coerceIn(0f, 1f))
 
+/** Convierte el progreso del gesto predictivo (0..1) en visibilidad del overlay (1..0). */
+internal fun settingsBackProgressToOverlay(backProgress: Float): Float =
+    (1f - backProgress).coerceIn(0f, 1f)
+
 /** Spec de la transición vertical de submenús de Ajustes (misma curva aprobada de navegación). */
 internal fun settingsOverlayMotionSpec(): TweenSpec<Float> = tween(
     durationMillis = NAV_SLIDE_DURATION_MS,
