@@ -36,7 +36,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +61,7 @@ import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
@@ -143,7 +143,7 @@ fun HistoryScreen(
         color = Color.Transparent,
     ) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
-            PullToRefreshBox(
+            PathPullToRefreshBox(
                 isRefreshing = state.refreshing && refreshFromPull,
                 onRefresh = { startRefresh(true) },
                 modifier = Modifier.fillMaxSize(),

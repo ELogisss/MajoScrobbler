@@ -31,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.WavyProgressIndicatorDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +62,7 @@ import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
@@ -86,7 +86,7 @@ import java.util.Locale
  * - Formas: BrandMark en la cabecera, insignia de cola con MaterialShapes.Cookie9Sided,
  *   tarjetas tonales del tema, avatares de artistas Cookie4Sided y barras onduladas con extremos redondeados.
  * - Movimiento: onda animada de LinearWavyProgressIndicator (velocidad 0 si el sistema quita
- *   animaciones), PullToRefreshBox y háptico al terminar.
+ *   animaciones), PathPullToRefreshBox y háptico al terminar.
  * - Componentes: PageHeader, tarjeta tonal compacta clicable con FilledTonalButton shapes(),
  *   ToggleButton conectado para Pulse, ListGroup/ListRow, LinearWavyProgressIndicator, LoadingIndicator y EntityImageBadge.
  * - Énfasis: logo teñido, contador de cola en headlineSmall sobre insignia primary, resumen
@@ -138,7 +138,7 @@ fun HomeScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
-        PullToRefreshBox(
+        PathPullToRefreshBox(
             isRefreshing = state.refreshing && refreshFromPull,
             onRefresh = { startRefresh(true) },
             modifier = Modifier.fillMaxSize(),

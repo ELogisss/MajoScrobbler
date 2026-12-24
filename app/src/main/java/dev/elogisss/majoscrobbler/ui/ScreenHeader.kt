@@ -22,11 +22,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
+import dev.elogisss.majoscrobbler.ui.components.LocalPullRefreshAnchor
 
 /**
  * Cabecera común de las pantallas principales.
@@ -67,14 +71,20 @@ fun ScreenHeader(
         )
         if (onRefresh != null) {
             val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            // El indicador del gesto sale de este botón: mientras está fuera, el icono se oculta.
+            val anchor = LocalPullRefreshAnchor.current
+            val indicatorOut = anchor?.indicatorOut == true
             IconButton(
                 onClick = onRefresh,
-                enabled = refreshEnabled && !refreshing,
+                enabled = refreshEnabled && !refreshing && !indicatorOut,
                 colors = IconButtonDefaults.iconButtonColors(
                     disabledContainerColor = Color.Transparent,
                     disabledContentColor = MaterialTheme.colorScheme.primary,
                 ),
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier
+                    .size(48.dp)
+                    .onGloballyPositioned { anchor?.buttonCenterInRoot = it.boundsInRoot().center }
+                    .graphicsLayer { alpha = if (indicatorOut) 0f else 1f },
                 shapes = IconButtonDefaults.shapes(),
             ) {
                 AnimatedContent(
