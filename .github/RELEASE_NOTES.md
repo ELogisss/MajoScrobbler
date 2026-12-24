@@ -1,19 +1,18 @@
-# MajoScrobbler v0.1.0-beta.3
+# MajoScrobbler v0.1.0
 
-Tercera beta de MajoScrobbler para Android: scrobbler en segundo plano y cliente para servidores Maloja.
+Primera versión estable de MajoScrobbler para Android: scrobbler en segundo plano y cliente para servidores Maloja.
 
 ## Cambios
 
-- Arreglado el cierre al activar presets de reglas en release (SnakeYAML/R8).
-- Spotify Connect/Cast: nuevo ajuste para ignorar reproducción en otros dispositivos, activado por defecto.
-- Ajustes: swipe bloqueado dentro de submenús y pestañas internas deslizables en Conexión, Reglas, Apariencia y Datos.
-- Háptica configurable (Ninguna/Sutil/Normal) con vibración ligera en navegación, opciones, botones y sliders; incluida en el respaldo YAML.
-- Fondo animado: FPS configurables según la pantalla, bajada automática a 4 FPS tras 30 s sin interacción y mayor contraste en tema claro; incluido en el respaldo YAML.
-- Sliders rediseñados sin títulos ni etiquetas repetidas, con valor grande, Restablecer, marcas y presets; texto y densidad de 75 % a 150 %, vibración con slider.
-- Barra inferior con píldora deslizante continua; Ajustes conserva la posición de scroll y Historial anima el borrado de filas.
-- Intensidad de formas y movimiento aplicados a más componentes y pantallas.
+- Ajustes: submenús con transición vertical desde arriba, animación predictiva al volver, scroll principal conservado y panel lateral animado en pantallas anchas.
+- Ajustes: submenús reorganizados en tarjetas y notas separadas por grupos, con estilo Android 17; el fondo ambiental se previsualiza en Apariencia.
+- Sliders: presets bajo/centro/alto solo en controles con muchos pasos; las opciones de 3–4 valores pasan a botones conectados.
+- Recarga más limpia en Inicio, Charts e Historial: un solo indicador, búsqueda sin refresh global, paginación de Charts reiniciada y háptica solo en refresco manual.
+- Barra inferior: la cápsula se oculta por completo respetando navegación por gestos o de 3 botones.
+- Corregido: los artistas cuyo nombre contiene una coma ya se fusionan correctamente.
+- Corregido: la duración escuchada ya no se recorta en reproducción acelerada, posición estancada o al cerrarse una sesión multimedia.
+- Incluye las mejoras de la beta 3: arreglo del cierre con presets (SnakeYAML/R8), opción para ignorar Spotify Connect/Cast, háptica configurable, FPS del fondo, sliders rediseñados y formas/movimiento aplicados a más pantallas.
 
 ## Problemas conocidos
 
-- Los artistas cuyo nombre contiene una coma no se fusionan correctamente.
-- La duración escuchada puede quedar recortada en algunos casos.
+- Ninguno conocido.

@@ -6,7 +6,7 @@
 
 Scrobbles sin esfuerzo y un cliente de Maloja con carácter.
 
-[![Descargar beta](https://img.shields.io/badge/Descargar%20beta-Android%208%2B-0E8A83?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ELogisss/MajoScrobbler/releases/latest)
+[![Descargar](https://img.shields.io/badge/Descargar-Android%208%2B-0E8A83?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ELogisss/MajoScrobbler/releases/latest)
 [![Material 3](https://img.shields.io/badge/Material%203-Expressive-0E8A83?style=for-the-badge)](https://m3.material.io)
 [![Maloja](https://img.shields.io/badge/Maloja-3.2.x-08302E?style=for-the-badge)](https://maloja.club)
 [![Licencia](https://img.shields.io/badge/Licencia-GPL--3.0--or--later-0E8A83?style=for-the-badge)](LICENSE)
