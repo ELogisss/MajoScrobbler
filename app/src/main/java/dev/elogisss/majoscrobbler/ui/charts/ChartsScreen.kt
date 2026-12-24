@@ -48,8 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +68,7 @@ import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
+import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
@@ -102,11 +101,11 @@ fun ChartsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val section = state.section
     val bottomInset = LocalBottomBarInset.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberAppHaptics()
     var wasRefreshing by remember { mutableStateOf(state.refreshing) }
     LaunchedEffect(state.refreshing) {
         if (wasRefreshing && !state.refreshing) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            haptics.light()
         }
         wasRefreshing = state.refreshing
     }
@@ -323,6 +322,11 @@ fun ChartsScreen(
                                     badgeShape = badgeShape,
                                     tone = badgeTone,
                                     onClick = onClick,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                        placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                        fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                    ),
                                     leading = {
                                         EntityImageBadge(
                                             resolution = image,

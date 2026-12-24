@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -34,13 +35,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,12 +60,18 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
-import dev.elogisss.majoscrobbler.appearance.DensityLevel
+import dev.elogisss.majoscrobbler.appearance.DEFAULT_DENSITY_SCALE
+import dev.elogisss.majoscrobbler.appearance.DEFAULT_TEXT_SCALE
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
+import dev.elogisss.majoscrobbler.appearance.HapticStrength
+import dev.elogisss.majoscrobbler.appearance.MAX_DENSITY_SCALE
+import dev.elogisss.majoscrobbler.appearance.MAX_TEXT_SCALE
+import dev.elogisss.majoscrobbler.appearance.MIN_DENSITY_SCALE
+import dev.elogisss.majoscrobbler.appearance.MIN_TEXT_SCALE
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
+import dev.elogisss.majoscrobbler.appearance.SCALE_SLIDER_STEP
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
-import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
 import dev.elogisss.majoscrobbler.ui.background.AmbientShapeStyle
@@ -75,14 +79,24 @@ import dev.elogisss.majoscrobbler.ui.background.MAX_AMBIENT_FIGURES
 import dev.elogisss.majoscrobbler.ui.background.MIN_AMBIENT_FIGURES
 import dev.elogisss.majoscrobbler.ui.background.MIN_SNOWFLAKE_MULTIPLIER
 import dev.elogisss.majoscrobbler.ui.background.MAX_SNOWFLAKE_MULTIPLIER
+import dev.elogisss.majoscrobbler.ui.background.ambientDrawAlpha
 import dev.elogisss.majoscrobbler.ui.background.ambientFiguresFor
+import dev.elogisss.majoscrobbler.ui.background.ambientFpsOptions
 import dev.elogisss.majoscrobbler.ui.background.ambientShapeStyleFor
+import dev.elogisss.majoscrobbler.ui.background.defaultAmbientFps
+import dev.elogisss.majoscrobbler.ui.background.effectiveAmbientAlpha
+import dev.elogisss.majoscrobbler.ui.background.isLightSurfaceColor
+import dev.elogisss.majoscrobbler.ui.background.nearestAmbientFpsOption
+import dev.elogisss.majoscrobbler.ui.background.rememberDisplayRefreshRateHz
+import dev.elogisss.majoscrobbler.ui.background.resolveAmbientFps
 import dev.elogisss.majoscrobbler.ui.background.snowflakeCountFor
 import dev.elogisss.majoscrobbler.ui.background.snowflakesFor
+import dev.elogisss.majoscrobbler.ui.components.ExpressiveSlider
 import dev.elogisss.majoscrobbler.ui.components.OptionCard
 import dev.elogisss.majoscrobbler.ui.components.OptionCardGroup
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.SliderPreset
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.optionCardShape
@@ -102,8 +116,8 @@ fun AppearanceOptionsContent(
     onColorModeChange: (ColorMode) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onShapeIntensityChange: (ShapeIntensity) -> Unit,
-    onDensityChange: (DensityLevel) -> Unit,
-    onTextSizeChange: (TextSize) -> Unit,
+    onDensityScaleChange: (Float) -> Unit,
+    onTextScaleChange: (Float) -> Unit,
     onMotionStyleChange: (MotionStyle) -> Unit,
     onAmbientBackgroundChange: (AmbientBackground) -> Unit,
     onAmbientSpeedChange: (AmbientSpeed) -> Unit,
@@ -117,6 +131,8 @@ fun AppearanceOptionsContent(
     onAmbientSwayChange: (Float) -> Unit,
     onSnowflakeDropSpeedChange: (Float) -> Unit,
     onSnowflakeStyleChange: (SnowflakeStyle) -> Unit,
+    onHapticStrengthChange: (HapticStrength) -> Unit,
+    onAmbientFpsChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     showPreview: Boolean = true,
     showBaseAppearance: Boolean = true,
@@ -131,7 +147,7 @@ fun AppearanceOptionsContent(
             if (showPreview) {
                 AppearancePreview()
             }
-            val baseCount = 6
+            val baseCount = 7
             OptionCardGroup {
                 AppearanceOptionCard(
                     index = 0,
@@ -160,19 +176,30 @@ fun AppearanceOptionsContent(
                     selected = options.themeMode,
                     onSelect = onThemeModeChange,
                 )
-                AppearanceOptionCard(
+                AppearanceSliderCard(
                     index = 2,
                     count = baseCount,
                     icon = Icons.Filled.FormatSize,
                     title = stringResource(R.string.appearance_text_size_title),
                     summary = stringResource(R.string.appearance_text_size_summary),
-                    options = listOf(
-                        TextSize.SMALL to stringResource(R.string.appearance_text_size_small),
-                        TextSize.DEFAULT to stringResource(R.string.appearance_text_size_default),
-                        TextSize.LARGE to stringResource(R.string.appearance_text_size_large),
+                    value = options.textScale,
+                    valueText = stringResource(
+                        R.string.appearance_ambient_percent,
+                        (options.textScale * 100f).roundToInt(),
                     ),
-                    selected = options.textSize,
-                    onSelect = onTextSizeChange,
+                    valueRange = MIN_TEXT_SCALE..MAX_TEXT_SCALE,
+                    steps = ((MAX_TEXT_SCALE - MIN_TEXT_SCALE) / SCALE_SLIDER_STEP)
+                        .roundToInt() - 1,
+                    defaultValue = DEFAULT_TEXT_SCALE,
+                    presets = scalePresets(
+                        small = stringResource(R.string.appearance_text_size_small),
+                        normal = stringResource(R.string.appearance_text_size_default),
+                        large = stringResource(R.string.appearance_text_size_large),
+                        min = MIN_TEXT_SCALE,
+                        default = DEFAULT_TEXT_SCALE,
+                        max = MAX_TEXT_SCALE,
+                    ),
+                    onValueChange = onTextScaleChange,
                 )
                 AppearanceOptionCard(
                     index = 3,
@@ -188,19 +215,30 @@ fun AppearanceOptionsContent(
                     selected = options.shapeIntensity,
                     onSelect = onShapeIntensityChange,
                 )
-                AppearanceOptionCard(
+                AppearanceSliderCard(
                     index = 4,
                     count = baseCount,
                     icon = Icons.Filled.AspectRatio,
                     title = stringResource(R.string.appearance_density_title),
                     summary = stringResource(R.string.appearance_density_summary),
-                    options = listOf(
-                        DensityLevel.COMPACT to stringResource(R.string.appearance_density_compact),
-                        DensityLevel.DEFAULT to stringResource(R.string.appearance_density_default),
-                        DensityLevel.COMFORTABLE to stringResource(R.string.appearance_density_comfortable),
+                    value = options.densityScale,
+                    valueText = stringResource(
+                        R.string.appearance_ambient_percent,
+                        (options.densityScale * 100f).roundToInt(),
                     ),
-                    selected = options.density,
-                    onSelect = onDensityChange,
+                    valueRange = MIN_DENSITY_SCALE..MAX_DENSITY_SCALE,
+                    steps = ((MAX_DENSITY_SCALE - MIN_DENSITY_SCALE) / SCALE_SLIDER_STEP)
+                        .roundToInt() - 1,
+                    defaultValue = DEFAULT_DENSITY_SCALE,
+                    presets = scalePresets(
+                        small = stringResource(R.string.appearance_density_compact),
+                        normal = stringResource(R.string.appearance_density_default),
+                        large = stringResource(R.string.appearance_density_comfortable),
+                        min = MIN_DENSITY_SCALE,
+                        default = DEFAULT_DENSITY_SCALE,
+                        max = MAX_DENSITY_SCALE,
+                    ),
+                    onValueChange = onDensityScaleChange,
                 )
                 AppearanceOptionCard(
                     index = 5,
@@ -214,6 +252,31 @@ fun AppearanceOptionsContent(
                     ),
                     selected = options.motionStyle,
                     onSelect = onMotionStyleChange,
+                )
+                val hapticLabels = listOf(
+                    stringResource(R.string.appearance_haptics_none),
+                    stringResource(R.string.appearance_haptics_subtle),
+                    stringResource(R.string.appearance_haptics_normal),
+                )
+                AppearanceSliderCard(
+                    index = 6,
+                    count = baseCount,
+                    icon = Icons.Filled.Vibration,
+                    title = stringResource(R.string.appearance_haptics_title),
+                    summary = stringResource(R.string.appearance_haptics_summary),
+                    value = options.hapticStrength.ordinal.toFloat(),
+                    valueText = hapticLabels[options.hapticStrength.ordinal],
+                    valueRange = 0f..2f,
+                    steps = 1,
+                    defaultValue = HapticStrength.SUBTLE.ordinal.toFloat(),
+                    presets = hapticLabels.mapIndexed { index, label ->
+                        SliderPreset(label, index.toFloat())
+                    },
+                    onValueChange = { value ->
+                        onHapticStrengthChange(
+                            HapticStrength.entries[value.roundToInt().coerceIn(0, 2)],
+                        )
+                    },
                 )
             }
 
@@ -239,7 +302,15 @@ fun AppearanceOptionsContent(
             val isSnow = ambientShapeStyleFor(
                 resolveFestiveSeason(options.festiveMode, LocalDate.now().monthValue),
             ) == AmbientShapeStyle.SNOWFLAKES
-            val ambientCardCount = if (isSnow) 10 else 8
+            val ambientCardCount = if (isSnow) 11 else 9
+            val maxRefreshRateHz = rememberDisplayRefreshRateHz()
+            val fpsOptions = ambientFpsOptions(maxRefreshRateHz)
+            val resolvedFps = resolveAmbientFps(options.ambientFps, maxRefreshRateHz)
+            val selectedFps = nearestAmbientFpsOption(resolvedFps, fpsOptions)
+            val defaultFps = nearestAmbientFpsOption(
+                defaultAmbientFps(maxRefreshRateHz),
+                fpsOptions,
+            )
             OptionCardGroup {
                 OptionCard(
                     icon = Icons.Filled.BlurOn,
@@ -302,6 +373,21 @@ fun AppearanceOptionsContent(
                     )
                 }
                 OptionCard(
+                    icon = Icons.Filled.Speed,
+                    title = stringResource(R.string.appearance_ambient_fps_title),
+                    summary = stringResource(R.string.appearance_ambient_fps_summary),
+                    shape = optionCardShape(3, ambientCardCount),
+                    badgeShape = badgeShapeFor(3),
+                    tone = badgeToneFor(3),
+                ) {
+                    AmbientFpsSlider(
+                        options = fpsOptions,
+                        selected = selectedFps,
+                        defaultFps = defaultFps,
+                        onSelect = onAmbientFpsChange,
+                    )
+                }
+                OptionCard(
                     icon = Icons.Filled.Star,
                     title = stringResource(
                         if (isSnow) {
@@ -317,13 +403,12 @@ fun AppearanceOptionsContent(
                             R.string.appearance_ambient_count_summary
                         },
                     ),
-                    shape = optionCardShape(3, ambientCardCount),
-                    badgeShape = badgeShapeFor(3),
-                    tone = badgeToneFor(3),
+                    shape = optionCardShape(4, ambientCardCount),
+                    badgeShape = badgeShapeFor(4),
+                    tone = badgeToneFor(4),
                 ) {
                     if (isSnow) {
                         AmbientValueSlider(
-                            title = stringResource(R.string.appearance_ambient_multiplier_title),
                             valueText = stringResource(
                                 R.string.appearance_ambient_multiplier_value,
                                 options.snowflakeMultiplier,
@@ -331,15 +416,16 @@ fun AppearanceOptionsContent(
                             value = options.snowflakeMultiplier,
                             valueRange = MIN_SNOWFLAKE_MULTIPLIER..MAX_SNOWFLAKE_MULTIPLIER,
                             steps = 18,
+                            defaultValue = 1f,
                             onValueChange = onSnowflakeMultiplierChange,
                         )
                     } else {
                         AmbientValueSlider(
-                            title = stringResource(R.string.appearance_ambient_count_title),
                             valueText = options.ambientFigureCount.toString(),
                             value = options.ambientFigureCount.toFloat(),
                             valueRange = MIN_AMBIENT_FIGURES.toFloat()..MAX_AMBIENT_FIGURES.toFloat(),
                             steps = (MAX_AMBIENT_FIGURES - MIN_AMBIENT_FIGURES) - 1,
+                            defaultValue = 5f,
                             onValueChange = { onAmbientFigureCountChange(it.roundToInt()) },
                         )
                     }
@@ -348,12 +434,11 @@ fun AppearanceOptionsContent(
                     icon = Icons.Filled.AspectRatio,
                     title = stringResource(R.string.appearance_ambient_scale_title),
                     summary = stringResource(R.string.appearance_ambient_scale_summary),
-                    shape = optionCardShape(4, ambientCardCount),
-                    badgeShape = badgeShapeFor(4),
-                    tone = badgeToneFor(4),
+                    shape = optionCardShape(5, ambientCardCount),
+                    badgeShape = badgeShapeFor(5),
+                    tone = badgeToneFor(5),
                 ) {
                     AmbientValueSlider(
-                        title = stringResource(R.string.appearance_ambient_scale_title),
                         valueText = stringResource(
                             R.string.appearance_ambient_percent,
                             (options.ambientScale * 100f).roundToInt(),
@@ -361,6 +446,7 @@ fun AppearanceOptionsContent(
                         value = options.ambientScale,
                         valueRange = 0.5f..2f,
                         steps = 14,
+                        defaultValue = 1f,
                         onValueChange = onAmbientScaleChange,
                     )
                 }
@@ -368,12 +454,11 @@ fun AppearanceOptionsContent(
                     icon = Icons.Filled.BlurOn,
                     title = stringResource(R.string.appearance_ambient_opacity_title),
                     summary = stringResource(R.string.appearance_ambient_opacity_summary),
-                    shape = optionCardShape(5, ambientCardCount),
-                    badgeShape = badgeShapeFor(5),
-                    tone = badgeToneFor(5),
+                    shape = optionCardShape(6, ambientCardCount),
+                    badgeShape = badgeShapeFor(6),
+                    tone = badgeToneFor(6),
                 ) {
                     AmbientValueSlider(
-                        title = stringResource(R.string.appearance_ambient_opacity_title),
                         valueText = stringResource(
                             R.string.appearance_ambient_percent,
                             (options.ambientOpacity * 100f).roundToInt(),
@@ -381,6 +466,7 @@ fun AppearanceOptionsContent(
                         value = options.ambientOpacity,
                         valueRange = 0.02f..0.10f,
                         steps = 7,
+                        defaultValue = 0.05f,
                         onValueChange = onAmbientOpacityChange,
                     )
                 }
@@ -388,12 +474,11 @@ fun AppearanceOptionsContent(
                     icon = Icons.Filled.Animation,
                     title = stringResource(R.string.appearance_ambient_rotation_title),
                     summary = stringResource(R.string.appearance_ambient_rotation_summary),
-                    shape = optionCardShape(6, ambientCardCount),
-                    badgeShape = badgeShapeFor(6),
-                    tone = badgeToneFor(6),
+                    shape = optionCardShape(7, ambientCardCount),
+                    badgeShape = badgeShapeFor(7),
+                    tone = badgeToneFor(7),
                 ) {
                     AmbientValueSlider(
-                        title = stringResource(R.string.appearance_ambient_rotation_title),
                         valueText = stringResource(
                             R.string.appearance_ambient_percent,
                             (options.ambientRotationSpeed * 100f).roundToInt(),
@@ -401,6 +486,7 @@ fun AppearanceOptionsContent(
                         value = options.ambientRotationSpeed,
                         valueRange = 0f..2f,
                         steps = 19,
+                        defaultValue = 1f,
                         onValueChange = onAmbientRotationSpeedChange,
                     )
                     OptionToggleGroup(
@@ -419,12 +505,11 @@ fun AppearanceOptionsContent(
                     icon = Icons.Filled.AutoAwesome,
                     title = stringResource(R.string.appearance_ambient_sway_title),
                     summary = stringResource(R.string.appearance_ambient_sway_summary),
-                    shape = optionCardShape(7, ambientCardCount),
-                    badgeShape = badgeShapeFor(7),
-                    tone = badgeToneFor(7),
+                    shape = optionCardShape(8, ambientCardCount),
+                    badgeShape = badgeShapeFor(8),
+                    tone = badgeToneFor(8),
                 ) {
                     AmbientValueSlider(
-                        title = stringResource(R.string.appearance_ambient_sway_title),
                         valueText = stringResource(
                             R.string.appearance_ambient_percent,
                             (options.ambientSway * 100f).roundToInt(),
@@ -432,6 +517,7 @@ fun AppearanceOptionsContent(
                         value = options.ambientSway,
                         valueRange = 0f..2f,
                         steps = 19,
+                        defaultValue = 1f,
                         onValueChange = onAmbientSwayChange,
                     )
                 }
@@ -440,9 +526,9 @@ fun AppearanceOptionsContent(
                         icon = Icons.Filled.Star,
                         title = stringResource(R.string.appearance_ambient_snowflake_style_title),
                         summary = stringResource(R.string.appearance_ambient_snowflake_style_summary),
-                        shape = optionCardShape(8, ambientCardCount),
-                        badgeShape = badgeShapeFor(8),
-                        tone = badgeToneFor(8),
+                        shape = optionCardShape(9, ambientCardCount),
+                        badgeShape = badgeShapeFor(9),
+                        tone = badgeToneFor(9),
                     ) {
                         OptionToggleGroup(
                             labels = listOf(
@@ -461,12 +547,11 @@ fun AppearanceOptionsContent(
                         icon = Icons.Filled.Speed,
                         title = stringResource(R.string.appearance_ambient_drop_title),
                         summary = stringResource(R.string.appearance_ambient_drop_summary),
-                        shape = optionCardShape(9, ambientCardCount),
-                        badgeShape = badgeShapeFor(9),
-                        tone = badgeToneFor(9),
+                        shape = optionCardShape(10, ambientCardCount),
+                        badgeShape = badgeShapeFor(10),
+                        tone = badgeToneFor(10),
                     ) {
                         AmbientValueSlider(
-                            title = stringResource(R.string.appearance_ambient_drop_title),
                             valueText = stringResource(
                                 R.string.appearance_ambient_percent,
                                 (options.snowflakeDropSpeed * 100f).roundToInt(),
@@ -474,6 +559,7 @@ fun AppearanceOptionsContent(
                             value = options.snowflakeDropSpeed,
                             valueRange = 0.5f..2f,
                             steps = 14,
+                            defaultValue = 1f,
                             onValueChange = onSnowflakeDropSpeedChange,
                         )
                     }
@@ -485,52 +571,96 @@ fun AppearanceOptionsContent(
 
 @Composable
 private fun AmbientValueSlider(
-    title: String,
     valueText: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
+    defaultValue: Float,
     onValueChange: (Float) -> Unit,
 ) {
-    val step = (valueRange.endInclusive - valueRange.start) / (steps + 1)
-    val sliderState = rememberSliderState(
+    ExpressiveSlider(
         value = value,
+        valueRange = valueRange,
         steps = steps,
-        trackRange = valueRange,
+        valueText = valueText,
+        onValueChange = onValueChange,
+        defaultValue = defaultValue,
     )
-    LaunchedEffect(value) {
-        sliderState.value = value
-    }
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+}
+
+@Composable
+private fun AmbientFpsSlider(
+    options: List<Int>,
+    selected: Int,
+    defaultFps: Int,
+    onSelect: (Int) -> Unit,
+) {
+    if (options.isEmpty()) return
+    val selectedIndex = options.indexOf(selected).takeIf { it >= 0 }
+        ?: options.indices.minByOrNull { kotlin.math.abs(options[it] - selected) } ?: 0
+    val defaultIndex = options.indexOf(defaultFps).takeIf { it >= 0 }
+        ?: options.indices.minByOrNull { kotlin.math.abs(options[it] - defaultFps) } ?: 0
+    ExpressiveSlider(
+        value = selectedIndex.toFloat(),
+        valueRange = 0f..options.lastIndex.toFloat(),
+        steps = (options.size - 2).coerceAtLeast(0),
+        valueText = stringResource(R.string.appearance_ambient_fps_value, options[selectedIndex]),
+        onValueChange = { raw ->
+            onSelect(options[raw.roundToInt().coerceIn(0, options.lastIndex)])
+        },
+        defaultValue = defaultIndex.toFloat(),
+        presets = if (options.size > 1) {
+            options.mapIndexed { index, fps -> SliderPreset(fps.toString(), index.toFloat()) }
+        } else {
+            emptyList()
+        },
+    )
+}
+
+private fun scalePresets(
+    small: String,
+    normal: String,
+    large: String,
+    min: Float,
+    default: Float,
+    max: Float,
+): List<SliderPreset> = listOf(
+    SliderPreset(small, min),
+    SliderPreset(normal, default),
+    SliderPreset(large, max),
+)
+
+@Composable
+private fun AppearanceSliderCard(
+    index: Int,
+    count: Int,
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    value: Float,
+    valueText: String,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    defaultValue: Float,
+    presets: List<SliderPreset>,
+    onValueChange: (Float) -> Unit,
+) {
+    OptionCard(
+        icon = icon,
+        title = title,
+        summary = summary,
+        shape = optionCardShape(index, count),
+        badgeShape = badgeShapeFor(index),
+        tone = badgeToneFor(index),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Slider(
-            state = sliderState,
-            onValueChange = { raw ->
-                val snapped = valueRange.start +
-                    ((raw - valueRange.start) / step).roundToInt() * step
-                val next = snapped.coerceIn(valueRange.start, valueRange.endInclusive)
-                if (next != value) onValueChange(next)
-            },
-            modifier = Modifier.fillMaxWidth(),
+        ExpressiveSlider(
+            value = value,
+            valueRange = valueRange,
+            steps = steps,
+            valueText = valueText,
+            onValueChange = onValueChange,
+            defaultValue = defaultValue,
+            presets = presets,
         )
     }
 }
@@ -593,16 +723,21 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
         MaterialShapes.Flower,
         MaterialShapes.Puffy,
     )
-    val fillColors = listOf(
-        scheme.primaryContainer,
-        scheme.tertiaryContainer,
-        scheme.secondaryContainer,
-    )
+    val light = isLightSurfaceColor(scheme.surface)
+    val fillColors = if (light) {
+        listOf(scheme.primary, scheme.tertiary, scheme.secondary)
+    } else {
+        listOf(
+            scheme.primaryContainer,
+            scheme.tertiaryContainer,
+            scheme.secondaryContainer,
+        )
+    }
     val lineColors = listOf(scheme.primary, scheme.tertiary, scheme.secondary)
     val alpha = when (options.ambientBackground) {
         AmbientBackground.OFF -> 0f
-        AmbientBackground.SUBTLE -> 0.65f
-        AmbientBackground.NORMAL -> 0.95f
+        AmbientBackground.SUBTLE -> if (light) 0.75f else 0.65f
+        AmbientBackground.NORMAL -> if (light) 1f else 0.95f
     }
 
     BoxWithConstraints(
@@ -630,7 +765,9 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
                         spec.sizeFraction * options.ambientScale * 0.55f
                     val centerX = size.width * spec.baseX
                     val centerY = size.height * ((spec.baseY + index * 0.137f) % 1f)
-                    val color = lineColors[index % lineColors.size].copy(alpha = 0.85f)
+                    val color = lineColors[index % lineColors.size].copy(
+                        alpha = if (light) 1f else 0.85f,
+                    )
                     if (spec.variant == 0) {
                         drawCircle(
                             color = color,

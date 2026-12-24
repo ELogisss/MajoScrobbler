@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -78,7 +80,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,13 +99,11 @@ import dev.elogisss.majoscrobbler.appearance.AmbientBackground
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
-import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
-import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
@@ -117,11 +116,14 @@ import dev.elogisss.majoscrobbler.ui.appearance.OptionSelectorContent
 import dev.elogisss.majoscrobbler.ui.apps.AppSelector
 import dev.elogisss.majoscrobbler.ui.apps.rememberInstalledApps
 import dev.elogisss.majoscrobbler.ui.components.CompactButtonRow
+import dev.elogisss.majoscrobbler.ui.components.ExpressiveSlider
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
+import dev.elogisss.majoscrobbler.ui.components.SliderPreset
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.OptionCard
 import dev.elogisss.majoscrobbler.ui.components.OptionCardGroup
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
+import dev.elogisss.majoscrobbler.ui.components.PagedTabs
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
@@ -137,6 +139,7 @@ import dev.elogisss.majoscrobbler.ui.nav.LocalNavBarVisibilityController
 import dev.elogisss.majoscrobbler.ui.nav.NavRoutes
 import dev.elogisss.majoscrobbler.ui.nav.mainTabIndex
 import dev.elogisss.majoscrobbler.ui.nav.predictiveBackCancelSpec
+import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.pending.PendingQueueTransfer
 import dev.elogisss.majoscrobbler.ui.pending.PendingScreen
 import dev.elogisss.majoscrobbler.ui.rules.RulesScreen
@@ -242,7 +245,7 @@ fun SettingsScreen(
     var dataTabName by rememberSaveable { mutableStateOf(DataTab.CACHE.name) }
     val dataTab = runCatching { DataTab.valueOf(dataTabName) }
         .getOrDefault(DataTab.CACHE)
-    val tabStateHolder = rememberSaveableStateHolder()
+    val mainScrollState = rememberScrollState()
     var pendingHttpAdminLogin by remember { mutableStateOf(false) }
     var showClearQueueDialog by remember { mutableStateOf(false) }
 
@@ -295,27 +298,25 @@ fun SettingsScreen(
     val minimalMotion = !animationsEnabled || appearance.motionStyle == MotionStyle.STANDARD
     val motionScheme = MaterialTheme.motionScheme
 
-    val renderSectionBody: @Composable (SettingsSection, (() -> Unit)?) -> Unit = { target, panelBack ->
-        when (target) {
-            SettingsSection.MAIN -> SettingsMainContent(
-                state = state,
-                versionName = versionName,
-                onOpenSection = openSection,
-                onOpenPending = openPendingInSettings,
-                onOpenRules = openRulesInSettings,
-                onOpenOnboarding = onOpenOnboarding,
-            )
+    val isPagedSection: (SettingsSection) -> Boolean = { target ->
+        target == SettingsSection.CONNECTION ||
+            target == SettingsSection.APPEARANCE ||
+            target == SettingsSection.DATA
+    }
 
-            SettingsSection.CONNECTION -> {
-                SettingsTabSelector(
-                    labels = ConnectionTab.entries.map { stringResource(it.labelRes) },
+    val renderPagedSection: @Composable (SettingsSection, (() -> Unit)?, androidx.compose.ui.unit.Dp) -> Unit =
+        { target, panelBack, panelBottomInset ->
+            when (target) {
+                SettingsSection.CONNECTION -> SettingsTabbedPage(
+                    titleRes = target.titleRes,
+                    onBack = panelBack,
+                    bottomInset = panelBottomInset,
+                    tabs = ConnectionTab.entries.map { stringResource(it.labelRes) },
                     selectedIndex = connectionTab.ordinal,
-                    onSelect = { index ->
-                        connectionTabName = ConnectionTab.entries[index].name
-                    },
-                )
-                tabStateHolder.SaveableStateProvider("connection-${connectionTab.name}") {
-                    when (connectionTab) {
+                    onSelect = { connectionTabName = ConnectionTab.entries[it].name },
+                    statePrefix = "connection",
+                ) { page ->
+                    when (ConnectionTab.entries[page]) {
                         ConnectionTab.SERVER -> ServerSettingsContent(
                             state = state,
                             viewModel = viewModel,
@@ -338,28 +339,17 @@ fun SettingsScreen(
                         )
                     }
                 }
-            }
 
-            SettingsSection.SCROBBLING -> ScrobblingSettingsContent(
-                state = state,
-                viewModel = viewModel,
-            )
-
-            SettingsSection.APPS -> AppsSettingsContent(
-                state = state,
-                viewModel = viewModel,
-            )
-
-            SettingsSection.APPEARANCE -> {
-                SettingsTabSelector(
-                    labels = AppearanceTab.entries.map { stringResource(it.labelRes) },
+                SettingsSection.APPEARANCE -> SettingsTabbedPage(
+                    titleRes = target.titleRes,
+                    onBack = panelBack,
+                    bottomInset = panelBottomInset,
+                    tabs = AppearanceTab.entries.map { stringResource(it.labelRes) },
                     selectedIndex = appearanceTab.ordinal,
-                    onSelect = { index ->
-                        appearanceTabName = AppearanceTab.entries[index].name
-                    },
-                )
-                tabStateHolder.SaveableStateProvider("appearance-${appearanceTab.name}") {
-                    when (appearanceTab) {
+                    onSelect = { appearanceTabName = AppearanceTab.entries[it].name },
+                    statePrefix = "appearance",
+                ) { page ->
+                    when (AppearanceTab.entries[page]) {
                         AppearanceTab.THEME -> AppearanceSettingsContent(
                             appearance = appearance,
                             appearanceViewModel = appearanceViewModel,
@@ -378,21 +368,17 @@ fun SettingsScreen(
                         )
                     }
                 }
-            }
 
-            SettingsSection.SCREENS -> ScreensSettingsContent(
-                state = state,
-                viewModel = viewModel,
-            )
-
-            SettingsSection.DATA -> {
-                SettingsTabSelector(
-                    labels = DataTab.entries.map { stringResource(it.labelRes) },
+                SettingsSection.DATA -> SettingsTabbedPage(
+                    titleRes = target.titleRes,
+                    onBack = panelBack,
+                    bottomInset = panelBottomInset,
+                    tabs = DataTab.entries.map { stringResource(it.labelRes) },
                     selectedIndex = dataTab.ordinal,
-                    onSelect = { index -> dataTabName = DataTab.entries[index].name },
-                )
-                tabStateHolder.SaveableStateProvider("data-${dataTab.name}") {
-                    when (dataTab) {
+                    onSelect = { dataTabName = DataTab.entries[it].name },
+                    statePrefix = "data",
+                ) { page ->
+                    when (DataTab.entries[page]) {
                         DataTab.CACHE -> DataSettingsContent(
                             state = state,
                             viewModel = viewModel,
@@ -404,13 +390,47 @@ fun SettingsScreen(
                         )
                     }
                 }
+
+                else -> Unit
             }
+        }
+
+    val renderSectionBody: @Composable (SettingsSection, (() -> Unit)?) -> Unit = { target, panelBack ->
+        when (target) {
+            SettingsSection.MAIN -> SettingsMainContent(
+                state = state,
+                versionName = versionName,
+                onOpenSection = openSection,
+                onOpenPending = openPendingInSettings,
+                onOpenRules = openRulesInSettings,
+                onOpenOnboarding = onOpenOnboarding,
+            )
+
+            SettingsSection.SCROBBLING -> ScrobblingSettingsContent(
+                state = state,
+                viewModel = viewModel,
+            )
+
+            SettingsSection.APPS -> AppsSettingsContent(
+                state = state,
+                viewModel = viewModel,
+            )
+
+            SettingsSection.SCREENS -> ScreensSettingsContent(
+                state = state,
+                viewModel = viewModel,
+            )
 
             SettingsSection.ABOUT -> AboutSettingsContent(versionName = versionName)
 
             SettingsSection.RULES -> RulesScreen(onBack = panelBack)
 
             SettingsSection.PENDING -> PendingScreen(onBack = panelBack)
+
+            SettingsSection.CONNECTION,
+            SettingsSection.APPEARANCE,
+            SettingsSection.DATA,
+            -> Unit
         }
     }
 
@@ -447,13 +467,21 @@ fun SettingsScreen(
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         // Reglas y Pendientes ya traen su propio scroll; no se envuelven en
-                        // SettingsPage para no anidar desplazamientos verticales.
+                        // SettingsPage para no anidar desplazamientos verticales. Las secciones
+                        // con pestañas internas gestionan su propio pager y scroll por página.
                         val panelOwnsScroll = detailSection == SettingsSection.RULES ||
-                            detailSection == SettingsSection.PENDING
-                        if (panelOwnsScroll) {
-                            renderSectionBody(detailSection, null)
-                        } else {
-                            SettingsPage(
+                            detailSection == SettingsSection.PENDING ||
+                            isPagedSection(detailSection)
+                        when {
+                            isPagedSection(detailSection) -> renderPagedSection(
+                                detailSection,
+                                null,
+                                0.dp,
+                            )
+
+                            panelOwnsScroll -> renderSectionBody(detailSection, null)
+
+                            else -> SettingsPage(
                                 titleRes = detailSection.titleRes,
                                 onBack = null,
                                 bottomInset = 0.dp,
@@ -518,19 +546,29 @@ fun SettingsScreen(
                     },
                 ) { target ->
                     val panelOwnsScroll = target == SettingsSection.RULES ||
-                        target == SettingsSection.PENDING
-                    if (panelOwnsScroll) {
-                        renderSectionBody(target, goMain)
-                    } else {
-                        SettingsPage(
+                        target == SettingsSection.PENDING ||
+                        isPagedSection(target)
+                    val backAction = if (target == SettingsSection.MAIN) onBack else goMain
+                    when {
+                        isPagedSection(target) -> renderPagedSection(
+                            target,
+                            backAction,
+                            bottomInset,
+                        )
+
+                        panelOwnsScroll -> renderSectionBody(target, goMain)
+
+                        else -> SettingsPage(
                             titleRes = target.titleRes,
-                            onBack = if (target == SettingsSection.MAIN) onBack else goMain,
+                            onBack = backAction,
                             bottomInset = bottomInset,
+                            scrollState = if (target == SettingsSection.MAIN) {
+                                mainScrollState
+                            } else {
+                                rememberScrollState()
+                            },
                         ) {
-                            renderSectionBody(
-                                target,
-                                if (target == SettingsSection.MAIN) onBack else goMain,
-                            )
+                            renderSectionBody(target, backAction)
                         }
                     }
                 }
@@ -615,17 +653,65 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsTabbedPage(
+    titleRes: Int,
+    onBack: (() -> Unit)?,
+    bottomInset: androidx.compose.ui.unit.Dp,
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    statePrefix: String,
+    modifier: Modifier = Modifier,
+    content: @Composable (Int) -> Unit,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, top = 24.dp, end = 24.dp),
+        ) {
+            PageHeader(
+                title = stringResource(titleRes),
+                onBack = onBack,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+        PagedTabs(
+            tabs = tabs,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            statePrefix = statePrefix,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 24.dp),
+        ) { page ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 16.dp, bottom = 24.dp + bottomInset),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                content(page)
+            }
+        }
+    }
+}
+
+@Composable
 private fun SettingsPage(
     titleRes: Int,
     onBack: (() -> Unit)?,
     bottomInset: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(
                 start = 24.dp,
                 top = 24.dp,
@@ -806,18 +892,6 @@ private fun SettingsMainContent(
     ListGroup(entries = systemEntries, firstTone = 12)
 }
 
-@Composable
-private fun SettingsTabSelector(
-    labels: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-) {
-    OptionToggleGroup(
-        labels = labels,
-        selectedIndex = selectedIndex,
-        onSelect = onSelect,
-    )
-}
 @Composable
 private fun ServerSettingsContent(
     state: SettingsUiState,
@@ -1370,6 +1444,7 @@ private fun ScrobblingSettingsContent(
             title = stringResource(R.string.settings_scrobble_fraction_label),
             options = fractionOptions,
             selected = linkedFraction,
+            default = 0.5,
             onSelect = viewModel::setScrobbleFraction,
         )
         val durationOptions = listOf(15, 30, 45, 60).map { seconds ->
@@ -1382,8 +1457,38 @@ private fun ScrobblingSettingsContent(
             title = stringResource(R.string.settings_scrobble_duration_label),
             options = durationOptions,
             selected = linkedDuration,
+            default = 30,
             onSelect = viewModel::setMinTrackDurationSeconds,
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = state.ignoreRemotePlayback,
+                    role = Role.Switch,
+                    onValueChange = viewModel::setIgnoreRemotePlayback,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_ignore_remote_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.settings_ignore_remote_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = state.ignoreRemotePlayback,
+                onCheckedChange = null,
+            )
+        }
     }
 }
 
@@ -1392,46 +1497,25 @@ private fun <T> ChoiceSlider(
     title: String,
     options: List<Pair<T, String>>,
     selected: T,
+    default: T,
     onSelect: (T) -> Unit,
 ) {
     val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = options.getOrNull(selectedIndex)?.second.orEmpty(),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        val sliderState = rememberSliderState(
-            value = selectedIndex.toFloat(),
-            steps = (options.size - 2).coerceAtLeast(0),
-            trackRange = 0f..options.lastIndex.toFloat(),
-        )
-        LaunchedEffect(selectedIndex) {
-            sliderState.value = selectedIndex.toFloat()
-        }
-        Slider(
-            state = sliderState,
-            onValueChange = { value ->
-                val index = value.roundToInt().coerceIn(0, options.lastIndex)
-                if (index != selectedIndex) onSelect(options[index].first)
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    val defaultIndex = options.indexOfFirst { it.first == default }.coerceAtLeast(0)
+    val labels = options.map { it.second }
+    ExpressiveSlider(
+        title = title,
+        value = selectedIndex.toFloat(),
+        valueRange = 0f..options.lastIndex.toFloat(),
+        steps = (options.size - 2).coerceAtLeast(0),
+        valueText = options.getOrNull(selectedIndex)?.second.orEmpty(),
+        onValueChange = { value ->
+            val index = value.roundToInt().coerceIn(0, options.lastIndex)
+            if (index != selectedIndex) onSelect(options[index].first)
+        },
+        defaultValue = defaultIndex.toFloat(),
+        presets = labels.mapIndexed { index, label -> SliderPreset(label, index.toFloat()) },
+    )
 }
 
 @Composable
@@ -1620,8 +1704,8 @@ private fun AppearanceSettingsContent(
         onColorModeChange = appearanceViewModel::onColorModeChange,
         onThemeModeChange = appearanceViewModel::onThemeModeChange,
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
-        onDensityChange = appearanceViewModel::onDensityChange,
-        onTextSizeChange = appearanceViewModel::onTextSizeChange,
+        onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
+        onTextScaleChange = appearanceViewModel::onTextScaleChange,
         onMotionStyleChange = appearanceViewModel::onMotionStyleChange,
         onAmbientBackgroundChange = appearanceViewModel::onAmbientBackgroundChange,
         onAmbientSpeedChange = appearanceViewModel::onAmbientSpeedChange,
@@ -1635,6 +1719,8 @@ private fun AppearanceSettingsContent(
         onAmbientSwayChange = appearanceViewModel::onAmbientSwayChange,
         onSnowflakeDropSpeedChange = appearanceViewModel::onSnowflakeDropSpeedChange,
         onSnowflakeStyleChange = appearanceViewModel::onSnowflakeStyleChange,
+        onHapticStrengthChange = appearanceViewModel::onHapticStrengthChange,
+        onAmbientFpsChange = appearanceViewModel::onAmbientFpsChange,
         showAmbient = false,
     )
 }
@@ -1651,8 +1737,8 @@ private fun AmbientSettingsContent(
         onColorModeChange = appearanceViewModel::onColorModeChange,
         onThemeModeChange = appearanceViewModel::onThemeModeChange,
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
-        onDensityChange = appearanceViewModel::onDensityChange,
-        onTextSizeChange = appearanceViewModel::onTextSizeChange,
+        onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
+        onTextScaleChange = appearanceViewModel::onTextScaleChange,
         onMotionStyleChange = appearanceViewModel::onMotionStyleChange,
         onAmbientBackgroundChange = appearanceViewModel::onAmbientBackgroundChange,
         onAmbientSpeedChange = appearanceViewModel::onAmbientSpeedChange,
@@ -1666,6 +1752,8 @@ private fun AmbientSettingsContent(
         onAmbientSwayChange = appearanceViewModel::onAmbientSwayChange,
         onSnowflakeDropSpeedChange = appearanceViewModel::onSnowflakeDropSpeedChange,
         onSnowflakeStyleChange = appearanceViewModel::onSnowflakeStyleChange,
+        onHapticStrengthChange = appearanceViewModel::onHapticStrengthChange,
+        onAmbientFpsChange = appearanceViewModel::onAmbientFpsChange,
         showPreview = false,
         showBaseAppearance = false,
         showAmbientSectionLabel = false,

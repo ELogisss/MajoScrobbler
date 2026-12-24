@@ -1,5 +1,6 @@
 package dev.elogisss.majoscrobbler.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,8 +12,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
@@ -33,7 +39,8 @@ val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
  * - Movimiento: el fondo usa el motionScheme del tema (lo implementa BG).
  * - Componentes: capa de fondo + contenedor de contenido con insets.
  * - Énfasis: el contenido queda sobre `surface`; el fondo no altera los roles de color.
- * - Ajustes: `AppearanceOptions` (tema, color, movimiento y fondo ambiental).
+ * - Ajustes: `AppearanceOptions` (tema, color, movimiento y fondo ambiental); tras 30 s sin
+ *   interacción el fondo baja a 4 FPS y recupera el valor elegido al tocar.
  *
  * Insets: laterales y superiores siempre en la raíz; el inferior solo cuando la ruta no tiene
  * barra principal (en las pestañas lo gestiona la barra). Las pantallas no conocen insets.
@@ -44,6 +51,7 @@ fun AppRoot(
     showBottomBar: Boolean,
     content: @Composable () -> Unit,
 ) {
+    val lastInteraction = remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     val contentInsets = if (showBottomBar) {
         WindowInsets.safeDrawing.only(
             WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
@@ -56,9 +64,19 @@ fun AppRoot(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
+                .background(MaterialTheme.colorScheme.surface)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Press) {
+                                lastInteraction.longValue = SystemClock.uptimeMillis()
+                            }
+                        }
+                    }
+                },
         ) {
-            AmbientBackgroundLayer(options)
+            AmbientBackgroundLayer(options, interactionState = lastInteraction)
             Box(
                 modifier = Modifier
                     .fillMaxSize()

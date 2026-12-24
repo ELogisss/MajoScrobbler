@@ -5,15 +5,14 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
-import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
+import dev.elogisss.majoscrobbler.appearance.HapticStrength
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
-import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import dev.elogisss.majoscrobbler.network.CustomHeader
 import dev.elogisss.majoscrobbler.rules.AppFilterConfig
@@ -151,8 +150,8 @@ class ConfigYamlTest {
             colorMode = ColorMode.OWN,
             themeMode = ThemeMode.DARK,
             shapeIntensity = ShapeIntensity.BOLD,
-            density = DensityLevel.COMPACT,
-            textSize = TextSize.LARGE,
+            densityScale = 0.85f,
+            textScale = 1.25f,
             motionStyle = MotionStyle.STANDARD,
             navBarStyle = NavBarStyle.LEGACY,
             navBarTone = NavBarTone.SECONDARY,
@@ -170,6 +169,8 @@ class ConfigYamlTest {
             ambientSway = 0.7f,
             snowflakeDropSpeed = 1.8f,
             snowflakeStyle = SnowflakeStyle.CLASSIC,
+            hapticStrength = HapticStrength.NORMAL,
+            ambientFps = 90,
         )
         val yaml = ConfigYaml.export(
             serverUrl = "https://maloja.example",
@@ -179,7 +180,8 @@ class ConfigYamlTest {
         )
 
         assertTrue(yaml.contains("appearance:"))
-        assertTrue(yaml.contains("text_size: large"))
+        assertTrue(yaml.contains("density_scale: 0.85"))
+        assertTrue(yaml.contains("text_scale: 1.25"))
         assertTrue(yaml.contains("nav_bar: legacy"))
         assertTrue(yaml.contains("nav_tone: secondary"))
         assertTrue(yaml.contains("tab_labels: always"))
@@ -196,11 +198,28 @@ class ConfigYamlTest {
         assertTrue(yaml.contains("ambient_sway: 0.7"))
         assertTrue(yaml.contains("snowflake_drop_speed: 1.8"))
         assertTrue(yaml.contains("snowflake_style: classic"))
+        assertTrue(yaml.contains("haptics: normal"))
+        assertTrue(yaml.contains("ambient_fps: 90"))
         val parsed = ConfigYaml.parse(yaml)
         assertTrue(parsed is ConfigParseResult.Success)
         val config = (parsed as ConfigParseResult.Success).config
         assertEquals(1, config.version)
         assertEquals(appearance, config.appearance)
+    }
+
+    @Test
+    fun invalidAmbientFpsOrHapticsAreRejected() {
+        val badFps = ConfigYaml.parse(
+            "version: 1\nappearance:\n  ambient_fps: 1\n",
+        )
+        assertTrue(badFps is ConfigParseResult.Failure)
+        assertTrue((badFps as ConfigParseResult.Failure).message.contains("FPS"))
+
+        val badHaptics = ConfigYaml.parse(
+            "version: 1\nappearance:\n  haptics: superfuerte\n",
+        )
+        assertTrue(badHaptics is ConfigParseResult.Failure)
+        assertTrue((badHaptics as ConfigParseResult.Failure).message.contains("Vibración"))
     }
 
     @Test
@@ -255,7 +274,7 @@ class ConfigYamlTest {
             colorMode = ColorMode.OWN,
             themeMode = ThemeMode.DARK,
             shapeIntensity = ShapeIntensity.BOLD,
-            density = DensityLevel.COMPACT,
+            densityScale = 0.85f,
             motionStyle = MotionStyle.STANDARD,
         )
         val yaml = """
@@ -294,7 +313,7 @@ class ConfigYamlTest {
             colorMode = ColorMode.OWN,
             themeMode = ThemeMode.DARK,
             shapeIntensity = ShapeIntensity.SUBTLE,
-            density = DensityLevel.COMFORTABLE,
+            densityScale = 1.1f,
             motionStyle = MotionStyle.STANDARD,
         )
         val parsed = ConfigYaml.parse("version: 1\nappearance: {}\nrules: []\n")
@@ -785,6 +804,8 @@ class ConfigYamlTest {
         assertEquals(AmbientBackground.SUBTLE, appearance.ambientBackground)
         assertEquals(AmbientSpeed.SLOW, appearance.ambientSpeed)
         assertEquals(FestiveMode.AUTO, appearance.festiveMode)
+        assertEquals(1f, appearance.densityScale, 0.0001f)
+        assertEquals(1f, appearance.textScale, 0.0001f)
     }
 
     @Test

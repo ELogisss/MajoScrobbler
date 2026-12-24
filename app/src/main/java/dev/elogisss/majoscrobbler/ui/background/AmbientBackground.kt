@@ -3,7 +3,10 @@ package dev.elogisss.majoscrobbler.ui.background
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.hardware.display.DisplayManager
 import android.os.SystemClock
+import android.view.Choreographer
+import android.view.Display
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -13,11 +16,17 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.graphics.Path
 import androidx.lifecycle.Lifecycle
@@ -27,11 +36,17 @@ import dev.elogisss.majoscrobbler.appearance.AmbientBackground
 import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
+import dev.elogisss.majoscrobbler.appearance.DEFAULT_AMBIENT_FPS
+import dev.elogisss.majoscrobbler.appearance.MAX_AMBIENT_FPS
+import dev.elogisss.majoscrobbler.appearance.MIN_AMBIENT_FPS
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
+import dev.elogisss.majoscrobbler.appearance.sanitizeAmbientFps
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
+import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -46,6 +61,19 @@ import java.time.LocalDate
 const val MAX_AMBIENT_ALPHA = 0.10f
 const val SUBTLE_AMBIENT_ALPHA = 0.05f
 const val NORMAL_AMBIENT_ALPHA = 0.09f
+
+/** En tema claro las figuras usan roles fuertes y un alfa mayor para que se vean. */
+const val LIGHT_AMBIENT_ALPHA_BOOST = 2f
+const val MAX_LIGHT_AMBIENT_ALPHA = 0.12f
+
+/** Tras 30 s sin interacción el fondo baja automáticamente a 4 FPS hasta el siguiente toque. */
+const val AMBIENT_IDLE_TIMEOUT_MS = 30_000L
+const val AMBIENT_IDLE_FPS = 4
+
+fun ambientFpsForIdle(configuredFps: Int, idle: Boolean): Int {
+    val safe = sanitizeAmbientFps(configuredFps)
+    return if (idle) minOf(safe, AMBIENT_IDLE_FPS) else safe
+}
 
 /** Fracción de tiempo (segundos) usada cuando las figuras están quietas. */
 const val STATIC_AMBIENT_TIME_SECONDS = 0f
@@ -71,12 +99,51 @@ fun ambientShapeStyleFor(festiveMode: Boolean): AmbientShapeStyle =
     if (festiveMode) AmbientShapeStyle.SNOWFLAKES else AmbientShapeStyle.MATERIAL_SHAPES
 
 /**
- * Refresco del fondo (~4 fps): el desplazamiento es muy lento (unos pocos px/s, ~1 px por
- * actualización en 1080p), así que se ve fluido y evita redibujar la ventana a 60/120 Hz en
- * reposo (medido en Moto G85: ~121 % CPU a 120 Hz → ~9 % CPU con este refresco).
+ * FPS configurables del fondo. El valor guardado por defecto es 30, pero en pantallas de menos
+ * refresco se limita al máximo real. La velocidad del movimiento depende del tiempo real, no de
+ * los FPS, así que subir los FPS solo suaviza (y gasta más batería).
  */
-private const val AMBIENT_UPDATE_INTERVAL_MILLIS = 250L
+fun ambientMaxFps(refreshRateHz: Float): Int =
+    if (!refreshRateHz.isFinite() || refreshRateHz <= 0f) {
+        60
+    } else {
+        refreshRateHz.roundToInt().coerceAtLeast(MIN_AMBIENT_FPS)
+    }
 
+fun ambientFpsOptions(refreshRateHz: Float): List<Int> {
+    val max = ambientMaxFps(refreshRateHz).coerceAtMost(MAX_AMBIENT_FPS)
+    val standard = listOf(4, 15, 30, 60, 90, 120, 144, 165, 240)
+    return (standard.filter { it <= max } + max).distinct().sorted()
+}
+
+fun defaultAmbientFps(refreshRateHz: Float): Int =
+    minOf(DEFAULT_AMBIENT_FPS, ambientMaxFps(refreshRateHz)).coerceAtLeast(MIN_AMBIENT_FPS)
+
+fun resolveAmbientFps(requested: Int, refreshRateHz: Float): Int =
+    sanitizeAmbientFps(requested).coerceAtMost(ambientMaxFps(refreshRateHz))
+
+fun nearestAmbientFpsOption(requested: Int, options: List<Int>): Int =
+    options.minByOrNull { abs(it - requested) } ?: requested
+
+/** Duración mínima entre fotogramas del fondo para un objetivo de FPS. */
+fun ambientFrameIntervalNanos(fps: Int): Long =
+    1_000_000_000L / sanitizeAmbientFps(fps)
+
+@Composable
+fun rememberDisplayRefreshRateHz(): Float {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(context, configuration) {
+        val display = runCatching {
+            context.getSystemService(DisplayManager::class.java)
+                ?.getDisplay(Display.DEFAULT_DISPLAY)
+                ?.refreshRate
+        }.getOrNull()
+        display?.takeIf { it.isFinite() && it > 0f } ?: 60f
+    }
+}
+
+/** El refresco lo fija Choreographer al ritmo de vsync y salta fotogramas según el objetivo. */
 private const val DRIFT_SPEED_X = 0.42f
 private const val DRIFT_SPEED_Y = 0.33f
 private const val ROTATION_SPEED = 12f
@@ -335,22 +402,25 @@ fun ambientFigureFrame(
  *
  * Expressive plan:
  * - Formas: MaterialShapes grandes (Cookie9Sided, Clover4Leaf, Sunny, Flower, Puffy).
- * - Movimiento: flotado continuo en una View Android propia ([AmbientShapesView]) actualizada
- *   a ~4 fps, sin springs con rebote ni tween: las figuras se deslizan y giran despacio
- *   manteniendo SIEMPRE su tamaño (nunca escalan de forma brusca). Al dibujar fuera del árbol de
- *   Compose no se redibuja la pantalla entera en cada actualización y el CPU en reposo baja de
- *   ~121 % a ~9 % en el Moto G85. Con STANDARD o animaciones del sistema desactivadas las
- *   figuras quedan quietas. `AmbientSpeed` multiplica la velocidad del reloj (SLOW 0.55x,
- *   NORMAL 1x).
- * - Componentes: capa `Box` dibujada con `drawBehind`; sin imágenes ni capas extra.
- * - Énfasis: alfa máximo 0.10 para no competir con el texto ni bajar el contraste.
- * - Ajustes: `AmbientBackground` (OFF/SUBTLE/NORMAL), `AmbientSpeed` (SLOW/NORMAL) y
- *   `MotionStyle` de `AppearanceOptions`; se pausa cuando la app no está en primer plano.
+ * - Movimiento: flotado continuo en una View Android propia ([AmbientShapesView]) con refresco
+ *   configurable (`ambientFps`, 4..refresco máximo; por defecto 30). Choreographer alinea los
+ *   fotogramas a vsync y salta los no necesarios; el reloj usa tiempo real, así que la velocidad
+ *   del movimiento no cambia con los FPS. Sin springs con rebote ni tween: las figuras se
+ *   deslizan y giran despacio manteniendo SIEMPRE su tamaño. Al dibujar fuera del árbol de
+ *   Compose el CPU en reposo baja: en un Moto G85 se midió ~121 % a 120 Hz frente a ~9 % a
+ *   4 fps. Con STANDARD o animaciones del sistema desactivadas las figuras quedan quietas.
+ *   `AmbientSpeed` multiplica la velocidad del reloj (SLOW 0.55x, NORMAL 1x).
+ * - Componentes: capa `AndroidView` a pantalla completa sin imágenes ni capas extra.
+ * - Énfasis: alfa máximo 0.10 en oscuro; en claro se usan roles fuertes y hasta 0.12 para que
+ *   figuras y copos se vean sin bajar el texto de contraste AAA.
+ * - Ajustes: `AmbientBackground` (OFF/SUBTLE/NORMAL), `AmbientSpeed`, `ambientFps`,
+ *   `MotionStyle`, tema claro/oscuro; se pausa cuando la app no está en primer plano.
  */
 @Composable
 fun AmbientBackgroundLayer(
     options: AppearanceOptions,
     modifier: Modifier = Modifier,
+    interactionState: State<Long>? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val mode = options.ambientBackground
@@ -383,19 +453,47 @@ fun AmbientBackgroundLayer(
                 multiplier = options.snowflakeMultiplier,
             )
         }
-        val alpha = remember(mode, options.ambientOpacity) {
-            effectiveAmbientAlpha(mode, options.ambientOpacity)
+        val lightSurface = isLightSurfaceColor(scheme.surface)
+        val maxRefreshRateHz = rememberDisplayRefreshRateHz()
+        val fps = resolveAmbientFps(options.ambientFps, maxRefreshRateHz)
+        val interactionTimestamp = interactionState?.value
+        val idle by produceState(
+            initialValue = false,
+            animate,
+            interactionTimestamp,
+        ) {
+            value = false
+            if (animate) {
+                delay(AMBIENT_IDLE_TIMEOUT_MS)
+                value = true
+            }
+        }
+        val effectiveFps = ambientFpsForIdle(fps, idle)
+        val alpha = remember(mode, options.ambientOpacity, lightSurface) {
+            ambientDrawAlpha(effectiveAmbientAlpha(mode, options.ambientOpacity), lightSurface)
         }
         val colorInts = remember(
+            scheme.primary,
+            scheme.tertiary,
+            scheme.secondary,
             scheme.primaryContainer,
             scheme.tertiaryContainer,
             scheme.secondaryContainer,
+            lightSurface,
         ) {
-            intArrayOf(
-                scheme.primaryContainer.toArgb(),
-                scheme.tertiaryContainer.toArgb(),
-                scheme.secondaryContainer.toArgb(),
-            )
+            if (lightSurface) {
+                intArrayOf(
+                    scheme.primary.toArgb(),
+                    scheme.tertiary.toArgb(),
+                    scheme.secondary.toArgb(),
+                )
+            } else {
+                intArrayOf(
+                    scheme.primaryContainer.toArgb(),
+                    scheme.tertiaryContainer.toArgb(),
+                    scheme.secondaryContainer.toArgb(),
+                )
+            }
         }
         val shapes = rememberAmbientPaths(shapeStyle)
         val androidPaths = remember(shapes) { shapes.map { it.asAndroidPath() } }
@@ -421,6 +519,7 @@ fun AmbientBackgroundLayer(
                     rotationDirection = options.ambientRotationDirection,
                     sway = options.ambientSway,
                     dropSpeed = options.snowflakeDropSpeed,
+                    fps = effectiveFps,
                 )
             },
         )
@@ -433,6 +532,16 @@ fun effectiveAmbientAlpha(mode: AmbientBackground, opacity: Float): Float {
     val safe = if (opacity.isFinite()) opacity else 0.05f
     return safe.coerceIn(0.02f, MAX_AMBIENT_ALPHA)
 }
+
+fun isLightSurfaceColor(surface: Color): Boolean = surface.luminance() > 0.5f
+
+/** En claro se sube el alfa solo hasta el tope que mantiene AAA el texto de encima. */
+fun ambientDrawAlpha(alpha: Float, lightSurface: Boolean): Float =
+    if (lightSurface) {
+        (alpha * LIGHT_AMBIENT_ALPHA_BOOST).coerceAtMost(MAX_LIGHT_AMBIENT_ALPHA)
+    } else {
+        alpha
+    }
 
 /**
  * Dibuja las figuras en una View Android propia (fuera del árbol de dibujo de Compose): así la
@@ -461,14 +570,19 @@ private class AmbientShapesView(context: Context) : View(context) {
     private var running: Boolean = false
     private var baseElapsedRealtimeNanos: Long = 0L
     private var baseTimeSeconds: Float = STATIC_AMBIENT_TIME_SECONDS
-    private val tickRunnable = object : Runnable {
-        override fun run() {
+    private var frameIntervalNanos: Long = ambientFrameIntervalNanos(DEFAULT_AMBIENT_FPS)
+    private val choreographer = Choreographer.getInstance()
+    private val tickCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
-            val elapsedSeconds = (SystemClock.elapsedRealtimeNanos() - baseElapsedRealtimeNanos) /
-                1_000_000_000f
+            val nowNanos = SystemClock.elapsedRealtimeNanos()
+            val elapsedSeconds = (nowNanos - baseElapsedRealtimeNanos) / 1_000_000_000f
             timeSeconds = baseTimeSeconds + elapsedSeconds * timeScale
             invalidate()
-            postDelayed(this, AMBIENT_UPDATE_INTERVAL_MILLIS)
+            choreographer.postFrameCallbackDelayed(
+                this,
+                (frameIntervalNanos / 1_000_000L).coerceAtLeast(1L),
+            )
         }
     }
 
@@ -486,6 +600,7 @@ private class AmbientShapesView(context: Context) : View(context) {
         rotationDirection: AmbientRotationDirection,
         sway: Float,
         dropSpeed: Float,
+        fps: Int,
     ) {
         this.renderMode = renderMode
         this.paths = paths
@@ -500,6 +615,7 @@ private class AmbientShapesView(context: Context) : View(context) {
         this.rotationDirection = rotationDirection
         this.sway = sway
         this.dropSpeed = dropSpeed
+        this.frameIntervalNanos = ambientFrameIntervalNanos(fps)
         if (animate) {
             start()
         } else {
@@ -513,13 +629,14 @@ private class AmbientShapesView(context: Context) : View(context) {
         running = true
         baseElapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         baseTimeSeconds = timeSeconds
-        postDelayed(tickRunnable, AMBIENT_UPDATE_INTERVAL_MILLIS)
+        choreographer.removeFrameCallback(tickCallback)
+        choreographer.postFrameCallback(tickCallback)
     }
 
     private fun stop() {
         if (!running) return
         running = false
-        removeCallbacks(tickRunnable)
+        choreographer.removeFrameCallback(tickCallback)
     }
 
     override fun onAttachedToWindow() {
@@ -570,9 +687,7 @@ private class AmbientShapesView(context: Context) : View(context) {
                 rotationSpeed = rotationSpeed,
                 direction = rotationDirection,
             )
-            paint.color = color
-            // Después de color: asignar color sobrescribe el alfa del Paint.
-            paint.alpha = alphaInt
+            paint.color = (color and 0x00FFFFFF) or (alphaInt shl 24)
             canvas.save()
             canvas.translate(centerX, centerY)
             canvas.rotate(rotation)
@@ -605,8 +720,7 @@ private class AmbientShapesView(context: Context) : View(context) {
             val side = (minSide * spec.sizeFraction * scale).coerceAtLeast(2f)
             val centerX = x * widthPx
             val centerY = y * heightPx
-            paint.color = color
-            paint.alpha = alphaInt
+            paint.color = (color and 0x00FFFFFF) or (alphaInt shl 24)
             canvas.save()
             canvas.translate(centerX, centerY)
             canvas.rotate(rotation)

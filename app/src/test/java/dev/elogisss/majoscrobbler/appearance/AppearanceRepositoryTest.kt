@@ -3,6 +3,7 @@ package dev.elogisss.majoscrobbler.appearance
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -36,8 +37,8 @@ class AppearanceRepositoryTest {
             colorMode = ColorMode.OWN,
             themeMode = ThemeMode.DARK,
             shapeIntensity = ShapeIntensity.BOLD,
-            density = DensityLevel.COMPACT,
-            textSize = TextSize.LARGE,
+            densityScale = 0.85f,
+            textScale = 1.25f,
             motionStyle = MotionStyle.STANDARD,
             navBarStyle = NavBarStyle.LEGACY,
             navBarTone = NavBarTone.SECONDARY,
@@ -55,6 +56,8 @@ class AppearanceRepositoryTest {
             ambientSway = 0.7f,
             snowflakeDropSpeed = 1.8f,
             snowflakeStyle = SnowflakeStyle.CLASSIC,
+            hapticStrength = HapticStrength.NORMAL,
+            ambientFps = MIN_AMBIENT_FPS + 2,
         )
         repository.update(custom)
         assertEquals(custom, repository.current())
@@ -64,7 +67,8 @@ class AppearanceRepositoryTest {
 
         repository.setNavBarStyle(NavBarStyle.CAPSULE)
         repository.setNavBarTone(NavBarTone.PRIMARY)
-        repository.setTextSize(TextSize.SMALL)
+        repository.setDensityScale(MIN_DENSITY_SCALE)
+        repository.setTextScale(MAX_TEXT_SCALE)
         repository.setTabLabelMode(TabLabelMode.ACTIVE_ONLY)
         repository.setHideNavOnScroll(true)
         repository.setAmbientBackground(AmbientBackground.OFF)
@@ -84,8 +88,8 @@ class AppearanceRepositoryTest {
                 colorMode = ColorMode.OWN,
                 themeMode = ThemeMode.LIGHT,
                 shapeIntensity = ShapeIntensity.BOLD,
-                density = DensityLevel.COMPACT,
-                textSize = TextSize.SMALL,
+                densityScale = MIN_DENSITY_SCALE,
+                textScale = MAX_TEXT_SCALE,
                 motionStyle = MotionStyle.STANDARD,
                 navBarStyle = NavBarStyle.CAPSULE,
                 navBarTone = NavBarTone.PRIMARY,
@@ -103,12 +107,34 @@ class AppearanceRepositoryTest {
                 ambientSway = 1.9f,
                 snowflakeDropSpeed = 0.5f,
                 snowflakeStyle = SnowflakeStyle.DOT,
+                hapticStrength = HapticStrength.NORMAL,
+                ambientFps = MIN_AMBIENT_FPS + 2,
             ),
             repository.current(),
         )
 
+        repository.setHapticStrength(HapticStrength.NONE)
+        repository.setAmbientFps(60)
+        repository.setTextScale(0.5f)
+        repository.setDensityScale(9f)
+        assertEquals(HapticStrength.NONE, repository.current().hapticStrength)
+        assertEquals(60, repository.current().ambientFps)
+        assertEquals(MIN_TEXT_SCALE, repository.current().textScale, 0.0001f)
+        assertEquals(MAX_DENSITY_SCALE, repository.current().densityScale, 0.0001f)
+
         repository.setFestiveMode(FestiveMode.ON)
         assertEquals(FestiveMode.ON, repository.current().festiveMode)
+    }
+
+    @Test
+    fun legacyDensityAndTextSizePreferenceMigratesToScale() {
+        val legacy = mutablePreferencesOf(
+            stringPreferencesKey("density") to "compact",
+            stringPreferencesKey("text_size") to "large",
+        )
+        val options = appearanceOptionsFromPreferences(legacy)
+        assertEquals(DensityLevel.COMPACT.scale, options.densityScale, 0.0001f)
+        assertEquals(TextSize.LARGE.scale, options.textScale, 0.0001f)
     }
 
     @Test

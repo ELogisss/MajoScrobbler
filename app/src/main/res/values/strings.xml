@@ -451,4 +451,15 @@
     <string name="detail_merge_target_artists">Artistas destino (separados por comas)</string>
     <string name="detail_merge_target_track">Canción destino</string>
     <string name="detail_merge_target_album">Álbum destino</string>
+    <string name="settings_ignore_remote_title">Ignorar reproducción en otros dispositivos</string>
+    <string name="settings_ignore_remote_summary">No cuenta ni envía lo que suena en otro dispositivo (PC, etc.). También ignora lo enviado a altavoces o TV por Cast.</string>
+    <string name="appearance_haptics_title">Vibración</string>
+    <string name="appearance_haptics_summary">Intensidad de la respuesta háptica al tocar.</string>
+    <string name="appearance_haptics_none">Ninguna</string>
+    <string name="appearance_haptics_subtle">Sutil</string>
+    <string name="appearance_haptics_normal">Normal</string>
+    <string name="appearance_ambient_fps_title">FPS del fondo</string>
+    <string name="appearance_ambient_fps_summary">Suavidad del movimiento de figuras y copos.</string>
+    <string name="appearance_ambient_fps_value">%1$d fps</string>
+    <string name="appearance_reset">Restablecer</string>
 </resources>

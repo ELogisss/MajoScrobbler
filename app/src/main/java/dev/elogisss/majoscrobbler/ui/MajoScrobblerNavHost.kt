@@ -57,14 +57,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -110,7 +108,9 @@ import dev.elogisss.majoscrobbler.ui.nav.horizontalExit
 import dev.elogisss.majoscrobbler.ui.nav.mainNavLayout
 import dev.elogisss.majoscrobbler.ui.nav.navBarPalette
 import dev.elogisss.majoscrobbler.ui.nav.shouldShowMainNavigation
+import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.nav.mainTabIndex
+import dev.elogisss.majoscrobbler.ui.nav.mainPagerUserScrollEnabled
 import dev.elogisss.majoscrobbler.ui.nav.rememberCapsuleLabelMetrics
 import dev.elogisss.majoscrobbler.ui.nav.routeTransitionDirection
 import dev.elogisss.majoscrobbler.ui.nav.scrollHidesMainNavigation
@@ -162,11 +162,12 @@ fun MajoScrobblerNavHost(
             onSettingsTab = selectedTabRoute == NavRoutes.SETTINGS,
             settingsInSubmenu = settingsInSubmenu,
         )
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberAppHaptics()
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
     val tabAnimationJob = remember { mutableStateOf<Job?>(null) }
     val pendingTabTarget = remember { mutableStateOf<Int?>(null) }
+    val pendingTabPressTarget = remember { mutableStateOf<Int?>(null) }
     val motionScheme = MaterialTheme.motionScheme
     val farJumpTarget = remember { mutableStateOf<Int?>(null) }
     val farJumpAlpha = remember { Animatable(1f) }
@@ -184,9 +185,13 @@ fun MajoScrobblerNavHost(
         snapshotFlow { pagerState.settledPage }.collect { page ->
             if (page != lastSettledPage) {
                 lastSettledPage = page
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                val fromPress = pendingTabPressTarget.value == page
+                pendingTabPressTarget.value = null
+                if (!fromPress) haptics.light()
                 navBarVisible.value = true
                 scrollAccumulator = 0f
+            } else if (pendingTabPressTarget.value == page) {
+                pendingTabPressTarget.value = null
             }
         }
     }
@@ -218,6 +223,7 @@ fun MajoScrobblerNavHost(
             ) {
                 tabAnimationJob.value?.cancel()
                 pendingTabTarget.value = targetIndex
+                pendingTabPressTarget.value = targetIndex
                 val jumpDistance = abs(targetIndex - pagerState.currentPage)
                 tabAnimationJob.value = coroutineScope.launch {
                     try {
@@ -619,10 +625,16 @@ private fun MainTabsPager(
     onOpenRules: () -> Unit,
     onOpenOnboarding: () -> Unit,
 ) {
+    val currentRoute = MainTabs[pagerState.currentPage].route
+    val userScrollEnabled = mainPagerUserScrollEnabled(
+        currentRoute = currentRoute,
+        settingsInSubmenu = settingsSectionName != SettingsSection.MAIN.name,
+    )
     HorizontalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
         beyondViewportPageCount = 0,
+        userScrollEnabled = userScrollEnabled,
         key = { page -> MainTabs[page].route },
     ) { page ->
         Box(

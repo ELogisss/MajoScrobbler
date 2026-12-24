@@ -173,13 +173,55 @@ enum class NavBarTone(val yamlName: String) {
     }
 }
 
+/** Fuerza de la respuesta háptica global; NONE desactiva también los hápticos del sistema en la app. */
+enum class HapticStrength(val yamlName: String) {
+    NONE("none"),
+    SUBTLE("subtle"),
+    NORMAL("normal");
+
+    companion object {
+        fun fromYaml(value: String?): HapticStrength? =
+            entries.firstOrNull { it.yamlName.equals(value, ignoreCase = true) }
+    }
+}
+
+/** Rango de escala de texto y densidad: 75% (pequeño/compacto) a 150% (grande/amplio). */
+const val MIN_TEXT_SCALE = 0.75f
+const val MAX_TEXT_SCALE = 1.50f
+const val DEFAULT_TEXT_SCALE = 1f
+const val MIN_DENSITY_SCALE = 0.75f
+const val MAX_DENSITY_SCALE = 1.50f
+const val DEFAULT_DENSITY_SCALE = 1f
+const val SCALE_SLIDER_STEP = 0.05f
+
+fun sanitizeTextScale(value: Float): Float =
+    if (value.isFinite()) value.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE) else DEFAULT_TEXT_SCALE
+
+fun sanitizeDensityScale(value: Float): Float =
+    if (value.isFinite()) value.coerceIn(MIN_DENSITY_SCALE, MAX_DENSITY_SCALE) else DEFAULT_DENSITY_SCALE
+
+/** Presets rápidos de los sliders de escala (mismos extremos y centro). */
+val SCALE_PRESETS: List<Float> = listOf(
+    MIN_TEXT_SCALE,
+    DEFAULT_TEXT_SCALE,
+    MAX_TEXT_SCALE,
+)
+
+/** Rango aceptado para los FPS del fondo; el máximo efectivo depende de la pantalla. */
+const val MIN_AMBIENT_FPS = 4
+const val DEFAULT_AMBIENT_FPS = 30
+const val MAX_AMBIENT_FPS = 240
+
+fun sanitizeAmbientFps(value: Int): Int =
+    value.coerceIn(MIN_AMBIENT_FPS, MAX_AMBIENT_FPS)
+
 /** Opciones de apariencia que alimentan `MaterialExpressiveTheme`. */
 data class AppearanceOptions(
     val colorMode: ColorMode = ColorMode.DYNAMIC,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val shapeIntensity: ShapeIntensity = ShapeIntensity.BALANCED,
-    val density: DensityLevel = DensityLevel.DEFAULT,
-    val textSize: TextSize = TextSize.DEFAULT,
+    val densityScale: Float = DEFAULT_DENSITY_SCALE,
+    val textScale: Float = DEFAULT_TEXT_SCALE,
     val motionStyle: MotionStyle = MotionStyle.EXPRESSIVE,
     val navBarStyle: NavBarStyle = NavBarStyle.CAPSULE,
     val navBarTone: NavBarTone = NavBarTone.TONAL,
@@ -197,4 +239,6 @@ data class AppearanceOptions(
     val ambientSway: Float = 1f,
     val snowflakeDropSpeed: Float = 1f,
     val snowflakeStyle: SnowflakeStyle = SnowflakeStyle.MIXED,
+    val hapticStrength: HapticStrength = HapticStrength.SUBTLE,
+    val ambientFps: Int = DEFAULT_AMBIENT_FPS,
 )

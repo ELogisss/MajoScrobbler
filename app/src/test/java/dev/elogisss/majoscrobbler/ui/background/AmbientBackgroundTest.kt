@@ -1,5 +1,6 @@
 package dev.elogisss.majoscrobbler.ui.background
 
+import androidx.compose.ui.graphics.Color
 import dev.elogisss.majoscrobbler.appearance.AmbientBackground
 import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
@@ -7,6 +8,7 @@ import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
+import dev.elogisss.majoscrobbler.appearance.sanitizeAmbientFps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -181,6 +183,47 @@ class AmbientBackgroundTest {
         val defaults = AppearanceOptions()
         assertEquals(AmbientBackground.SUBTLE, defaults.ambientBackground)
         assertEquals(AmbientSpeed.SLOW, defaults.ambientSpeed)
+        assertEquals(30, defaults.ambientFps)
+    }
+
+    @Test
+    fun fpsOptionsFollowScreenRefreshAndDefaultTo30OrLowerMax() {
+        assertEquals(listOf(4, 15, 30, 60, 90, 120), ambientFpsOptions(120f))
+        assertEquals(listOf(4, 15, 30, 60, 90), ambientFpsOptions(90f))
+        assertEquals(listOf(4, 15, 30, 60), ambientFpsOptions(60f))
+        assertEquals(listOf(4, 15, 24), ambientFpsOptions(24f))
+        assertEquals(30, defaultAmbientFps(120f))
+        assertEquals(30, defaultAmbientFps(60f))
+        assertEquals(24, defaultAmbientFps(24f))
+        assertEquals(4, defaultAmbientFps(1f))
+        assertEquals(60, resolveAmbientFps(120, 60f))
+        assertEquals(24, resolveAmbientFps(30, 24f))
+        assertEquals(4, resolveAmbientFps(1, 60f))
+        assertEquals(240, sanitizeAmbientFps(999))
+        assertEquals(250_000_000L, ambientFrameIntervalNanos(4))
+        assertEquals(33_333_333L, ambientFrameIntervalNanos(30))
+        assertEquals(8_333_333L, ambientFrameIntervalNanos(120))
+        assertEquals(60, nearestAmbientFpsOption(55, listOf(4, 15, 30, 60)))
+    }
+
+    @Test
+    fun idleForegroundDropsAmbientTo4FpsAfter30Seconds() {
+        assertEquals(30_000L, AMBIENT_IDLE_TIMEOUT_MS)
+        assertEquals(120, ambientFpsForIdle(120, idle = false))
+        assertEquals(60, ambientFpsForIdle(60, idle = false))
+        assertEquals(4, ambientFpsForIdle(120, idle = true))
+        assertEquals(4, ambientFpsForIdle(30, idle = true))
+        assertEquals(4, ambientFpsForIdle(4, idle = true))
+    }
+
+    @Test
+    fun lightThemeUsesStrongerAmbientColorsAndAlphaWithoutLosingContrast() {
+        assertTrue(isLightSurfaceColor(Color.White))
+        assertFalse(isLightSurfaceColor(Color.Black))
+        assertEquals(0.05f, ambientDrawAlpha(0.05f, lightSurface = false), 0.0001f)
+        assertEquals(0.10f, ambientDrawAlpha(0.05f, lightSurface = true), 0.0001f)
+        assertEquals(0.12f, ambientDrawAlpha(0.09f, lightSurface = true), 0.0001f)
+        assertTrue(MAX_LIGHT_AMBIENT_ALPHA <= 0.12f)
     }
 
     @Test

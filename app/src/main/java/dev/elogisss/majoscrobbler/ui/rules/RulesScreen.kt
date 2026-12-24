@@ -68,8 +68,8 @@ import dev.elogisss.majoscrobbler.ui.apps.rememberInstalledApps
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
-import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.PagedTabs
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
@@ -155,62 +155,84 @@ fun RulesScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        start = 24.dp,
-                        top = 24.dp,
-                        end = 24.dp,
-                        bottom = 24.dp + bottomInset,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                PageHeader(
-                    title = stringResource(R.string.rules_title),
-                    onBack = onBack,
-                )
+            Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, top = 24.dp, end = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    PageHeader(
+                        title = stringResource(R.string.rules_title),
+                        onBack = onBack,
+                    )
 
-                if (state.savedNotice) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.rules_saved),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(16.dp),
-                        )
+                    if (state.savedNotice) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.rules_saved),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
                     }
                 }
 
-                RulesTabSelector(selected = selectedTab, onSelect = { selectedTab = it })
-                when (selectedTab) {
-                    RulesTab.RULES -> RulesListTab(
-                        rules = state.config.rules,
-                        installedApps = installedInfos,
-                        onAdd = { viewModel.openNewRule(RuleType.REPLACEMENT) },
-                        onEdit = viewModel::openEditRule,
-                        onToggleEnabled = viewModel::toggleRuleEnabled,
-                        onMove = viewModel::moveRule,
-                        onRequestDelete = { pendingDeleteId = it },
-                    )
+                PagedTabs(
+                    tabs = RulesTab.entries.map { tab ->
+                        stringResource(
+                            when (tab) {
+                                RulesTab.RULES -> R.string.rules_tab_rules
+                                RulesTab.PRESETS -> R.string.rules_tab_presets
+                                RulesTab.TESTER -> R.string.rules_tab_tester
+                            },
+                        )
+                    },
+                    selectedIndex = selectedTab.ordinal,
+                    onSelect = { selectedTab = RulesTab.entries[it] },
+                    statePrefix = "rules",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(start = 24.dp, top = 16.dp, end = 24.dp),
+                ) { page ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 24.dp + bottomInset),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        when (RulesTab.entries[page]) {
+                            RulesTab.RULES -> RulesListTab(
+                                rules = state.config.rules,
+                                installedApps = installedInfos,
+                                onAdd = { viewModel.openNewRule(RuleType.REPLACEMENT) },
+                                onEdit = viewModel::openEditRule,
+                                onToggleEnabled = viewModel::toggleRuleEnabled,
+                                onMove = viewModel::moveRule,
+                                onRequestDelete = { pendingDeleteId = it },
+                            )
 
-                    RulesTab.PRESETS -> PresetsTab(
-                        rules = state.config.rules,
-                        onTogglePreset = viewModel::togglePreset,
-                    )
+                            RulesTab.PRESETS -> PresetsTab(
+                                rules = state.config.rules,
+                                onTogglePreset = viewModel::togglePreset,
+                            )
 
-                    RulesTab.TESTER -> TesterTab(
-                        state = state,
-                        appsState = appsHandle.state,
-                        installedApps = installedInfos,
-                        onReloadApps = appsHandle.reload,
-                        viewModel = viewModel,
-                    )
+                            RulesTab.TESTER -> TesterTab(
+                                state = state,
+                                appsState = appsHandle.state,
+                                installedApps = installedInfos,
+                                onReloadApps = appsHandle.reload,
+                                viewModel = viewModel,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -481,27 +503,6 @@ private fun TesterTab(
 }
 
 private enum class RulesTab { RULES, PRESETS, TESTER }
-
-@Composable
-private fun RulesTabSelector(
-    selected: RulesTab,
-    onSelect: (RulesTab) -> Unit,
-) {
-    val tabs = RulesTab.entries
-    OptionToggleGroup(
-        labels = tabs.map { tab ->
-            stringResource(
-                when (tab) {
-                    RulesTab.RULES -> R.string.rules_tab_rules
-                    RulesTab.PRESETS -> R.string.rules_tab_presets
-                    RulesTab.TESTER -> R.string.rules_tab_tester
-                },
-            )
-        },
-        selectedIndex = tabs.indexOf(selected),
-        onSelect = { index -> onSelect(tabs[index]) },
-    )
-}
 
 private fun ruleIcon(rule: ScrobbleRule): ImageVector = when (rule) {
     is ScrobbleRule.Replacement -> Icons.Filled.Edit

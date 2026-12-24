@@ -33,6 +33,24 @@ class CapsuleNavBarTest {
     }
 
     @Test
+    fun pillGeometryFollowsContinuousPagerPositionAndFarJumps() {
+        val sizes = listOf(48f, 80f, 48f, 60f)
+        val spacing = 4f
+        val atZero = interpolatedPillGeometry(0f, sizes, spacing)
+        assertEquals(0f, atZero.start, 0.0001f)
+        assertEquals(48f, atZero.size, 0.0001f)
+        val half = interpolatedPillGeometry(0.5f, sizes, spacing)
+        // start del índice 1 = 48 + 4 = 52; a mitad entre 0 y 52 -> 26.
+        assertEquals(26f, half.start, 0.0001f)
+        assertEquals(64f, half.size, 0.0001f)
+        val atThree = interpolatedPillGeometry(3f, sizes, spacing)
+        assertEquals(48f + 4f + 80f + 4f + 48f + 4f, atThree.start, 0.0001f)
+        assertEquals(60f, atThree.size, 0.0001f)
+        // Salto lejano (snap de 0 a 3) cae exactamente en la pestaña destino.
+        assertEquals(atThree, interpolatedPillGeometry(3f, sizes, spacing))
+    }
+
+    @Test
     fun activeOnlyUsesWidestLabelAsWorstCase() {
         val labels = listOf(60.dp, 20.dp, 20.dp, 20.dp)
         val small = listOf(40.dp, 40.dp, 40.dp, 40.dp)

@@ -2,6 +2,8 @@ package dev.elogisss.majoscrobbler.ui.nav
 
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
+import dev.elogisss.majoscrobbler.ui.nav.MainNavLayout
+import dev.elogisss.majoscrobbler.ui.nav.mainPagerUserScrollEnabled
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,5 +53,13 @@ class MainNavLayoutTest {
         assertTrue(shouldShowMainNavigation(portrait = true, onSettingsTab = false, settingsInSubmenu = true))
         assertTrue(shouldShowMainNavigation(portrait = false, onSettingsTab = true, settingsInSubmenu = true))
         assertTrue(shouldShowMainNavigation(portrait = false, onSettingsTab = true, settingsInSubmenu = false))
+    }
+
+    @Test
+    fun mainPagerSwipeBlockedOnlyInsideSettingsSubmenu() {
+        assertTrue(mainPagerUserScrollEnabled(NavRoutes.HOME, settingsInSubmenu = true))
+        assertTrue(mainPagerUserScrollEnabled(NavRoutes.CHARTS, settingsInSubmenu = true))
+        assertTrue(mainPagerUserScrollEnabled(NavRoutes.SETTINGS, settingsInSubmenu = false))
+        assertTrue(!mainPagerUserScrollEnabled(NavRoutes.SETTINGS, settingsInSubmenu = true))
     }
 }

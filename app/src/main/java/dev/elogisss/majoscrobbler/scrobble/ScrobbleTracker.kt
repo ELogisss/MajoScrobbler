@@ -88,6 +88,7 @@ class ScrobbleTracker(
     )
 
     private var session: Session? = null
+    private var awaitingLocalResync: Boolean = false
 
     val isActive: Boolean get() = session != null
     val playedMs: Long get() = session?.playedMs ?: 0L
@@ -105,15 +106,27 @@ class ScrobbleTracker(
     ): CompletedPlay? {
         val current = session
         if (current == null) {
+            awaitingLocalResync = false
             startSession(track, positionMs, isPlaying, playbackSpeed, atEpochMillis)
             return null
         }
         if (!sameTrack(current.track, track)) {
+            awaitingLocalResync = false
             val completed = finishCurrent(atEpochMillis)
             startSession(track, positionMs, isPlaying, playbackSpeed, atEpochMillis)
             return completed
         }
         current.track = track
+        if (awaitingLocalResync) {
+            // Tras ignorar reproducción remota (PC/Cast) no se acredita el salto de posición:
+            // se toma la nueva posición local como línea base sin sumar el tiempo remoto.
+            awaitingLocalResync = false
+            current.lastPositionMs = positionMs
+            current.lastObservedAtMs = atEpochMillis
+            current.lastIsPlaying = isPlaying
+            current.lastPlaybackSpeed = playbackSpeed
+            return maybeEmit(current)
+        }
         if (isRepeatRestart(current, positionMs)) {
             val completed = finishCurrent(atEpochMillis)
             startSession(track, positionMs, isPlaying, playbackSpeed, atEpochMillis)
@@ -172,7 +185,25 @@ class ScrobbleTracker(
     }
 
     /** Cierra la sesión actual (p. ej. al parar la reproducción). */
-    fun onStopped(atEpochMillis: Long? = null): CompletedPlay? = finishCurrent(atEpochMillis)
+    fun onStopped(atEpochMillis: Long? = null): CompletedPlay? {
+        awaitingLocalResync = false
+        return finishCurrent(atEpochMillis)
+    }
+
+    /**
+     * La sesión pasó a reproducirse en otro dispositivo (PC, Cast) y se ignora: acredita solo
+     * el tiempo local hasta ahora, pausa la acumulación y espera a que vuelva a ser local para
+     * resincronizar la posición sin contar el tiempo remoto.
+     */
+    fun onIgnoredRemote(atEpochMillis: Long): CompletedPlay? {
+        val current = session ?: return null
+        creditClock(current, atEpochMillis)
+        current.lastObservedAtMs = atEpochMillis
+        current.lastIsPlaying = false
+        current.lastPlaybackSpeed = 0f
+        awaitingLocalResync = true
+        return maybeEmit(current)
+    }
 
     /**
      * Tiempo que falta para alcanzar el umbral si la sesión sigue reproduciendo sin eventos.
@@ -200,6 +231,7 @@ class ScrobbleTracker(
     /** Olvida la sesión actual sin emitir nada. */
     fun reset() {
         session = null
+        awaitingLocalResync = false
     }
 
     private fun startSession(
@@ -209,6 +241,7 @@ class ScrobbleTracker(
         playbackSpeed: Float,
         atEpochMillis: Long,
     ) {
+        awaitingLocalResync = false
         session = Session(
             track = track,
             startedAtEpochMillis = atEpochMillis,
@@ -226,6 +259,7 @@ class ScrobbleTracker(
         if (atEpochMillis != null) creditClock(current, atEpochMillis)
         val completed = maybeEmit(current)
         session = null
+        awaitingLocalResync = false
         return completed
     }
 

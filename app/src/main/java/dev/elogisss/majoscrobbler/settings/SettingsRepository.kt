@@ -25,6 +25,7 @@ const val DEFAULT_MIN_TRACK_DURATION_SECONDS: Int = 30
 const val DEFAULT_HOME_PULSE_PERIOD: String = "MONTH"
 const val DEFAULT_CHART_PERIOD: String = "WEEK"
 const val DEFAULT_CHART_ENTITY: String = "ARTISTS"
+const val DEFAULT_IGNORE_REMOTE_PLAYBACK: Boolean = true
 
 val ChartPeriodNames: List<String> = listOf("WEEK", "MONTH", "YEAR", "ALL")
 val ChartEntityNames: List<String> = listOf("ARTISTS", "ALBUMS", "TRACKS")
@@ -50,6 +51,7 @@ data class SettingsPreferences(
     val externalImagesEnabled: Boolean = false,
     val scrobbleFraction: Double = DEFAULT_SCROBBLE_FRACTION,
     val minTrackDurationSeconds: Int = DEFAULT_MIN_TRACK_DURATION_SECONDS,
+    val ignoreRemotePlayback: Boolean = DEFAULT_IGNORE_REMOTE_PLAYBACK,
 )
 
 /** Ajustes de servidor, scrobbling, pantallas y secretos cifrados (DataStore + Keystore). */
@@ -131,6 +133,11 @@ class SettingsRepository(
         prefs[KEY_EXTERNAL_IMAGES] ?: false
     }
 
+    /** Ignora reproducción remota (Spotify Connect, Cast): no cuenta ni envía nada. */
+    val ignoreRemotePlayback: Flow<Boolean> = appContext.settingsDataStore.data.map { prefs ->
+        prefs[KEY_IGNORE_REMOTE_PLAYBACK] ?: DEFAULT_IGNORE_REMOTE_PLAYBACK
+    }
+
     /**
      * Todas las preferencias que muestra Ajustes en una sola suscripción a DataStore y una sola
      * emisión por cambio, para evitar varias recomposiciones encadenadas al entrar en la pantalla.
@@ -147,8 +154,12 @@ class SettingsRepository(
             minTrackDurationSeconds = sanitizeMinTrackDurationSeconds(
                 prefs[KEY_MIN_TRACK_DURATION_SECONDS] ?: DEFAULT_MIN_TRACK_DURATION_SECONDS,
             ),
+            ignoreRemotePlayback = prefs[KEY_IGNORE_REMOTE_PLAYBACK]
+                ?: DEFAULT_IGNORE_REMOTE_PLAYBACK,
         )
     }
+
+    suspend fun loadIgnoreRemotePlayback(): Boolean = ignoreRemotePlayback.first()
 
     suspend fun loadExternalImagesEnabled(): Boolean =
         externalImagesEnabled.first()
@@ -174,6 +185,12 @@ class SettingsRepository(
     suspend fun setMinTrackDurationSeconds(value: Int) {
         appContext.settingsDataStore.edit { prefs ->
             prefs[KEY_MIN_TRACK_DURATION_SECONDS] = sanitizeMinTrackDurationSeconds(value)
+        }
+    }
+
+    suspend fun setIgnoreRemotePlayback(enabled: Boolean) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_IGNORE_REMOTE_PLAYBACK] = enabled
         }
     }
 
@@ -402,5 +419,6 @@ class SettingsRepository(
         val KEY_CHART_PERIOD = stringPreferencesKey("chart_period")
         val KEY_CHART_ENTITY = stringPreferencesKey("chart_entity")
         val KEY_EXTERNAL_IMAGES = booleanPreferencesKey("external_images")
+        val KEY_IGNORE_REMOTE_PLAYBACK = booleanPreferencesKey("ignore_remote_playback")
     }
 }

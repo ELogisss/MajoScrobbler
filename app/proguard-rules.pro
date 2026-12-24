@@ -21,11 +21,15 @@
 -keep @androidx.room.Dao interface * { *; }
 -keep class dev.elogisss.majoscrobbler.data.** { *; }
 
-# SnakeYAML: solo las clases de entrada que usa la app
+# SnakeYAML: clases de entrada y clases cuyo <clinit> usa Class.getPackage().getName().
+# R8 las movió al paquete raíz y en Android getPackage() devuelve null para clases sin
+# paquete -> ExceptionInInitializerError al crear SafeConstructor/Yaml al guardar reglas.
 -keep class org.yaml.snakeyaml.Yaml { public *; }
 -keep class org.yaml.snakeyaml.LoaderOptions { *; }
 -keep class org.yaml.snakeyaml.DumperOptions { *; }
 -keep class org.yaml.snakeyaml.constructor.SafeConstructor { *; }
+-keep class org.yaml.snakeyaml.TypeDescription { *; }
+-keep class org.yaml.snakeyaml.introspector.PropertySubstitute { *; }
 -dontwarn java.beans.BeanInfo
 -dontwarn java.beans.FeatureDescriptor
 -dontwarn java.beans.IntrospectionException

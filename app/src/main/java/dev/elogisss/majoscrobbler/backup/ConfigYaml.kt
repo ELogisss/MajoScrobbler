@@ -7,6 +7,13 @@ import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
+import dev.elogisss.majoscrobbler.appearance.HapticStrength
+import dev.elogisss.majoscrobbler.appearance.MAX_AMBIENT_FPS
+import dev.elogisss.majoscrobbler.appearance.MAX_DENSITY_SCALE
+import dev.elogisss.majoscrobbler.appearance.MAX_TEXT_SCALE
+import dev.elogisss.majoscrobbler.appearance.MIN_AMBIENT_FPS
+import dev.elogisss.majoscrobbler.appearance.MIN_DENSITY_SCALE
+import dev.elogisss.majoscrobbler.appearance.MIN_TEXT_SCALE
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
@@ -34,8 +41,8 @@ data class AppearanceOverrides(
     val colorMode: ColorMode? = null,
     val themeMode: ThemeMode? = null,
     val shapeIntensity: ShapeIntensity? = null,
-    val density: DensityLevel? = null,
-    val textSize: TextSize? = null,
+    val densityScale: Float? = null,
+    val textScale: Float? = null,
     val motionStyle: MotionStyle? = null,
     val navBarStyle: NavBarStyle? = null,
     val navBarTone: NavBarTone? = null,
@@ -53,13 +60,15 @@ data class AppearanceOverrides(
     val ambientSway: Float? = null,
     val snowflakeDropSpeed: Float? = null,
     val snowflakeStyle: SnowflakeStyle? = null,
+    val hapticStrength: HapticStrength? = null,
+    val ambientFps: Int? = null,
 ) {
     fun applyTo(base: AppearanceOptions): AppearanceOptions = AppearanceOptions(
         colorMode = colorMode ?: base.colorMode,
         themeMode = themeMode ?: base.themeMode,
         shapeIntensity = shapeIntensity ?: base.shapeIntensity,
-        density = density ?: base.density,
-        textSize = textSize ?: base.textSize,
+        densityScale = densityScale ?: base.densityScale,
+        textScale = textScale ?: base.textScale,
         motionStyle = motionStyle ?: base.motionStyle,
         navBarStyle = navBarStyle ?: base.navBarStyle,
         navBarTone = navBarTone ?: base.navBarTone,
@@ -77,6 +86,8 @@ data class AppearanceOverrides(
         ambientSway = ambientSway ?: base.ambientSway,
         snowflakeDropSpeed = snowflakeDropSpeed ?: base.snowflakeDropSpeed,
         snowflakeStyle = snowflakeStyle ?: base.snowflakeStyle,
+        hapticStrength = hapticStrength ?: base.hapticStrength,
+        ambientFps = ambientFps ?: base.ambientFps,
     )
 }
 
@@ -150,8 +161,8 @@ object ConfigYaml {
                 "color" to appearance.colorMode.yamlName,
                 "theme" to appearance.themeMode.yamlName,
                 "shapes" to appearance.shapeIntensity.yamlName,
-                "density" to appearance.density.yamlName,
-                "text_size" to appearance.textSize.yamlName,
+                "density_scale" to appearance.densityScale,
+                "text_scale" to appearance.textScale,
                 "motion" to appearance.motionStyle.yamlName,
                 "nav_bar" to appearance.navBarStyle.yamlName,
                 "nav_tone" to appearance.navBarTone.yamlName,
@@ -169,6 +180,8 @@ object ConfigYaml {
                 "ambient_sway" to appearance.ambientSway,
                 "snowflake_drop_speed" to appearance.snowflakeDropSpeed,
                 "snowflake_style" to appearance.snowflakeStyle.yamlName,
+                "haptics" to appearance.hapticStrength.yamlName,
+                "ambient_fps" to appearance.ambientFps,
             )
         }
         return dumper.dump(root)
@@ -323,8 +336,8 @@ object ConfigYaml {
         val colorRaw = map["color"].asStringOrNull()
         val themeRaw = map["theme"].asStringOrNull()
         val shapesRaw = map["shapes"].asStringOrNull()
-        val densityRaw = map["density"].asStringOrNull()
-        val textSizeRaw = map["text_size"].asStringOrNull()
+        val legacyDensityRaw = map["density"].asStringOrNull()
+        val legacyTextSizeRaw = map["text_size"].asStringOrNull()
         val motionRaw = map["motion"].asStringOrNull()
         val navBarRaw = map["nav_bar"].asStringOrNull()
         val navToneRaw = map["nav_tone"].asStringOrNull()
@@ -369,6 +382,16 @@ object ConfigYaml {
             return value.toInt()
         }
         val ambientFigureCountRaw = parseIntInRange("ambient_figures", 1..10, "Cantidad de figuras")
+        val densityScaleRaw = parseFloatInRange(
+            "density_scale",
+            MIN_DENSITY_SCALE..MAX_DENSITY_SCALE,
+            "Densidad de la interfaz",
+        )
+        val textScaleRaw = parseFloatInRange(
+            "text_scale",
+            MIN_TEXT_SCALE..MAX_TEXT_SCALE,
+            "Tamaño del texto",
+        )
         val snowflakeMultiplierRaw = parseFloatInRange("snowflake_multiplier", 0.1f..2f, "Multiplicador de copos")
         val ambientScaleRaw = parseFloatInRange("ambient_scale", 0.5f..2f, "Tamaño del fondo")
         val ambientOpacityRaw = parseFloatInRange("ambient_opacity", 0.02f..0.10f, "Opacidad del fondo")
@@ -377,6 +400,8 @@ object ConfigYaml {
         val ambientSwayRaw = parseFloatInRange("ambient_sway", 0f..2f, "Balanceo")
         val snowflakeDropSpeedRaw = parseFloatInRange("snowflake_drop_speed", 0.5f..2f, "Velocidad de caída")
         val snowflakeStyleRaw = map["snowflake_style"].asStringOrNull()
+        val hapticStrengthRaw = map["haptics"].asStringOrNull()
+        val ambientFpsRaw = parseIntInRange("ambient_fps", MIN_AMBIENT_FPS..MAX_AMBIENT_FPS, "FPS del fondo")
         if (numericError != null) return AppearanceParse.Error(numericError!!)
 
         val color = colorRaw?.let {
@@ -391,12 +416,12 @@ object ConfigYaml {
             ShapeIntensity.fromYaml(it)
                 ?: return AppearanceParse.Error("Intensidad de formas desconocida: `$it`")
         }
-        val density = densityRaw?.let {
-            DensityLevel.fromYaml(it)
+        val densityScale = densityScaleRaw ?: legacyDensityRaw?.let {
+            DensityLevel.fromYaml(it)?.scale
                 ?: return AppearanceParse.Error("Densidad de apariencia desconocida: `$it`")
         }
-        val textSize = textSizeRaw?.let {
-            TextSize.fromYaml(it)
+        val textScale = textScaleRaw ?: legacyTextSizeRaw?.let {
+            TextSize.fromYaml(it)?.scale
                 ?: return AppearanceParse.Error("Tamaño de texto desconocido: `$it`")
         }
         val motion = motionRaw?.let {
@@ -432,13 +457,17 @@ object ConfigYaml {
             SnowflakeStyle.fromYaml(it)
                 ?: return AppearanceParse.Error("Estilo de copo desconocido: `$it`")
         }
+        val hapticStrength = hapticStrengthRaw?.let {
+            HapticStrength.fromYaml(it)
+                ?: return AppearanceParse.Error("Vibración desconocida: `$it`")
+        }
 
         val overrides = AppearanceOverrides(
             colorMode = color,
             themeMode = theme,
             shapeIntensity = shapes,
-            density = density,
-            textSize = textSize,
+            densityScale = densityScale,
+            textScale = textScale,
             motionStyle = motion,
             navBarStyle = navBarStyle,
             navBarTone = navBarTone,
@@ -456,6 +485,8 @@ object ConfigYaml {
             ambientSway = ambientSwayRaw,
             snowflakeDropSpeed = snowflakeDropSpeedRaw,
             snowflakeStyle = snowflakeStyle,
+            hapticStrength = hapticStrength,
+            ambientFps = ambientFpsRaw,
         )
         val defaults = AppearanceOptions()
         return AppearanceParse.Ok(
