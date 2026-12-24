@@ -646,14 +646,6 @@ fun SettingsScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(overlayTarget) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            event.changes.forEach { it.consume() }
-                                        }
-                                    }
-                                }
                                 .graphicsLayer {
                                     translationY = if (isExpressiveMotion) {
                                         settingsOverlayOffsetY(overlayProgress.value, size.height)
