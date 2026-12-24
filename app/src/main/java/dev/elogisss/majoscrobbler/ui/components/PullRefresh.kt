@@ -96,7 +96,7 @@ private val RefreshIndicatorSize = 48.dp
 private val RefreshOverscroll = 36.dp
 
 /** Las recargas son muy rápidas: se mantiene el indicador lo suficiente para ver las formas. */
-private const val MIN_REFRESH_VISIBLE_MS = 900L
+private const val MIN_REFRESH_VISIBLE_MS = 600L
 private const val FULL_TURN_DEGREES = 360f
 
 /** Factores del rebote inercial al sobrepasar el centro y al soltar. */
@@ -194,6 +194,7 @@ fun PathPullToRefreshBox(
     var dragVelocityY by remember { mutableFloatStateOf(0f) }
     var pointerY by remember { mutableFloatStateOf(0f) }
     var centerPullY by remember { mutableFloatStateOf(Float.NaN) }
+    var dragging by remember { mutableStateOf(false) }
     var releaseStartPx by remember { mutableFloatStateOf(0f) }
     var releaseVelocityPx by remember { mutableFloatStateOf(0f) }
     var releaseInProgress by remember { mutableStateOf(false) }
@@ -270,6 +271,7 @@ fun PathPullToRefreshBox(
                                 lastMoveUptime = change.uptimeMillis
                                 pointerY = change.position.y
                                 dragVelocityY = 0f
+                                dragging = true
                                 tracker = VelocityTracker().also {
                                     it.addPosition(change.uptimeMillis, change.position)
                                 }
@@ -301,6 +303,7 @@ fun PathPullToRefreshBox(
                                     dragVelocityY = 0f
                                 }
                             }
+                            dragging = false
                             tracker = null
                             activePointer = null
                         }
@@ -326,6 +329,10 @@ fun PathPullToRefreshBox(
                         releaseStartPx = 0f
                         releaseVelocityPx = 0f
                     }
+                    // El arrastre terminó al soltar: al volver a la cabecera debe salir del centro,
+                    // sin conservar el desplazamiento lateral del último empuje.
+                    centerPullY = Float.NaN
+                    dragVelocityY = 0f
                     holding = true
                     onRefresh()
                 },
@@ -348,11 +355,12 @@ fun PathPullToRefreshBox(
                     val overscrollPx = when {
                         !animationsEnabled -> 0f
                         holding -> if (releaseInProgress) settleOffset.value else releaseStartPx
-                        else -> refreshOverscrollOffsetPx(
+                        dragging -> refreshOverscrollOffsetPx(
                             extraPullPx = extraPullPx.value,
                             dragVelocityPxPerSec = dragVelocityY,
                             scalePx = overscrollScalePx,
                         )
+                        else -> 0f
                     }
                     IntOffset(
                         (point.x - overscrollPx - sizePx / 2f).roundToInt(),
