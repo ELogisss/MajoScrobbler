@@ -1,0 +1,125 @@
+package dev.elogisss.majoscrobbler.ui.components
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.width
+import dev.elogisss.majoscrobbler.ui.theme.MajoScrobblerTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PagedTabsTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun rapidTapsInterruptAndFinishAlignedOnLastTab() {
+        composeRule.mainClock.autoAdvance = false
+        var selected by mutableIntStateOf(0)
+        composeRule.setContent {
+            MajoScrobblerTheme {
+                Box(modifier = Modifier.fillMaxSize().testTag("root")) {
+                    PagedTabs(
+                        tabs = listOf("Tab 0", "Tab 1", "Tab 2"),
+                        selectedIndex = selected,
+                        onSelect = { selected = it },
+                        statePrefix = "test",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { page ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("page-$page"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        assertEquals(0, selected)
+        composeRule.onNodeWithTag("page-0").assertIsDisplayed()
+
+        // Secuencia rápida 2 -> 0 -> 1 -> 0 sin esperar a que termine cada animación.
+        composeRule.onNodeWithText("Tab 2").performClick()
+        composeRule.mainClock.advanceTimeBy(5)
+        composeRule.onNodeWithText("Tab 0").performClick()
+        composeRule.mainClock.advanceTimeBy(5)
+        composeRule.onNodeWithText("Tab 1").performClick()
+        composeRule.mainClock.advanceTimeBy(5)
+        composeRule.onNodeWithText("Tab 0").performClick()
+
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+
+        assertEquals(0, selected)
+        composeRule.onNodeWithTag("page-0").assertIsDisplayed()
+        val rootBounds = composeRule.onNodeWithTag("root").getUnclippedBoundsInRoot()
+        val pageBounds = composeRule.onNodeWithTag("page-0").getUnclippedBoundsInRoot()
+        assertEquals(rootBounds.left.value, pageBounds.left.value, 0.5f)
+        assertEquals(rootBounds.width.value, pageBounds.width.value, 0.5f)
+    }
+
+    @Test
+    fun dragAfterProgrammaticSelectionUpdatesSelectionFromFinger() {
+        composeRule.mainClock.autoAdvance = true
+        var selected by mutableIntStateOf(0)
+        val selections = mutableListOf<Int>()
+        composeRule.setContent {
+            MajoScrobblerTheme {
+                PagedTabs(
+                    tabs = listOf("Tab 0", "Tab 1", "Tab 2"),
+                    selectedIndex = selected,
+                    onSelect = {
+                        selected = it
+                        selections += it
+                    },
+                    statePrefix = "drag",
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("page-$page"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Cambio externo (programático): anima sin publicar selección de gesto.
+        selected = 2
+        composeRule.mainClock.advanceTimeBy(80)
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), selections)
+
+        // El dedo arrastra hasta la página anterior; al asentar, la selección viene del gesto.
+        composeRule.onNodeWithTag("page-2").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(1), selections)
+        assertEquals(1, selected)
+        composeRule.onNodeWithTag("page-1").assertIsDisplayed()
+    }
+}

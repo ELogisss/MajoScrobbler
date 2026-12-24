@@ -1,6 +1,8 @@
 package dev.elogisss.majoscrobbler.appearance
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -14,18 +16,22 @@ import kotlinx.coroutines.flow.map
 private val Context.appearanceDataStore by preferencesDataStore(name = "appearance")
 
 /** Persiste las opciones de apariencia en DataStore y las expone como Flow. */
-class AppearanceRepository(context: Context) {
-    private val appContext = context.applicationContext
-
-    val options: Flow<AppearanceOptions> = appContext.appearanceDataStore.data.map(::toOptions)
+class AppearanceRepository(
+    context: Context,
+    private val dataStore: DataStore<Preferences> = context.applicationContext.appearanceDataStore,
+) {
+    val options: Flow<AppearanceOptions> = dataStore.data.map(::toOptions)
 
     suspend fun update(options: AppearanceOptions) {
-        appContext.appearanceDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[KEY_COLOR] = options.colorMode.yamlName
             prefs[KEY_THEME] = options.themeMode.yamlName
             prefs[KEY_SHAPES] = options.shapeIntensity.yamlName
             prefs[KEY_DENSITY_SCALE] = sanitizeDensityScale(options.densityScale)
             prefs[KEY_TEXT_SCALE] = sanitizeTextScale(options.textScale)
+            // Importar YAML o actualizar opciones completas cuenta como valor elegido por el
+            // usuario: el ajuste automático nunca lo sobrescribirá.
+            prefs[KEY_TEXT_SCALE_USER_SET] = true
             prefs.remove(KEY_LEGACY_DENSITY)
             prefs.remove(KEY_LEGACY_TEXT_SIZE)
             prefs[KEY_MOTION] = options.motionStyle.yamlName
@@ -52,108 +58,146 @@ class AppearanceRepository(context: Context) {
     }
 
     suspend fun setColorMode(mode: ColorMode) {
-        appContext.appearanceDataStore.edit { it[KEY_COLOR] = mode.yamlName }
+        dataStore.edit { it[KEY_COLOR] = mode.yamlName }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        appContext.appearanceDataStore.edit { it[KEY_THEME] = mode.yamlName }
+        dataStore.edit { it[KEY_THEME] = mode.yamlName }
     }
 
     suspend fun setShapeIntensity(intensity: ShapeIntensity) {
-        appContext.appearanceDataStore.edit { it[KEY_SHAPES] = intensity.yamlName }
+        dataStore.edit { it[KEY_SHAPES] = intensity.yamlName }
     }
 
     suspend fun setDensityScale(scale: Float) {
-        appContext.appearanceDataStore.edit {
+        dataStore.edit {
             it[KEY_DENSITY_SCALE] = sanitizeDensityScale(scale)
             it.remove(KEY_LEGACY_DENSITY)
         }
     }
 
     suspend fun setTextScale(scale: Float) {
-        appContext.appearanceDataStore.edit {
+        dataStore.edit {
             it[KEY_TEXT_SCALE] = sanitizeTextScale(scale)
+            it[KEY_TEXT_SCALE_USER_SET] = true
             it.remove(KEY_LEGACY_TEXT_SIZE)
         }
     }
 
+    /**
+     * Estado previo al ajuste automático de texto. [existingCustomScale] solo es no nulo si el
+     * usuario ya tocó el tamaño de texto o lo importó desde YAML.
+     */
+    suspend fun textScaleInitializationState(): TextScaleInitializationState {
+        val prefs = dataStore.data.first()
+        val initialized = prefs.contains(KEY_RECOMMENDED_TEXT_SCALE)
+        val legacyScale = TextSize.fromYaml(prefs[KEY_LEGACY_TEXT_SIZE])?.scale
+        val storedScale = prefs[KEY_TEXT_SCALE]?.let(::sanitizeTextScale) ?: legacyScale
+        val hasCustomValue = prefs[KEY_TEXT_SCALE_USER_SET] == true ||
+            prefs.contains(KEY_TEXT_SCALE) ||
+            legacyScale != null
+        return TextScaleInitializationState(
+            initialized = initialized,
+            existingCustomScale = storedScale?.takeIf { hasCustomValue },
+        )
+    }
+
+    /**
+     * Guarda la recomendación una sola vez. No sobrescribe un valor manual/YAML; si el ajuste
+     * seguía sin tocar, aplica la escala recomendada.
+     */
+    suspend fun initializeRecommendedTextScale(recommendation: TextScaleRecommendation) {
+        dataStore.edit { prefs ->
+            if (!prefs.contains(KEY_RECOMMENDED_TEXT_SCALE)) {
+                val recommended = sanitizeTextScale(recommendation.recommendedTextScale)
+                prefs[KEY_RECOMMENDED_TEXT_SCALE] = recommended
+                val hasCustomValue = prefs[KEY_TEXT_SCALE_USER_SET] == true ||
+                    prefs.contains(KEY_TEXT_SCALE) ||
+                    prefs.contains(KEY_LEGACY_TEXT_SIZE)
+                if (recommendation.appliesToCurrentSetting && !hasCustomValue) {
+                    prefs[KEY_TEXT_SCALE] = sanitizeTextScale(recommendation.textScale)
+                }
+            }
+        }
+    }
+
     suspend fun setMotionStyle(style: MotionStyle) {
-        appContext.appearanceDataStore.edit { it[KEY_MOTION] = style.yamlName }
+        dataStore.edit { it[KEY_MOTION] = style.yamlName }
     }
 
     suspend fun setNavBarStyle(style: NavBarStyle) {
-        appContext.appearanceDataStore.edit { it[KEY_NAV_BAR_STYLE] = style.yamlName }
+        dataStore.edit { it[KEY_NAV_BAR_STYLE] = style.yamlName }
     }
 
     suspend fun setNavBarTone(tone: NavBarTone) {
-        appContext.appearanceDataStore.edit { it[KEY_NAV_BAR_TONE] = tone.yamlName }
+        dataStore.edit { it[KEY_NAV_BAR_TONE] = tone.yamlName }
     }
 
     suspend fun setTabLabelMode(mode: TabLabelMode) {
-        appContext.appearanceDataStore.edit { it[KEY_TAB_LABEL_MODE] = mode.yamlName }
+        dataStore.edit { it[KEY_TAB_LABEL_MODE] = mode.yamlName }
     }
 
     suspend fun setHideNavOnScroll(hide: Boolean) {
-        appContext.appearanceDataStore.edit { it[KEY_HIDE_NAV_ON_SCROLL] = hide }
+        dataStore.edit { it[KEY_HIDE_NAV_ON_SCROLL] = hide }
     }
 
     suspend fun setAmbientBackground(ambient: AmbientBackground) {
-        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_BACKGROUND] = ambient.yamlName }
+        dataStore.edit { it[KEY_AMBIENT_BACKGROUND] = ambient.yamlName }
     }
 
     suspend fun setAmbientSpeed(speed: AmbientSpeed) {
-        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_SPEED] = speed.yamlName }
+        dataStore.edit { it[KEY_AMBIENT_SPEED] = speed.yamlName }
     }
 
     suspend fun setFestiveMode(mode: FestiveMode) {
-        appContext.appearanceDataStore.edit {
+        dataStore.edit {
             it[KEY_FESTIVE_MODE] = mode.yamlName
             it.remove(KEY_LEGACY_FESTIVE_MODE)
         }
     }
 
     suspend fun setAmbientFigureCount(count: Int) {
-        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_FIGURES] = count }
+        dataStore.edit { it[KEY_AMBIENT_FIGURES] = count }
     }
 
     suspend fun setSnowflakeMultiplier(multiplier: Float) {
-        appContext.appearanceDataStore.edit { it[KEY_SNOWFLAKE_MULTIPLIER] = multiplier }
+        dataStore.edit { it[KEY_SNOWFLAKE_MULTIPLIER] = multiplier }
     }
 
     suspend fun setAmbientScale(scale: Float) {
-        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_SCALE] = scale }
+        dataStore.edit { it[KEY_AMBIENT_SCALE] = scale }
     }
 
     suspend fun setAmbientOpacity(opacity: Float) {
-        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_OPACITY] = opacity }
+        dataStore.edit { it[KEY_AMBIENT_OPACITY] = opacity }
     }
 
     suspend fun setAmbientRotationSpeed(speed: Float) {
-        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_ROTATION_SPEED] = speed }
+        dataStore.edit { it[KEY_AMBIENT_ROTATION_SPEED] = speed }
     }
 
     suspend fun setAmbientRotationDirection(direction: AmbientRotationDirection) {
-        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_ROTATION_DIRECTION] = direction.yamlName }
+        dataStore.edit { it[KEY_AMBIENT_ROTATION_DIRECTION] = direction.yamlName }
     }
 
     suspend fun setAmbientSway(sway: Float) {
-        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_SWAY] = sway }
+        dataStore.edit { it[KEY_AMBIENT_SWAY] = sway }
     }
 
     suspend fun setSnowflakeDropSpeed(speed: Float) {
-        appContext.appearanceDataStore.edit { it[KEY_SNOWFLAKE_DROP_SPEED] = speed }
+        dataStore.edit { it[KEY_SNOWFLAKE_DROP_SPEED] = speed }
     }
 
     suspend fun setSnowflakeStyle(style: SnowflakeStyle) {
-        appContext.appearanceDataStore.edit { it[KEY_SNOWFLAKE_STYLE] = style.yamlName }
+        dataStore.edit { it[KEY_SNOWFLAKE_STYLE] = style.yamlName }
     }
 
     suspend fun setHapticStrength(strength: HapticStrength) {
-        appContext.appearanceDataStore.edit { it[KEY_HAPTIC_STRENGTH] = strength.yamlName }
+        dataStore.edit { it[KEY_HAPTIC_STRENGTH] = strength.yamlName }
     }
 
     suspend fun setAmbientFps(fps: Int) {
-        appContext.appearanceDataStore.edit { it[KEY_AMBIENT_FPS] = sanitizeAmbientFps(fps) }
+        dataStore.edit { it[KEY_AMBIENT_FPS] = sanitizeAmbientFps(fps) }
     }
 
     suspend fun current(): AppearanceOptions = options.first()
@@ -182,6 +226,9 @@ class AppearanceRepository(context: Context) {
                 textScale = prefs[KEY_TEXT_SCALE]?.let(::sanitizeTextScale)
                     ?: legacyTextSize?.scale
                     ?: defaults.textScale,
+                recommendedTextScale = prefs[KEY_RECOMMENDED_TEXT_SCALE]
+                    ?.let(::sanitizeTextScale)
+                    ?: defaults.recommendedTextScale,
                 motionStyle = MotionStyle.fromYaml(prefs[KEY_MOTION]) ?: defaults.motionStyle,
                 navBarStyle = NavBarStyle.fromYaml(prefs[KEY_NAV_BAR_STYLE]) ?: defaults.navBarStyle,
                 navBarTone = NavBarTone.fromYaml(prefs[KEY_NAV_BAR_TONE]) ?: defaults.navBarTone,
@@ -214,6 +261,8 @@ class AppearanceRepository(context: Context) {
         private val KEY_SHAPES = stringPreferencesKey("shape_intensity")
         private val KEY_DENSITY_SCALE = floatPreferencesKey("density_scale")
         private val KEY_TEXT_SCALE = floatPreferencesKey("text_scale")
+        private val KEY_RECOMMENDED_TEXT_SCALE = floatPreferencesKey("recommended_text_scale")
+        private val KEY_TEXT_SCALE_USER_SET = booleanPreferencesKey("text_scale_user_set")
         private val KEY_LEGACY_DENSITY = stringPreferencesKey("density")
         private val KEY_LEGACY_TEXT_SIZE = stringPreferencesKey("text_size")
         private val KEY_MOTION = stringPreferencesKey("motion_style")

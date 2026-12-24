@@ -222,6 +222,7 @@ data class AppearanceOptions(
     val shapeIntensity: ShapeIntensity = ShapeIntensity.BALANCED,
     val densityScale: Float = DEFAULT_DENSITY_SCALE,
     val textScale: Float = DEFAULT_TEXT_SCALE,
+    val recommendedTextScale: Float = DEFAULT_TEXT_SCALE,
     val motionStyle: MotionStyle = MotionStyle.EXPRESSIVE,
     val navBarStyle: NavBarStyle = NavBarStyle.CAPSULE,
     val navBarTone: NavBarTone = NavBarTone.TONAL,

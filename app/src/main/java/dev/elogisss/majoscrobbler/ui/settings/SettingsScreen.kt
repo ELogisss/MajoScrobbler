@@ -80,7 +80,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -137,6 +139,8 @@ import dev.elogisss.majoscrobbler.ui.nav.LocalNavBarVisibilityController
 import dev.elogisss.majoscrobbler.ui.nav.NavRoutes
 import dev.elogisss.majoscrobbler.ui.nav.mainTabIndex
 import dev.elogisss.majoscrobbler.ui.nav.settingsBackProgressToOverlay
+import dev.elogisss.majoscrobbler.ui.nav.settingsMainClipTopY
+import dev.elogisss.majoscrobbler.ui.nav.settingsMainFadeAlpha
 import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayMotionSpec
 import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayOffsetY
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
@@ -576,22 +580,53 @@ fun SettingsScreen(
                     } else {
                         overlaySection
                     }
-                    val mainVisible = section == SettingsSection.MAIN
-                    // La pantalla principal nunca sale de composición: su scroll y estado quedan intactos.
-                    // Mientras hay un submenú encima se oculta (alpha 0 + sin semántica) para no
-                    // tapar el fondo ambiental de AppRoot ni dejar accesible la capa de atrás.
+                    // La pantalla principal nunca sale de composición: su scroll y estado quedan
+                    // intactos. Mientras hay un submenú encima se oculta (recorte/alfa leído en
+                    // fase de dibujo) y se bloquean semántica y toque. Al retroceder con gesto
+                    // predictivo se descubre por debajo de `overlayProgress * alto` sin moverla.
                     SettingsPage(
                         titleRes = SettingsSection.MAIN.titleRes,
                         onBack = onBack,
                         bottomInset = bottomInset,
                         scrollState = mainScrollState,
                         modifier = Modifier
-                            .graphicsLayer {
-                                alpha = if (mainVisible) 1f else 0f
-                            }
+                            .then(
+                                if (isExpressiveMotion) {
+                                    Modifier.drawWithContent {
+                                        val clipTop = settingsMainClipTopY(
+                                            overlayProgress = overlayProgress.value,
+                                            heightPx = size.height,
+                                        )
+                                        when {
+                                            clipTop <= 0f -> drawContent()
+                                            clipTop < size.height -> clipRect(
+                                                left = 0f,
+                                                top = clipTop,
+                                                right = size.width,
+                                                bottom = size.height,
+                                            ) {
+                                                this@drawWithContent.drawContent()
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Modifier.graphicsLayer {
+                                        alpha = settingsMainFadeAlpha(overlayProgress.value)
+                                    }
+                                },
+                            )
                             .then(
                                 if (overlayTarget != null) {
-                                    Modifier.clearAndSetSemantics {}
+                                    Modifier
+                                        .clearAndSetSemantics {}
+                                        .pointerInput(overlayTarget) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            }
+                                        }
                                 } else {
                                     Modifier
                                 },
@@ -614,7 +649,8 @@ fun SettingsScreen(
                                 .pointerInput(overlayTarget) {
                                     awaitPointerEventScope {
                                         while (true) {
-                                            awaitPointerEvent()
+                                            val event = awaitPointerEvent()
+                                            event.changes.forEach { it.consume() }
                                         }
                                     }
                                 }

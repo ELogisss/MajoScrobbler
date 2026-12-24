@@ -220,6 +220,7 @@ fun MajoScrobblerNavHost(
                     currentPage = pagerState.currentPage,
                     pendingTarget = pendingTabTarget.value,
                     animationActive = tabAnimationJob.value?.isActive == true,
+                    currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
                 )
             ) {
                 tabAnimationJob.value?.cancel()
