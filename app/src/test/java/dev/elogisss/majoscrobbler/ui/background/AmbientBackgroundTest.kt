@@ -207,6 +207,16 @@ class AmbientBackgroundTest {
     }
 
     @Test
+    fun idleForegroundDropsAmbientTo4FpsAfter30Seconds() {
+        assertEquals(30_000L, AMBIENT_IDLE_TIMEOUT_MS)
+        assertEquals(120, ambientFpsForIdle(120, idle = false))
+        assertEquals(60, ambientFpsForIdle(60, idle = false))
+        assertEquals(4, ambientFpsForIdle(120, idle = true))
+        assertEquals(4, ambientFpsForIdle(30, idle = true))
+        assertEquals(4, ambientFpsForIdle(4, idle = true))
+    }
+
+    @Test
     fun lightThemeUsesStrongerAmbientColorsAndAlphaWithoutLosingContrast() {
         assertTrue(isLightSurfaceColor(Color.White))
         assertFalse(isLightSurfaceColor(Color.Black))

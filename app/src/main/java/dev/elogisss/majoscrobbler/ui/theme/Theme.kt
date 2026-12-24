@@ -41,7 +41,6 @@ import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
-import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import dev.elogisss.majoscrobbler.ui.haptics.AppHapticFeedback
 import dev.elogisss.majoscrobbler.ui.haptics.AppHaptics
@@ -112,16 +111,16 @@ fun MajoScrobblerTheme(
     }
 
     val baseDensity = LocalDensity.current
-    val density = remember(baseDensity, options.density, options.textSize) {
+    val density = remember(baseDensity, options.densityScale, options.textScale) {
         Density(
-            density = baseDensity.density * options.density.scale,
-            fontScale = baseDensity.fontScale * options.textSize.scale,
+            density = baseDensity.density * options.densityScale,
+            fontScale = baseDensity.fontScale * options.textScale,
         )
     }
-    // La densidad se multiplica en px: compensamos el mínimo táctil para que en COMPACT
-    // ningún objetivo interactivo baje de 48dp reales (48 / 0.9 ≈ 53.3dp locales).
-    val minimumInteractiveSize = remember(options.density) {
-        48.dp / minOf(1f, options.density.scale)
+    // La densidad se multiplica en px: compensamos el mínimo táctil para que compacta
+    // ningún objetivo interactivo baje de 48dp reales (48 / 0.75 ≈ 64dp locales).
+    val minimumInteractiveSize = remember(options.densityScale) {
+        48.dp / minOf(1f, options.densityScale)
     }
 
     androidx.compose.runtime.CompositionLocalProvider(

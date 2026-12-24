@@ -99,13 +99,11 @@ import dev.elogisss.majoscrobbler.appearance.AmbientBackground
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
-import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
-import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
@@ -118,7 +116,9 @@ import dev.elogisss.majoscrobbler.ui.appearance.OptionSelectorContent
 import dev.elogisss.majoscrobbler.ui.apps.AppSelector
 import dev.elogisss.majoscrobbler.ui.apps.rememberInstalledApps
 import dev.elogisss.majoscrobbler.ui.components.CompactButtonRow
+import dev.elogisss.majoscrobbler.ui.components.ExpressiveSlider
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
+import dev.elogisss.majoscrobbler.ui.components.SliderPreset
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.OptionCard
 import dev.elogisss.majoscrobbler.ui.components.OptionCardGroup
@@ -1444,6 +1444,7 @@ private fun ScrobblingSettingsContent(
             title = stringResource(R.string.settings_scrobble_fraction_label),
             options = fractionOptions,
             selected = linkedFraction,
+            default = 0.5,
             onSelect = viewModel::setScrobbleFraction,
         )
         val durationOptions = listOf(15, 30, 45, 60).map { seconds ->
@@ -1456,6 +1457,7 @@ private fun ScrobblingSettingsContent(
             title = stringResource(R.string.settings_scrobble_duration_label),
             options = durationOptions,
             selected = linkedDuration,
+            default = 30,
             onSelect = viewModel::setMinTrackDurationSeconds,
         )
         Row(
@@ -1495,50 +1497,26 @@ private fun <T> ChoiceSlider(
     title: String,
     options: List<Pair<T, String>>,
     selected: T,
+    default: T,
     onSelect: (T) -> Unit,
 ) {
-    val haptics = rememberAppHaptics()
     val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = options.getOrNull(selectedIndex)?.second.orEmpty(),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        val sliderState = rememberSliderState(
-            value = selectedIndex.toFloat(),
-            steps = (options.size - 2).coerceAtLeast(0),
-            trackRange = 0f..options.lastIndex.toFloat(),
-        )
-        LaunchedEffect(selectedIndex) {
-            sliderState.value = selectedIndex.toFloat()
-        }
-        Slider(
-            state = sliderState,
-            onValueChange = { value ->
-                val index = value.roundToInt().coerceIn(0, options.lastIndex)
-                if (index != selectedIndex) {
-                    haptics.light()
-                    onSelect(options[index].first)
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    val defaultIndex = options.indexOfFirst { it.first == default }.coerceAtLeast(0)
+    val labels = options.map { it.second }
+    ExpressiveSlider(
+        title = title,
+        value = selectedIndex.toFloat(),
+        valueRange = 0f..options.lastIndex.toFloat(),
+        steps = (options.size - 2).coerceAtLeast(0),
+        valueText = options.getOrNull(selectedIndex)?.second.orEmpty(),
+        onValueChange = { value ->
+            val index = value.roundToInt().coerceIn(0, options.lastIndex)
+            if (index != selectedIndex) onSelect(options[index].first)
+        },
+        defaultValue = defaultIndex.toFloat(),
+        tickLabels = labels,
+        presets = labels.mapIndexed { index, label -> SliderPreset(label, index.toFloat()) },
+    )
 }
 
 @Composable
@@ -1727,8 +1705,8 @@ private fun AppearanceSettingsContent(
         onColorModeChange = appearanceViewModel::onColorModeChange,
         onThemeModeChange = appearanceViewModel::onThemeModeChange,
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
-        onDensityChange = appearanceViewModel::onDensityChange,
-        onTextSizeChange = appearanceViewModel::onTextSizeChange,
+        onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
+        onTextScaleChange = appearanceViewModel::onTextScaleChange,
         onMotionStyleChange = appearanceViewModel::onMotionStyleChange,
         onAmbientBackgroundChange = appearanceViewModel::onAmbientBackgroundChange,
         onAmbientSpeedChange = appearanceViewModel::onAmbientSpeedChange,
@@ -1760,8 +1738,8 @@ private fun AmbientSettingsContent(
         onColorModeChange = appearanceViewModel::onColorModeChange,
         onThemeModeChange = appearanceViewModel::onThemeModeChange,
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
-        onDensityChange = appearanceViewModel::onDensityChange,
-        onTextSizeChange = appearanceViewModel::onTextSizeChange,
+        onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
+        onTextScaleChange = appearanceViewModel::onTextScaleChange,
         onMotionStyleChange = appearanceViewModel::onMotionStyleChange,
         onAmbientBackgroundChange = appearanceViewModel::onAmbientBackgroundChange,
         onAmbientSpeedChange = appearanceViewModel::onAmbientSpeedChange,

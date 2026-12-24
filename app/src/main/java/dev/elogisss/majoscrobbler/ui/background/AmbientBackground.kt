@@ -16,7 +16,9 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +44,7 @@ import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
 import dev.elogisss.majoscrobbler.appearance.sanitizeAmbientFps
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -62,6 +65,15 @@ const val NORMAL_AMBIENT_ALPHA = 0.09f
 /** En tema claro las figuras usan roles fuertes y un alfa mayor para que se vean. */
 const val LIGHT_AMBIENT_ALPHA_BOOST = 2f
 const val MAX_LIGHT_AMBIENT_ALPHA = 0.12f
+
+/** Tras 30 s sin interacción el fondo baja automáticamente a 4 FPS hasta el siguiente toque. */
+const val AMBIENT_IDLE_TIMEOUT_MS = 30_000L
+const val AMBIENT_IDLE_FPS = 4
+
+fun ambientFpsForIdle(configuredFps: Int, idle: Boolean): Int {
+    val safe = sanitizeAmbientFps(configuredFps)
+    return if (idle) minOf(safe, AMBIENT_IDLE_FPS) else safe
+}
 
 /** Fracción de tiempo (segundos) usada cuando las figuras están quietas. */
 const val STATIC_AMBIENT_TIME_SECONDS = 0f
@@ -408,6 +420,7 @@ fun ambientFigureFrame(
 fun AmbientBackgroundLayer(
     options: AppearanceOptions,
     modifier: Modifier = Modifier,
+    interactionState: State<Long>? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val mode = options.ambientBackground
@@ -443,6 +456,19 @@ fun AmbientBackgroundLayer(
         val lightSurface = isLightSurfaceColor(scheme.surface)
         val maxRefreshRateHz = rememberDisplayRefreshRateHz()
         val fps = resolveAmbientFps(options.ambientFps, maxRefreshRateHz)
+        val interactionTimestamp = interactionState?.value
+        val idle by produceState(
+            initialValue = false,
+            animate,
+            interactionTimestamp,
+        ) {
+            value = false
+            if (animate) {
+                delay(AMBIENT_IDLE_TIMEOUT_MS)
+                value = true
+            }
+        }
+        val effectiveFps = ambientFpsForIdle(fps, idle)
         val alpha = remember(mode, options.ambientOpacity, lightSurface) {
             ambientDrawAlpha(effectiveAmbientAlpha(mode, options.ambientOpacity), lightSurface)
         }
@@ -493,7 +519,7 @@ fun AmbientBackgroundLayer(
                     rotationDirection = options.ambientRotationDirection,
                     sway = options.ambientSway,
                     dropSpeed = options.snowflakeDropSpeed,
-                    fps = fps,
+                    fps = effectiveFps,
                 )
             },
         )

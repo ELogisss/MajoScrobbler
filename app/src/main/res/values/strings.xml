@@ -461,5 +461,5 @@
     <string name="appearance_ambient_fps_title">FPS del fondo</string>
     <string name="appearance_ambient_fps_summary">Suavidad del movimiento de figuras y copos.</string>
     <string name="appearance_ambient_fps_value">%1$d fps</string>
-    <string name="appearance_ambient_fps_warning" formatted="false">Más FPS gasta más batería: en un Moto G85 se midió ~121 % CPU a 120 Hz frente a ~9 % a 4 fps.</string>
+    <string name="appearance_reset">Restablecer</string>
 </resources>

@@ -9,7 +9,6 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
-import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
 import dev.elogisss.majoscrobbler.appearance.HapticStrength
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
@@ -18,7 +17,6 @@ import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
-import dev.elogisss.majoscrobbler.appearance.TextSize
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,12 +41,12 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch { repository.setShapeIntensity(value) }
     }
 
-    fun onDensityChange(value: DensityLevel) {
-        viewModelScope.launch { repository.setDensity(value) }
+    fun onDensityScaleChange(value: Float) {
+        viewModelScope.launch { repository.setDensityScale(value) }
     }
 
-    fun onTextSizeChange(value: TextSize) {
-        viewModelScope.launch { repository.setTextSize(value) }
+    fun onTextScaleChange(value: Float) {
+        viewModelScope.launch { repository.setTextScale(value) }
     }
 
     fun onMotionStyleChange(value: MotionStyle) {

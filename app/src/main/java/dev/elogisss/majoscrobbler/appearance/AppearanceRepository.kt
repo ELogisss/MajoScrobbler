@@ -24,8 +24,10 @@ class AppearanceRepository(context: Context) {
             prefs[KEY_COLOR] = options.colorMode.yamlName
             prefs[KEY_THEME] = options.themeMode.yamlName
             prefs[KEY_SHAPES] = options.shapeIntensity.yamlName
-            prefs[KEY_DENSITY] = options.density.yamlName
-            prefs[KEY_TEXT_SIZE] = options.textSize.yamlName
+            prefs[KEY_DENSITY_SCALE] = sanitizeDensityScale(options.densityScale)
+            prefs[KEY_TEXT_SCALE] = sanitizeTextScale(options.textScale)
+            prefs.remove(KEY_LEGACY_DENSITY)
+            prefs.remove(KEY_LEGACY_TEXT_SIZE)
             prefs[KEY_MOTION] = options.motionStyle.yamlName
             prefs[KEY_NAV_BAR_STYLE] = options.navBarStyle.yamlName
             prefs[KEY_NAV_BAR_TONE] = options.navBarTone.yamlName
@@ -61,12 +63,18 @@ class AppearanceRepository(context: Context) {
         appContext.appearanceDataStore.edit { it[KEY_SHAPES] = intensity.yamlName }
     }
 
-    suspend fun setDensity(density: DensityLevel) {
-        appContext.appearanceDataStore.edit { it[KEY_DENSITY] = density.yamlName }
+    suspend fun setDensityScale(scale: Float) {
+        appContext.appearanceDataStore.edit {
+            it[KEY_DENSITY_SCALE] = sanitizeDensityScale(scale)
+            it.remove(KEY_LEGACY_DENSITY)
+        }
     }
 
-    suspend fun setTextSize(textSize: TextSize) {
-        appContext.appearanceDataStore.edit { it[KEY_TEXT_SIZE] = textSize.yamlName }
+    suspend fun setTextScale(scale: Float) {
+        appContext.appearanceDataStore.edit {
+            it[KEY_TEXT_SCALE] = sanitizeTextScale(scale)
+            it.remove(KEY_LEGACY_TEXT_SIZE)
+        }
     }
 
     suspend fun setMotionStyle(style: MotionStyle) {
@@ -162,12 +170,18 @@ class AppearanceRepository(context: Context) {
                 ?: defaults.ambientBackground
             val festiveMode = FestiveMode.fromYaml(prefs[KEY_FESTIVE_MODE])
                 ?: if (prefs[KEY_LEGACY_FESTIVE_MODE] == true) FestiveMode.ON else defaults.festiveMode
+            val legacyDensity = DensityLevel.fromYaml(prefs[KEY_LEGACY_DENSITY])
+            val legacyTextSize = TextSize.fromYaml(prefs[KEY_LEGACY_TEXT_SIZE])
             return AppearanceOptions(
                 colorMode = ColorMode.fromYaml(prefs[KEY_COLOR]) ?: defaults.colorMode,
                 themeMode = ThemeMode.fromYaml(prefs[KEY_THEME]) ?: defaults.themeMode,
                 shapeIntensity = ShapeIntensity.fromYaml(prefs[KEY_SHAPES]) ?: defaults.shapeIntensity,
-                density = DensityLevel.fromYaml(prefs[KEY_DENSITY]) ?: defaults.density,
-                textSize = TextSize.fromYaml(prefs[KEY_TEXT_SIZE]) ?: defaults.textSize,
+                densityScale = prefs[KEY_DENSITY_SCALE]?.let(::sanitizeDensityScale)
+                    ?: legacyDensity?.scale
+                    ?: defaults.densityScale,
+                textScale = prefs[KEY_TEXT_SCALE]?.let(::sanitizeTextScale)
+                    ?: legacyTextSize?.scale
+                    ?: defaults.textScale,
                 motionStyle = MotionStyle.fromYaml(prefs[KEY_MOTION]) ?: defaults.motionStyle,
                 navBarStyle = NavBarStyle.fromYaml(prefs[KEY_NAV_BAR_STYLE]) ?: defaults.navBarStyle,
                 navBarTone = NavBarTone.fromYaml(prefs[KEY_NAV_BAR_TONE]) ?: defaults.navBarTone,
@@ -198,8 +212,10 @@ class AppearanceRepository(context: Context) {
         private val KEY_COLOR = stringPreferencesKey("color_mode")
         private val KEY_THEME = stringPreferencesKey("theme_mode")
         private val KEY_SHAPES = stringPreferencesKey("shape_intensity")
-        private val KEY_DENSITY = stringPreferencesKey("density")
-        private val KEY_TEXT_SIZE = stringPreferencesKey("text_size")
+        private val KEY_DENSITY_SCALE = floatPreferencesKey("density_scale")
+        private val KEY_TEXT_SCALE = floatPreferencesKey("text_scale")
+        private val KEY_LEGACY_DENSITY = stringPreferencesKey("density")
+        private val KEY_LEGACY_TEXT_SIZE = stringPreferencesKey("text_size")
         private val KEY_MOTION = stringPreferencesKey("motion_style")
         private val KEY_NAV_BAR_STYLE = stringPreferencesKey("nav_bar_style")
         private val KEY_NAV_BAR_TONE = stringPreferencesKey("nav_bar_tone")
