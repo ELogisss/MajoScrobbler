@@ -94,7 +94,8 @@ fun AlbumDetailScreen(
                 title = stringResource(R.string.detail_album_title),
                 onBack = onBack,
                 onRefresh = viewModel::refresh,
-                refreshing = section.loading,
+                refreshing = section.loading && section.data != null,
+                refreshEnabled = !section.loading,
             )
 
             if (section.offline) {

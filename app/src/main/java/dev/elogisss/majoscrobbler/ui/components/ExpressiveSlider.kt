@@ -19,6 +19,7 @@ import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,13 +63,15 @@ fun ExpressiveSlider(
     } else {
         0f
     }
-    val sliderState = rememberSliderState(
-        value = safeValue,
-        steps = safeSteps,
-        trackRange = valueRange,
-    )
+    val sliderState = key(safeSteps, valueRange) {
+        rememberSliderState(
+            value = safeValue,
+            steps = safeSteps,
+            trackRange = valueRange,
+        )
+    }
     var lastSent by remember { mutableFloatStateOf(safeValue) }
-    LaunchedEffect(safeValue) {
+    LaunchedEffect(safeValue, safeSteps, valueRange) {
         sliderState.value = safeValue
         lastSent = safeValue
     }
@@ -136,7 +139,7 @@ fun ExpressiveSlider(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (presets.isNotEmpty()) {
+        if (shouldShowSliderPresets(safeSteps, presets)) {
             val selectedPreset = presets.indexOfFirst { abs(it.value - safeValue) <= 0.005f }
             OptionToggleGroup(
                 labels = presets.map { it.label },
@@ -144,6 +147,7 @@ fun ExpressiveSlider(
                 onSelect = { index ->
                     val presetValue = presets[index].value
                     lastSent = presetValue
+                    haptics.light()
                     onValueChange(presetValue)
                 },
             )

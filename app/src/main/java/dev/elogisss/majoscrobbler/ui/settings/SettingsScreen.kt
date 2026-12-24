@@ -7,9 +7,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -66,27 +64,29 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -116,9 +116,7 @@ import dev.elogisss.majoscrobbler.ui.appearance.OptionSelectorContent
 import dev.elogisss.majoscrobbler.ui.apps.AppSelector
 import dev.elogisss.majoscrobbler.ui.apps.rememberInstalledApps
 import dev.elogisss.majoscrobbler.ui.components.CompactButtonRow
-import dev.elogisss.majoscrobbler.ui.components.ExpressiveSlider
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
-import dev.elogisss.majoscrobbler.ui.components.SliderPreset
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.OptionCard
 import dev.elogisss.majoscrobbler.ui.components.OptionCardGroup
@@ -138,7 +136,8 @@ import dev.elogisss.majoscrobbler.ui.nav.horizontalExit
 import dev.elogisss.majoscrobbler.ui.nav.LocalNavBarVisibilityController
 import dev.elogisss.majoscrobbler.ui.nav.NavRoutes
 import dev.elogisss.majoscrobbler.ui.nav.mainTabIndex
-import dev.elogisss.majoscrobbler.ui.nav.predictiveBackCancelSpec
+import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayMotionSpec
+import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayOffsetY
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.pending.PendingQueueTransfer
 import dev.elogisss.majoscrobbler.ui.pending.PendingScreen
@@ -163,6 +162,27 @@ internal enum class SettingsSection(val titleRes: Int) {
     ABOUT(R.string.settings_about_title),
     RULES(R.string.rules_title),
     PENDING(R.string.pending_title),
+}
+
+private val settingsSectionOrder = listOf(
+    SettingsSection.CONNECTION,
+    SettingsSection.SCROBBLING,
+    SettingsSection.APPS,
+    SettingsSection.RULES,
+    SettingsSection.PENDING,
+    SettingsSection.APPEARANCE,
+    SettingsSection.SCREENS,
+    SettingsSection.DATA,
+    SettingsSection.ABOUT,
+)
+
+/** +1 si el destino va después en la lista, -1 si va antes, 0 si es la misma sección. */
+internal fun settingsDirection(from: SettingsSection, to: SettingsSection): Int {
+    if (from == to) return 0
+    val fromOrder = settingsSectionOrder.indexOf(from)
+    val toOrder = settingsSectionOrder.indexOf(to)
+    if (fromOrder < 0 || toOrder < 0) return 1
+    return if (toOrder > fromOrder) 1 else -1
 }
 
 private enum class ConnectionTab(val labelRes: Int) {
@@ -248,24 +268,62 @@ fun SettingsScreen(
     val mainScrollState = rememberScrollState()
     var pendingHttpAdminLogin by remember { mutableStateOf(false) }
     var showClearQueueDialog by remember { mutableStateOf(false) }
+    val overlayProgress = remember {
+        Animatable(if (section != SettingsSection.MAIN) 1f else 0f)
+    }
+    var overlaySection by remember { mutableStateOf<SettingsSection?>(null) }
+    val overlayStateHolder = rememberSaveableStateHolder()
 
-    // Predictive back en subpantallas: el gesto lleva la transición a MAIN y, si se cancela,
-    // vuelve a la sección actual. Las rutas de Reglas y Bienvenida las gestiona el NavHost.
-    var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
-    var inPredictiveBack by remember { mutableStateOf(false) }
+    // Predictive back: en móvil mueve el overlay vertical; en ancho solo confirma la vuelta.
     PredictiveBackHandler(enabled = section != SettingsSection.MAIN) { backEvent ->
         if (section != SettingsSection.MAIN) {
-            predictiveBackProgress = 0f
             try {
                 backEvent.collect { event ->
-                    inPredictiveBack = true
-                    predictiveBackProgress = event.progress
+                    if (overlaySection != null &&
+                        animationsEnabled &&
+                        appearance.motionStyle == MotionStyle.EXPRESSIVE
+                    ) {
+                        overlayProgress.snapTo((1f - event.progress).coerceIn(0f, 1f))
+                    }
                 }
-                inPredictiveBack = false
                 updateSection(SettingsSection.MAIN.name)
             } catch (e: CancellationException) {
-                inPredictiveBack = false
+                if (overlaySection != null) {
+                    if (animationsEnabled &&
+                        appearance.motionStyle == MotionStyle.EXPRESSIVE
+                    ) {
+                        overlayProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = settingsOverlayMotionSpec(),
+                        )
+                    } else {
+                        overlayProgress.snapTo(1f)
+                    }
+                }
             }
+        }
+    }
+    LaunchedEffect(section) {
+        if (section != SettingsSection.MAIN) {
+            overlaySection = section
+            if (!animationsEnabled) {
+                overlayProgress.snapTo(1f)
+            } else {
+                overlayProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = settingsOverlayMotionSpec(),
+                )
+            }
+        } else if (overlaySection != null) {
+            if (!animationsEnabled) {
+                overlayProgress.snapTo(0f)
+            } else {
+                overlayProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = settingsOverlayMotionSpec(),
+                )
+            }
+            if (section == SettingsSection.MAIN) overlaySection = null
         }
     }
     LaunchedEffect(section, dataTab) {
@@ -444,13 +502,15 @@ fun SettingsScreen(
                     section
                 }
                 val leftWidth = (maxWidth * 0.34f).coerceIn(360.dp, 420.dp)
+                val leftScrollState = rememberScrollState()
+                val detailStateHolder = rememberSaveableStateHolder()
                 Row(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
                             .width(leftWidth)
                             .fillMaxHeight()
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(leftScrollState)
                             .padding(start = 24.dp, top = 24.dp, end = 16.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -466,109 +526,133 @@ fun SettingsScreen(
                         )
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        // Reglas y Pendientes ya traen su propio scroll; no se envuelven en
-                        // SettingsPage para no anidar desplazamientos verticales. Las secciones
-                        // con pestañas internas gestionan su propio pager y scroll por página.
-                        val panelOwnsScroll = detailSection == SettingsSection.RULES ||
-                            detailSection == SettingsSection.PENDING ||
-                            isPagedSection(detailSection)
-                        when {
-                            isPagedSection(detailSection) -> renderPagedSection(
-                                detailSection,
-                                null,
-                                0.dp,
-                            )
+                        AnimatedContent(
+                            targetState = detailSection,
+                            modifier = Modifier.fillMaxSize(),
+                            transitionSpec = {
+                                val direction = settingsDirection(initialState, targetState)
+                                horizontalEnter(
+                                    motionScheme = motionScheme,
+                                    minimalMotion = minimalMotion,
+                                    direction = direction,
+                                    animationsEnabled = animationsEnabled,
+                                ) togetherWith horizontalExit(
+                                    motionScheme = motionScheme,
+                                    minimalMotion = minimalMotion,
+                                    direction = direction,
+                                    animationsEnabled = animationsEnabled,
+                                )
+                            },
+                            label = "settingsDetail",
+                        ) { target ->
+                            detailStateHolder.SaveableStateProvider(target.name) {
+                                val panelOwnsScroll = target == SettingsSection.RULES ||
+                                    target == SettingsSection.PENDING ||
+                                    isPagedSection(target)
+                                when {
+                                    isPagedSection(target) -> renderPagedSection(
+                                        target,
+                                        null,
+                                        0.dp,
+                                    )
 
-                            panelOwnsScroll -> renderSectionBody(detailSection, null)
+                                    panelOwnsScroll -> renderSectionBody(target, null)
 
-                            else -> SettingsPage(
-                                titleRes = detailSection.titleRes,
-                                onBack = null,
-                                bottomInset = 0.dp,
-                                modifier = Modifier.fillMaxSize(),
-                            ) {
-                                renderSectionBody(detailSection, null)
-                            }
-                        }
-                    }
-                }
-            } else {
-                val transitionState = remember { SeekableTransitionState(section) }
-                val transition = rememberTransition(transitionState, label = "settingsSection")
-                if (inPredictiveBack) {
-                    LaunchedEffect(predictiveBackProgress) {
-                        if (section != SettingsSection.MAIN) {
-                            transitionState.seekTo(predictiveBackProgress, SettingsSection.MAIN)
-                        }
-                    }
-                } else {
-                    LaunchedEffect(section) {
-                        if (transitionState.currentState != section) {
-                            transitionState.animateTo(section)
-                        } else if (transitionState.fraction > 0f) {
-                            val totalDuration = transition.totalDurationNanos / 1_000_000
-                            animate(
-                                initialValue = transitionState.fraction,
-                                targetValue = 0f,
-                                animationSpec = predictiveBackCancelSpec(
-                                    fraction = transitionState.fraction,
-                                    totalDurationMillis = totalDuration,
-                                ),
-                            ) { value, _ ->
-                                this@LaunchedEffect.launch {
-                                    if (value > 0f) {
-                                        transitionState.seekTo(value)
-                                    }
-                                    if (value == 0f) {
-                                        transitionState.snapTo(section)
+                                    else -> SettingsPage(
+                                        titleRes = target.titleRes,
+                                        onBack = null,
+                                        bottomInset = 0.dp,
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) {
+                                        renderSectionBody(target, null)
                                     }
                                 }
                             }
                         }
                     }
                 }
-                transition.AnimatedContent(
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = {
-                        val goingBack = targetState == SettingsSection.MAIN
-                        val direction = if (goingBack) -1 else 1
-                        horizontalEnter(
-                            motionScheme = motionScheme,
-                            minimalMotion = minimalMotion,
-                            direction = direction,
-                            animationsEnabled = animationsEnabled,
-                        ) togetherWith horizontalExit(
-                            motionScheme = motionScheme,
-                            minimalMotion = minimalMotion,
-                            direction = direction,
-                            animationsEnabled = animationsEnabled,
+            } else {
+                val isExpressiveMotion = animationsEnabled &&
+                    appearance.motionStyle == MotionStyle.EXPRESSIVE
+                Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+                    val overlayTarget = if (section != SettingsSection.MAIN) {
+                        section
+                    } else {
+                        overlaySection
+                    }
+                    val mainVisible = section == SettingsSection.MAIN
+                    // La pantalla principal nunca sale de composición: su scroll y estado quedan intactos.
+                    // Mientras hay un submenú encima se oculta (alpha 0 + sin semántica) para no
+                    // tapar el fondo ambiental de AppRoot ni dejar accesible la capa de atrás.
+                    SettingsPage(
+                        titleRes = SettingsSection.MAIN.titleRes,
+                        onBack = onBack,
+                        bottomInset = bottomInset,
+                        scrollState = mainScrollState,
+                        modifier = Modifier
+                            .graphicsLayer {
+                                alpha = if (mainVisible) 1f else 0f
+                            }
+                            .then(
+                                if (overlayTarget != null) {
+                                    Modifier.clearAndSetSemantics {}
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        SettingsMainContent(
+                            state = state,
+                            versionName = versionName,
+                            onOpenSection = openSection,
+                            onOpenPending = openPendingInSettings,
+                            onOpenRules = openRulesInSettings,
+                            onOpenOnboarding = onOpenOnboarding,
                         )
-                    },
-                ) { target ->
-                    val panelOwnsScroll = target == SettingsSection.RULES ||
-                        target == SettingsSection.PENDING ||
-                        isPagedSection(target)
-                    val backAction = if (target == SettingsSection.MAIN) onBack else goMain
-                    when {
-                        isPagedSection(target) -> renderPagedSection(
-                            target,
-                            backAction,
-                            bottomInset,
-                        )
+                    }
 
-                        panelOwnsScroll -> renderSectionBody(target, goMain)
-
-                        else -> SettingsPage(
-                            titleRes = target.titleRes,
-                            onBack = backAction,
-                            bottomInset = bottomInset,
-                            scrollState = if (target == SettingsSection.MAIN) {
-                                mainScrollState
-                            } else {
-                                rememberScrollState()
-                            },
+                    if (overlayTarget != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(overlayTarget) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent()
+                                        }
+                                    }
+                                }
+                                .graphicsLayer {
+                                    translationY = if (isExpressiveMotion) {
+                                        settingsOverlayOffsetY(overlayProgress.value, size.height)
+                                    } else {
+                                        0f
+                                    }
+                                    alpha = if (isExpressiveMotion) 1f else overlayProgress.value
+                                },
                         ) {
-                            renderSectionBody(target, backAction)
+                            overlayStateHolder.SaveableStateProvider(overlayTarget.name) {
+                                val panelOwnsScroll = overlayTarget == SettingsSection.RULES ||
+                                    overlayTarget == SettingsSection.PENDING ||
+                                    isPagedSection(overlayTarget)
+                                when {
+                                    isPagedSection(overlayTarget) -> renderPagedSection(
+                                        overlayTarget,
+                                        goMain,
+                                        bottomInset,
+                                    )
+
+                                    panelOwnsScroll -> renderSectionBody(overlayTarget, goMain)
+
+                                    else -> SettingsPage(
+                                        titleRes = overlayTarget.titleRes,
+                                        onBack = goMain,
+                                        bottomInset = bottomInset,
+                                    ) {
+                                        renderSectionBody(overlayTarget, goMain)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -901,13 +985,7 @@ private fun ServerSettingsContent(
     showServerUrlError: Boolean,
 ) {
     SectionLabel(stringResource(R.string.settings_profiles_title))
-    TonalCard {
-        Text(
-            text = stringResource(R.string.settings_profiles_help),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    SettingsInfoCard(text = stringResource(R.string.settings_profiles_help))
     val canDelete = canDeleteProfile(state.profiles)
     ListGroup(
         entries = state.profiles.map { profile ->
@@ -996,19 +1074,12 @@ private fun ServerSettingsContent(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        if (isHttp) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_http_warning),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
-        }
+    }
+    if (isHttp) {
+        SettingsInfoCard(
+            text = stringResource(R.string.settings_http_warning),
+            tone = SettingsInfoTone.WARNING,
+        )
     }
 
     SectionLabel(stringResource(R.string.settings_label_credentials))
@@ -1047,37 +1118,19 @@ private fun ServerSettingsContent(
         )
     }
     SectionLabel(stringResource(R.string.settings_label_images))
-    TonalCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(
-                    value = state.externalImagesEnabled,
-                    role = Role.Switch,
-                    onValueChange = viewModel::setExternalImagesEnabled,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.settings_external_images_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.settings_external_images_summary),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = state.externalImagesEnabled,
-                onCheckedChange = null,
-            )
-        }
-    }
+    ListGroup(
+        entries = listOf(
+            ListGroupEntry(
+                icon = Icons.Filled.Info,
+                title = stringResource(R.string.settings_external_images_title),
+                summary = stringResource(R.string.settings_external_images_summary),
+                badgeShape = badgeShapeFor(4),
+                tone = badgeToneFor(4),
+                switchChecked = state.externalImagesEnabled,
+                onSwitchChange = viewModel::setExternalImagesEnabled,
+            ),
+        ),
+    )
     when (val connection = state.connectionState) {
         ConnectionState.Idle, ConnectionState.Testing -> Unit
         ConnectionState.Ok -> ResultText(stringResource(R.string.settings_test_ok))
@@ -1225,23 +1278,16 @@ private fun HeadersSettingsContent(
     viewModel: SettingsViewModel,
 ) {
     SectionLabel(stringResource(R.string.settings_headers_title))
+    if (state.unreadableHeadersCount > 0) {
+        SettingsInfoCard(
+            text = stringResource(
+                R.string.settings_headers_unreadable,
+                state.unreadableHeadersCount,
+            ),
+            tone = SettingsInfoTone.WARNING,
+        )
+    }
     TonalCard {
-        if (state.unreadableHeadersCount > 0) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.settings_headers_unreadable,
-                        state.unreadableHeadersCount,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
-        }
         if (state.headers.isEmpty()) {
             Text(
                 text = stringResource(R.string.settings_headers_empty),
@@ -1305,20 +1351,13 @@ private fun AdminSettingsContent(
     onRequestHttpLogin: () -> Unit,
 ) {
     SectionLabel(stringResource(R.string.settings_admin_title))
+    if (isHttp) {
+        SettingsInfoCard(
+            text = stringResource(R.string.settings_admin_http_warning),
+            tone = SettingsInfoTone.WARNING,
+        )
+    }
     TonalCard {
-        if (isHttp) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_admin_http_warning),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
-        }
         OutlinedTextField(
             value = state.adminPasswordInput,
             onValueChange = viewModel::onAdminPasswordChange,
@@ -1333,29 +1372,20 @@ private fun AdminSettingsContent(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(
-                    value = state.adminRememberPassword,
-                    role = Role.Switch,
-                    onValueChange = viewModel::onAdminRememberChange,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_admin_remember),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = state.adminRememberPassword,
-                onCheckedChange = null,
-            )
-        }
+    }
+    ListGroup(
+        entries = listOf(
+            ListGroupEntry(
+                icon = Icons.Filled.Check,
+                title = stringResource(R.string.settings_admin_remember),
+                badgeShape = badgeShapeFor(1),
+                tone = badgeToneFor(1),
+                switchChecked = state.adminRememberPassword,
+                onSwitchChange = viewModel::onAdminRememberChange,
+            ),
+        ),
+    )
+    TonalCard {
         Text(
             text = stringResource(
                 when {
@@ -1440,81 +1470,53 @@ private fun ScrobblingSettingsContent(
         val linkedFraction = fractionOptions
             .minByOrNull { kotlin.math.abs(it.first - state.scrobbleFraction) }
             ?.first ?: state.scrobbleFraction
-        ChoiceSlider(
-            title = stringResource(R.string.settings_scrobble_fraction_label),
-            options = fractionOptions,
-            selected = linkedFraction,
-            default = 0.5,
-            onSelect = viewModel::setScrobbleFraction,
+        Text(
+            text = stringResource(R.string.settings_scrobble_fraction_label),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
+        OptionToggleGroup(
+            labels = fractionOptions.map { it.second },
+            selectedIndex = fractionOptions.indexOfFirst { it.first == linkedFraction }
+                .coerceAtLeast(0),
+            onSelect = { index ->
+                viewModel.setScrobbleFraction(fractionOptions[index].first)
+            },
+        )
+    }
+    TonalCard {
         val durationOptions = listOf(15, 30, 45, 60).map { seconds ->
             seconds to stringResource(R.string.settings_seconds_short, seconds)
         }
         val linkedDuration = durationOptions
             .minByOrNull { kotlin.math.abs(it.first - state.minTrackDurationSeconds) }
             ?.first ?: state.minTrackDurationSeconds
-        ChoiceSlider(
-            title = stringResource(R.string.settings_scrobble_duration_label),
-            options = durationOptions,
-            selected = linkedDuration,
-            default = 30,
-            onSelect = viewModel::setMinTrackDurationSeconds,
+        Text(
+            text = stringResource(R.string.settings_scrobble_duration_label),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(
-                    value = state.ignoreRemotePlayback,
-                    role = Role.Switch,
-                    onValueChange = viewModel::setIgnoreRemotePlayback,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.settings_ignore_remote_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.settings_ignore_remote_summary),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = state.ignoreRemotePlayback,
-                onCheckedChange = null,
-            )
-        }
+        OptionToggleGroup(
+            labels = durationOptions.map { it.second },
+            selectedIndex = durationOptions.indexOfFirst { it.first == linkedDuration }
+                .coerceAtLeast(0),
+            onSelect = { index ->
+                viewModel.setMinTrackDurationSeconds(durationOptions[index].first)
+            },
+        )
     }
-}
-
-@Composable
-private fun <T> ChoiceSlider(
-    title: String,
-    options: List<Pair<T, String>>,
-    selected: T,
-    default: T,
-    onSelect: (T) -> Unit,
-) {
-    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val defaultIndex = options.indexOfFirst { it.first == default }.coerceAtLeast(0)
-    val labels = options.map { it.second }
-    ExpressiveSlider(
-        title = title,
-        value = selectedIndex.toFloat(),
-        valueRange = 0f..options.lastIndex.toFloat(),
-        steps = (options.size - 2).coerceAtLeast(0),
-        valueText = options.getOrNull(selectedIndex)?.second.orEmpty(),
-        onValueChange = { value ->
-            val index = value.roundToInt().coerceIn(0, options.lastIndex)
-            if (index != selectedIndex) onSelect(options[index].first)
-        },
-        defaultValue = defaultIndex.toFloat(),
-        presets = labels.mapIndexed { index, label -> SliderPreset(label, index.toFloat()) },
+    ListGroup(
+        entries = listOf(
+            ListGroupEntry(
+                icon = Icons.Filled.PlayArrow,
+                title = stringResource(R.string.settings_ignore_remote_title),
+                summary = stringResource(R.string.settings_ignore_remote_summary),
+                badgeShape = badgeShapeFor(1),
+                tone = badgeToneFor(1),
+                switchChecked = state.ignoreRemotePlayback,
+                onSwitchChange = viewModel::setIgnoreRemotePlayback,
+            ),
+        ),
     )
 }
 
@@ -1554,6 +1556,8 @@ private fun AppsSettingsContent(
                 limitToPlayerPreview = true,
             )
         }
+    }
+    TonalCard {
         Button(
             onClick = viewModel::saveApps,
             modifier = Modifier.fillMaxWidth(),
@@ -1562,13 +1566,9 @@ private fun AppsSettingsContent(
         ) {
             Text(stringResource(R.string.rules_apps_save))
         }
-        if (state.appsSavedNotice) {
-            Text(
-                text = stringResource(R.string.settings_saved),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+    }
+    if (state.appsSavedNotice) {
+        SettingsInfoCard(text = stringResource(R.string.settings_saved))
     }
 }
 
@@ -1853,21 +1853,19 @@ private fun DataSettingsContent(
     onRequestClearQueue: () -> Unit,
 ) {
     SectionLabel(stringResource(R.string.settings_data_section))
-    TonalCard {
-        Text(
-            text = stringResource(R.string.settings_data_cache_label),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(
-                R.string.settings_data_cache_summary,
-                state.cacheEntries,
-                cacheSizeText(state.cacheBytes),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    OptionCardGroup {
+    OptionCard(
+        icon = Icons.Filled.Delete,
+        title = stringResource(R.string.settings_data_cache_label),
+        summary = stringResource(
+            R.string.settings_data_cache_summary,
+            state.cacheEntries,
+            cacheSizeText(state.cacheBytes),
+        ),
+        shape = optionCardShape(0, 2),
+        badgeShape = badgeShapeFor(0),
+        tone = badgeToneFor(0),
+    ) {
         Button(
             onClick = viewModel::clearViewerCache,
             modifier = Modifier
@@ -1889,17 +1887,14 @@ private fun DataSettingsContent(
             )
         }
     }
-    TonalCard {
-        Text(
-            text = stringResource(R.string.settings_data_queue_label),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.settings_data_queue_summary, state.queueCount),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    OptionCard(
+        icon = Icons.AutoMirrored.Filled.List,
+        title = stringResource(R.string.settings_data_queue_label),
+        summary = stringResource(R.string.settings_data_queue_summary, state.queueCount),
+        shape = optionCardShape(1, 2),
+        badgeShape = badgeShapeFor(1),
+        tone = badgeToneFor(1),
+    ) {
         FilledTonalButton(
             onClick = onRequestClearQueue,
             enabled = state.queueCount > 0,
@@ -1921,6 +1916,7 @@ private fun DataSettingsContent(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
+    }
     }
 }
 
@@ -1997,30 +1993,19 @@ private fun BackupSettingsContent(viewModel: SettingsViewModel) {
     }
 
     SectionLabel(stringResource(R.string.settings_label_backup_export))
+    ListGroup(
+        entries = listOf(
+            ListGroupEntry(
+                icon = Icons.Filled.Check,
+                title = stringResource(R.string.settings_export_include_key),
+                badgeShape = badgeShapeFor(0),
+                tone = badgeToneFor(0),
+                switchChecked = includeApiKey,
+                onSwitchChange = { includeApiKey = it },
+            ),
+        ),
+    )
     TonalCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(
-                    value = includeApiKey,
-                    role = Role.Switch,
-                    onValueChange = { includeApiKey = it },
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_export_include_key),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = includeApiKey,
-                onCheckedChange = null,
-            )
-        }
         FilledTonalButton(
             onClick = {
                 exportNotice = false

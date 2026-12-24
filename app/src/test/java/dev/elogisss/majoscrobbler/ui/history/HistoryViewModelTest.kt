@@ -154,6 +154,100 @@ class HistoryViewModelTest {
     }
 
     @Test
+    fun refreshKeepsExistingRowsAndUsesRefreshingFlag() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val first = scrobble(1L, title = "First")
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.handler = { _, _, _, _ ->
+            calls += 1
+            if (calls == 1) page(listOf(first)) else {
+                gate.await()
+                page(listOf(first))
+            }
+        }
+        val viewModel = ViewModelFixture().create()
+        advanceUntilIdle()
+        assertEquals(listOf("First"), viewModel.uiState.value.scrobbles.map { it.track.title })
+
+        viewModel.refresh()
+        runCurrent()
+
+        val refreshing = viewModel.uiState.value
+        assertTrue(refreshing.refreshing)
+        assertFalse(refreshing.searching)
+        assertEquals(listOf("First"), refreshing.scrobbles.map { it.track.title })
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.refreshing)
+    }
+
+    @Test
+    fun searchWhileRefreshingClearsStaleRefreshingFlag() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val first = scrobble(1L, title = "First")
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.handler = { _, _, _, _ ->
+            calls += 1
+            if (calls == 1) page(listOf(first)) else {
+                gate.await()
+                page(listOf(first))
+            }
+        }
+        val viewModel = ViewModelFixture().create()
+        advanceUntilIdle()
+
+        viewModel.refresh()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.refreshing)
+
+        viewModel.onSearchQueryChange("First")
+        advanceTimeBy(400L)
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.searching)
+        assertFalse(state.refreshing)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.searching)
+        assertFalse(viewModel.uiState.value.refreshing)
+    }
+
+    @Test
+    fun searchUsesSearchingFlagInsteadOfGlobalRefresh() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val first = scrobble(1L, title = "First")
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        gateway.handler = { _, _, _, _ ->
+            calls += 1
+            if (calls == 1) page(listOf(first)) else {
+                gate.await()
+                page(listOf(first))
+            }
+        }
+        val viewModel = ViewModelFixture().create()
+        advanceUntilIdle()
+
+        viewModel.onSearchQueryChange("First")
+        advanceTimeBy(400L)
+        runCurrent()
+
+        val searching = viewModel.uiState.value
+        assertTrue(searching.searching)
+        assertFalse(searching.refreshing)
+        assertFalse(searching.initialLoading)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.searching)
+    }
+
+    @Test
     fun loadMoreAppendsNextPageWithoutDuplicates() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val firstPage = (1L..25L).map { scrobble(it) }
@@ -286,7 +380,7 @@ class HistoryViewModelTest {
         runCurrent()
 
         val cleared = viewModel.uiState.value
-        assertTrue(cleared.loading)
+        assertTrue(cleared.initialLoading)
         assertTrue(cleared.scrobbles.isEmpty())
 
         gate.complete(Unit)

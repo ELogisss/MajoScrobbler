@@ -121,19 +121,26 @@ fun HomeScreen(
             DayPart.NOCHE -> LocalTime.of(22, 0)
         }, hemisphere)
     }
-    var wasRefreshing by remember { mutableStateOf(state.refreshing) }
+    var refreshFromPull by remember { mutableStateOf(false) }
+    var refreshFromUser by remember { mutableStateOf(false) }
+    val startRefresh: (Boolean) -> Unit = { pull ->
+        refreshFromPull = pull
+        refreshFromUser = true
+        viewModel.refresh()
+    }
     LaunchedEffect(state.refreshing) {
-        if (wasRefreshing && !state.refreshing) {
+        if (!state.refreshing && refreshFromUser) {
             haptics.light()
+            refreshFromUser = false
+            refreshFromPull = false
         }
-        wasRefreshing = state.refreshing
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
         PullToRefreshBox(
-            isRefreshing = state.refreshing,
-            onRefresh = viewModel::refresh,
+            isRefreshing = state.refreshing && refreshFromPull,
+            onRefresh = { startRefresh(true) },
             modifier = Modifier.fillMaxSize(),
         ) {
         Column(
@@ -151,17 +158,17 @@ fun HomeScreen(
             PageHeader(
                 title = greeting,
                 leading = { BrandMark(size = 44.dp) },
-                onRefresh = viewModel::refresh,
-                refreshing = state.refreshing,
+                onRefresh = { startRefresh(false) },
+                refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
                 titleStyle = MaterialTheme.typography.titleLarge,
                 titleMaxLines = 2,
             )
 
             if (state.anyOffline) {
-                OfflineBanner(onRetry = viewModel::refresh)
+                OfflineBanner(onRetry = { startRefresh(false) })
             } else if (state.hasCachedError) {
                 OfflineBanner(
-                    onRetry = viewModel::refresh,
+                    onRetry = { startRefresh(false) },
                     notice = stringResource(R.string.state_error_cached_notice),
                 )
             }
@@ -282,7 +289,7 @@ fun HomeScreen(
                 !state.hasAnyData && state.firstError != null -> {
                     ViewerErrorState(
                         error = state.firstError ?: ViewerError.Network,
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
                         onOpenSettings = onOpenSettings,
                     )
                 }
@@ -307,7 +314,7 @@ fun HomeScreen(
 
                         state.pulse.error != null && state.pulse.data == null -> ViewerErrorState(
                             error = state.pulse.error ?: ViewerError.Network,
-                            onRetry = viewModel::refresh,
+                            onRetry = { startRefresh(false) },
                             onOpenSettings = onOpenSettings,
                         )
 
@@ -332,7 +339,7 @@ fun HomeScreen(
 
                         state.topArtists.error != null && state.topArtists.data == null -> ViewerErrorState(
                             error = state.topArtists.error ?: ViewerError.Network,
-                            onRetry = viewModel::refresh,
+                            onRetry = { startRefresh(false) },
                             onOpenSettings = onOpenSettings,
                         )
 
@@ -356,7 +363,7 @@ fun HomeScreen(
 
                         state.recentScrobbles.error != null && state.recentScrobbles.data == null -> ViewerErrorState(
                             error = state.recentScrobbles.error ?: ViewerError.Network,
-                            onRetry = viewModel::refresh,
+                            onRetry = { startRefresh(false) },
                             onOpenSettings = onOpenSettings,
                         )
 

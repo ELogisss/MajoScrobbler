@@ -20,7 +20,9 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +36,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -136,6 +139,7 @@ fun PageHeader(
     onBack: (() -> Unit)? = null,
     onRefresh: (() -> Unit)? = null,
     refreshing: Boolean = false,
+    refreshEnabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
     titleMaxLines: Int = 1,
@@ -145,6 +149,7 @@ fun PageHeader(
         modifier = modifier,
         onRefresh = onRefresh,
         refreshing = refreshing,
+        refreshEnabled = refreshEnabled,
         titleStyle = titleStyle,
         titleMaxLines = titleMaxLines,
         leading = if (onBack != null) {
@@ -245,6 +250,8 @@ data class ListGroupEntry(
     val containerColor: androidx.compose.ui.graphics.Color? = null,
     val contentColor: androidx.compose.ui.graphics.Color? = null,
     val modifier: Modifier = Modifier,
+    val switchChecked: Boolean? = null,
+    val onSwitchChange: ((Boolean) -> Unit)? = null,
 )
 
 /** Filas unidas en un grupo tonal, con esquinas grandes solo en los extremos. */
@@ -275,6 +282,8 @@ fun ListGroup(
                 containerColor = entry.containerColor,
                 contentColor = entry.contentColor,
                 modifier = entry.modifier,
+                switchChecked = entry.switchChecked,
+                onSwitchChange = entry.onSwitchChange,
             )
         }
     }
@@ -407,6 +416,8 @@ fun ListRow(
     extra: (@Composable ColumnScope.() -> Unit)? = null,
     containerColor: androidx.compose.ui.graphics.Color? = null,
     contentColor: androidx.compose.ui.graphics.Color? = null,
+    switchChecked: Boolean? = null,
+    onSwitchChange: ((Boolean) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val resolvedContainer = containerColor ?: scheme.surfaceContainer
@@ -455,6 +466,11 @@ fun ListRow(
             }
             if (trailing != null) {
                 trailing()
+            } else if (switchChecked != null) {
+                Switch(
+                    checked = switchChecked,
+                    onCheckedChange = null,
+                )
             }
         }
     }
@@ -468,6 +484,20 @@ fun ListRow(
             color = resolvedContainer,
             contentColor = resolvedContent,
             interactionSource = interactionSource,
+        ) {
+            body()
+        }
+    } else if (switchChecked != null && onSwitchChange != null) {
+        Surface(
+            modifier = rowModifier.toggleable(
+                value = switchChecked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onSwitchChange,
+            ),
+            shape = shape,
+            color = resolvedContainer,
+            contentColor = resolvedContent,
         ) {
             body()
         }

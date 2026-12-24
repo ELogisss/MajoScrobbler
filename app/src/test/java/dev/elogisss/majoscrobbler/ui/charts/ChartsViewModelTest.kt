@@ -180,6 +180,24 @@ class ChartsViewModelTest {
     }
 
     @Test
+    fun refreshResetsPaginationToFirstPage() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        gateway.artistCount = 30
+        val viewModel = ChartsViewModel(application, repository)
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        assertEquals(1, viewModel.uiState.value.pageIndex)
+
+        viewModel.refresh()
+        assertEquals(0, viewModel.uiState.value.pageIndex)
+        advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.pageIndex)
+        assertFalse(viewModel.uiState.value.refreshing)
+        assertEquals(25, viewModel.uiState.value.visibleRows.size)
+    }
+
+    @Test
     fun switchingEntityWhileTwoImagesAreInFlightCancelsThemWithoutCrashing() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val gates = (1L..2L).associateWith { CompletableDeferred<ImageResolution>() }
@@ -344,6 +362,7 @@ class ChartsViewModelTest {
         val artistRanges = mutableListOf<String?>()
         val albumRanges = mutableListOf<String?>()
         var tag: String = ""
+        var artistCount: Int = 1
         var artistsGate: CompletableDeferred<Unit>? = null
 
         override suspend fun pulse(inRange: String?, step: String?): MalojaResult<PulseResponse> =
@@ -354,13 +373,13 @@ class ChartsViewModelTest {
             artistsGate?.await()
             return MalojaResult.Success(
                 ChartsArtistsResponse(
-                    list = listOf(
+                    list = (1..artistCount).map { index ->
                         ChartArtist(
-                            artist = "Artist $tag$inRange",
-                            rank = 1,
+                            artist = "Artist $tag$inRange${if (artistCount > 1) " $index" else ""}",
+                            rank = index,
                             scrobbles = 3,
-                        ),
-                    ),
+                        )
+                    },
                 ),
             )
         }

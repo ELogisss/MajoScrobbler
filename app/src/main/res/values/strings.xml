@@ -462,4 +462,15 @@
     <string name="appearance_ambient_fps_summary">Suavidad del movimiento de figuras y copos.</string>
     <string name="appearance_ambient_fps_value">%1$d fps</string>
     <string name="appearance_reset">Restablecer</string>
+    <string name="slider_preset_low">Bajo</string>
+    <string name="slider_preset_center">Medio</string>
+    <string name="slider_preset_high">Alto</string>
+    <string name="appearance_section_theme">Tema y color</string>
+    <string name="appearance_section_scale">Escala</string>
+    <string name="appearance_section_motion">Movimiento y vibración</string>
+    <string name="appearance_section_ambient_background">Fondo</string>
+    <string name="appearance_section_ambient_render">Rendimiento</string>
+    <string name="appearance_section_ambient_size">Tamaño y opacidad</string>
+    <string name="appearance_section_ambient_motion">Movimiento del fondo</string>
+    <string name="appearance_section_ambient_snow">Copos de nieve</string>
 </resources>

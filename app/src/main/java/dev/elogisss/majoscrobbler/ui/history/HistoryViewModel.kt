@@ -70,7 +70,9 @@ internal fun Scrobble.matchesSearch(query: String, field: HistorySearchField): B
 
 data class HistoryUiState(
     val scrobbles: List<Scrobble> = emptyList(),
-    val loading: Boolean = true,
+    val initialLoading: Boolean = true,
+    val refreshing: Boolean = false,
+    val searching: Boolean = false,
     val loadingMore: Boolean = false,
     val offline: Boolean = false,
     val fromCache: Boolean = false,
@@ -123,9 +125,13 @@ class HistoryViewModel internal constructor(
     private val deletedTimestamps = mutableSetOf<Long>()
     private var profileEpoch = 0L
 
+    private enum class FirstPageMode { INITIAL, REFRESH, SEARCH }
+
+    private var loadGeneration = 0L
+
     init {
         refreshAdminAvailability()
-        loadFirstPage(forceRefresh = true)
+        loadFirstPage(forceRefresh = true, mode = FirstPageMode.INITIAL)
         viewModelScope.launch {
             profileChanges.drop(1).distinctUntilChanged().collect {
                 onProfileChanged()
@@ -141,12 +147,12 @@ class HistoryViewModel internal constructor(
         _uiState.value = HistoryUiState()
         repository.clearCache()
         refreshAdminAvailability()
-        loadFirstPage(forceRefresh = true)
+        loadFirstPage(forceRefresh = true, mode = FirstPageMode.INITIAL)
     }
 
     fun refresh() {
         searchJob?.cancel()
-        loadFirstPage(forceRefresh = true)
+        loadFirstPage(forceRefresh = true, mode = FirstPageMode.REFRESH)
     }
 
     fun onSearchQueryChange(value: String) {
@@ -162,9 +168,10 @@ class HistoryViewModel internal constructor(
 
     private fun scheduleSearch(immediate: Boolean = false) {
         searchJob?.cancel()
+        _uiState.update { it.copy(searching = true) }
         searchJob = viewModelScope.launch {
             if (!immediate) delay(SEARCH_DEBOUNCE_MS)
-            loadFirstPage(forceRefresh = false)
+            loadFirstPage(forceRefresh = false, mode = FirstPageMode.SEARCH)
         }
     }
 
@@ -226,7 +233,14 @@ class HistoryViewModel internal constructor(
 
     fun loadMore() {
         val state = _uiState.value
-        if (state.loading || state.loadingMore || state.endReached) return
+        if (state.initialLoading ||
+            state.refreshing ||
+            state.searching ||
+            state.loadingMore ||
+            state.endReached
+        ) {
+            return
+        }
         val page = state.nextPage
         val query = state.searchQuery.trim()
         val field = state.searchField
@@ -268,8 +282,14 @@ class HistoryViewModel internal constructor(
                 }
 
                 is ViewerResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
+                    if (epoch != profileEpoch) return@launch
+                    _uiState.update { current ->
+                        if (current.searchQuery.trim() != query ||
+                            current.searchField != field
+                        ) {
+                            return@update current
+                        }
+                        current.copy(
                             loadingMore = false,
                             loadMoreError = result.error,
                         )
@@ -279,78 +299,101 @@ class HistoryViewModel internal constructor(
         }
     }
 
-    private fun loadFirstPage(forceRefresh: Boolean) {
+    private fun loadFirstPage(forceRefresh: Boolean, mode: FirstPageMode) {
         loadJob?.cancel()
         val query = _uiState.value.searchQuery.trim()
         val field = _uiState.value.searchField
         val epoch = profileEpoch
+        val generation = ++loadGeneration
         val artist = query.takeIf { it.isNotEmpty() && field == HistorySearchField.ARTIST }
         val title = query.takeIf { it.isNotEmpty() && field == HistorySearchField.TITLE }
         loadJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(loading = true, loadingMore = false, error = null, loadMoreError = null)
+            _uiState.update { state ->
+                state.copy(
+                    initialLoading = mode == FirstPageMode.INITIAL,
+                    refreshing = mode == FirstPageMode.REFRESH,
+                    searching = mode == FirstPageMode.SEARCH,
+                    loadingMore = false,
+                    error = null,
+                    loadMoreError = null,
+                )
             }
-            val result = repository.historyPage(
-                page = 0,
-                perpage = ViewerRepository.HISTORY_PAGE_SIZE,
-                artist = artist,
-                title = title,
-                forceRefresh = forceRefresh,
-                onCached = { cached ->
-                    if (epoch != profileEpoch) return@historyPage
-                    val visible = cached.data.list.filterNot { it.time in deletedTimestamps }
-                    _uiState.update { state ->
-                        if (state.searchQuery.trim() != query || state.searchField != field) {
-                            return@update state
+            try {
+                val result = repository.historyPage(
+                    page = 0,
+                    perpage = ViewerRepository.HISTORY_PAGE_SIZE,
+                    artist = artist,
+                    title = title,
+                    forceRefresh = forceRefresh,
+                    onCached = { cached ->
+                        if (epoch != profileEpoch || generation != loadGeneration) {
+                            return@historyPage
                         }
-                        state.copy(
-                            scrobbles = visible,
-                            loading = true,
-                            offline = false,
-                            fromCache = true,
-                            error = null,
-                            endReached = !hasNextPage(cached.data),
-                            nextPage = if (hasNextPage(cached.data)) 1 else 0,
-                        )
+                        val visible = cached.data.list.filterNot { it.time in deletedTimestamps }
+                        _uiState.update { state ->
+                            if (state.searchQuery.trim() != query || state.searchField != field) {
+                                return@update state
+                            }
+                            state.copy(
+                                scrobbles = visible,
+                                offline = false,
+                                fromCache = true,
+                                error = null,
+                                endReached = !hasNextPage(cached.data),
+                                nextPage = if (hasNextPage(cached.data)) 1 else 0,
+                            )
+                        }
+                    },
+                )
+                if (epoch != profileEpoch || generation != loadGeneration) return@launch
+                when (result) {
+                    is ViewerResult.Success -> {
+                        val hasMore = hasNextPage(result.data)
+                        val visible = result.data.list.filterNot { it.time in deletedTimestamps }
+                        _uiState.update { state ->
+                            if (state.searchQuery.trim() != query || state.searchField != field) {
+                                return@update state
+                            }
+                            state.copy(
+                                scrobbles = visible,
+                                initialLoading = false,
+                                refreshing = false,
+                                searching = false,
+                                offline = result.offline,
+                                fromCache = result.fromCache,
+                                error = null,
+                                endReached = !hasMore,
+                                nextPage = if (hasMore) 1 else 0,
+                            )
+                        }
                     }
-                },
-            )
-            if (epoch != profileEpoch) return@launch
-            when (result) {
-                is ViewerResult.Success -> {
-                    val hasMore = hasNextPage(result.data)
-                    val visible = result.data.list.filterNot { it.time in deletedTimestamps }
-                    _uiState.update { state ->
-                        if (state.searchQuery.trim() != query || state.searchField != field) {
-                            return@update state
+
+                    is ViewerResult.Failure -> {
+                        _uiState.update { state ->
+                            if (state.searchQuery.trim() != query || state.searchField != field) {
+                                return@update state
+                            }
+                            val fallback = state.scrobbles.ifEmpty {
+                                result.cachedData?.list.orEmpty().filterNot {
+                                    it.time in deletedTimestamps
+                                }
+                            }
+                            state.copy(
+                                scrobbles = fallback,
+                                initialLoading = false,
+                                refreshing = false,
+                                searching = false,
+                                offline = false,
+                                fromCache = fallback.isNotEmpty(),
+                                error = result.error,
+                            )
                         }
-                        state.copy(
-                            scrobbles = visible,
-                            loading = false,
-                            offline = result.offline,
-                            fromCache = result.fromCache,
-                            error = null,
-                            endReached = !hasMore,
-                            nextPage = if (hasMore) 1 else 0,
-                        )
                     }
                 }
-
-                is ViewerResult.Failure -> {
-                    _uiState.update { state ->
-                        if (state.searchQuery.trim() != query || state.searchField != field) {
-                            return@update state
-                        }
-                        val fallback = state.scrobbles.ifEmpty {
-                            result.cachedData?.list.orEmpty().filterNot { it.time in deletedTimestamps }
-                        }
-                        state.copy(
-                            scrobbles = fallback,
-                            loading = false,
-                            offline = false,
-                            fromCache = fallback.isNotEmpty(),
-                            error = result.error,
-                        )
+            } finally {
+                if (epoch == profileEpoch && generation == loadGeneration) {
+                    _uiState.update {
+                        it.copy(initialLoading = false, refreshing = false, searching = false)
                     }
                 }
             }

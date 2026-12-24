@@ -153,10 +153,13 @@ class HomeViewModel internal constructor(
         }
     }
 
+    private var refreshGeneration = 0L
+
     fun refresh() {
         refreshJob?.cancel()
         pulseJob?.cancel()
         val epoch = profileEpoch
+        val generation = ++refreshGeneration
         refreshJob = viewModelScope.launch {
             val period = content.value.pulsePeriod
             content.update { state ->
@@ -167,13 +170,16 @@ class HomeViewModel internal constructor(
                     recentScrobbles = state.recentScrobbles.copy(loading = true, error = null),
                 )
             }
-            coroutineScope {
-                launch { loadPulse(period, epoch) }
-                launch { loadTopArtists(epoch) }
-                launch { loadRecentScrobbles(epoch) }
-            }
-            if (epoch == profileEpoch) {
-                content.update { it.copy(refreshing = false) }
+            try {
+                coroutineScope {
+                    launch { loadPulse(period, epoch) }
+                    launch { loadTopArtists(epoch) }
+                    launch { loadRecentScrobbles(epoch) }
+                }
+            } finally {
+                if (epoch == profileEpoch && generation == refreshGeneration) {
+                    content.update { it.copy(refreshing = false) }
+                }
             }
         }
     }

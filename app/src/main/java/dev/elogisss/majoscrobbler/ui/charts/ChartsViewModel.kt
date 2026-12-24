@@ -143,7 +143,8 @@ class ChartsViewModel internal constructor(
     }
 
     fun refresh() {
-        _uiState.update { it.copy(refreshing = true) }
+        if (loadJob?.isActive == true) loadJob?.cancel()
+        _uiState.update { it.copy(refreshing = true, pageIndex = 0) }
         load(forceRefresh = true)
     }
 
@@ -197,47 +198,56 @@ class ChartsViewModel internal constructor(
         jobs.forEach { it.cancel() }
     }
 
+    private var loadGeneration = 0L
+
     private fun load(forceRefresh: Boolean) {
         loadJob?.cancel()
         val entity = _uiState.value.entity
         val period = _uiState.value.period
         val epoch = profileEpoch
+        val generation = ++loadGeneration
 
         loadJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(section = it.section.copy(loading = true, error = null))
             }
-            val result = when (entity) {
-                ChartEntity.ARTISTS -> repository.chartArtists(
-                    inRange = period.apiRange,
-                    forceRefresh = forceRefresh,
-                    onCached = { cached ->
-                        updateRows(epoch, entity, cached.data.list.map { it.toRow() }, cached.fetchedAt)
-                    },
-                ).mapData { it.list.map { row -> row.toRow() } }
+            try {
+                val result = when (entity) {
+                    ChartEntity.ARTISTS -> repository.chartArtists(
+                        inRange = period.apiRange,
+                        forceRefresh = forceRefresh,
+                        onCached = { cached ->
+                            updateRows(epoch, entity, cached.data.list.map { it.toRow() }, cached.fetchedAt)
+                        },
+                    ).mapData { it.list.map { row -> row.toRow() } }
 
-                ChartEntity.ALBUMS -> repository.chartAlbums(
-                    inRange = period.apiRange,
-                    forceRefresh = forceRefresh,
-                    onCached = { cached ->
-                        updateRows(epoch, entity, cached.data.list.map { it.toRow() }, cached.fetchedAt)
-                    },
-                ).mapData { it.list.map { row -> row.toRow() } }
+                    ChartEntity.ALBUMS -> repository.chartAlbums(
+                        inRange = period.apiRange,
+                        forceRefresh = forceRefresh,
+                        onCached = { cached ->
+                            updateRows(epoch, entity, cached.data.list.map { it.toRow() }, cached.fetchedAt)
+                        },
+                    ).mapData { it.list.map { row -> row.toRow() } }
 
-                ChartEntity.TRACKS -> repository.chartTracks(
-                    inRange = period.apiRange,
-                    forceRefresh = forceRefresh,
-                    onCached = { cached ->
-                        updateRows(epoch, entity, cached.data.list.map { it.toRow() }, cached.fetchedAt)
-                    },
-                ).mapData { it.list.map { row -> row.toRow() } }
-            }
-            if (epoch != profileEpoch ||
-                _uiState.value.entity != entity ||
-                _uiState.value.period != period
-            ) return@launch
-            _uiState.update { state ->
-                state.copy(section = state.section.withResult(result), refreshing = false)
+                    ChartEntity.TRACKS -> repository.chartTracks(
+                        inRange = period.apiRange,
+                        forceRefresh = forceRefresh,
+                        onCached = { cached ->
+                            updateRows(epoch, entity, cached.data.list.map { it.toRow() }, cached.fetchedAt)
+                        },
+                    ).mapData { it.list.map { row -> row.toRow() } }
+                }
+                if (epoch != profileEpoch ||
+                    _uiState.value.entity != entity ||
+                    _uiState.value.period != period
+                ) return@launch
+                _uiState.update { state ->
+                    state.copy(section = state.section.withResult(result), refreshing = false)
+                }
+            } finally {
+                if (generation == loadGeneration) {
+                    _uiState.update { it.copy(refreshing = false) }
+                }
             }
         }
     }

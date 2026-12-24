@@ -48,12 +48,14 @@ fun DetailHeader(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     refreshing: Boolean,
+    refreshEnabled: Boolean = true,
 ) {
     PageHeader(
         title = title,
         onBack = onBack,
         onRefresh = onRefresh,
         refreshing = refreshing,
+        refreshEnabled = refreshEnabled,
     )
 }
 

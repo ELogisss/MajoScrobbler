@@ -1,5 +1,9 @@
 package dev.elogisss.majoscrobbler.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +42,7 @@ fun ScreenHeader(
     modifier: Modifier = Modifier,
     onRefresh: (() -> Unit)? = null,
     refreshing: Boolean = false,
+    refreshEnabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
     titleMaxLines: Int = 1,
@@ -60,23 +66,37 @@ fun ScreenHeader(
             modifier = Modifier.weight(1f),
         )
         if (onRefresh != null) {
+            val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
             IconButton(
                 onClick = onRefresh,
-                enabled = !refreshing,
+                enabled = refreshEnabled && !refreshing,
+                colors = IconButtonDefaults.iconButtonColors(
+                    disabledContainerColor = Color.Transparent,
+                    disabledContentColor = MaterialTheme.colorScheme.primary,
+                ),
                 modifier = Modifier.size(48.dp),
                 shapes = IconButtonDefaults.shapes(),
             ) {
-                if (refreshing) {
-                    LoadingIndicator(
-                        modifier = Modifier.size(24.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = stringResource(R.string.home_refresh),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                AnimatedContent(
+                    targetState = refreshing,
+                    transitionSpec = {
+                        fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
+                    },
+                    label = "refreshAction",
+                ) { loading ->
+                    if (loading) {
+                        LoadingIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = stringResource(R.string.home_refresh),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
             }
         }

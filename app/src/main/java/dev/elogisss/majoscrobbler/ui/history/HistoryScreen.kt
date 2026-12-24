@@ -30,6 +30,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -101,15 +102,22 @@ fun HistoryScreen(
     val haptics = rememberAppHaptics()
     val bottomInset = LocalBottomBarInset.current
     var pendingDelete by remember { mutableStateOf<Scrobble?>(null) }
-    var wasLoading by remember { mutableStateOf(state.loading) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
     }
-    LaunchedEffect(state.loading) {
-        if (wasLoading && !state.loading) {
+    var refreshFromPull by remember { mutableStateOf(false) }
+    var refreshFromUser by remember { mutableStateOf(false) }
+    val startRefresh: (Boolean) -> Unit = { pull ->
+        refreshFromPull = pull
+        refreshFromUser = true
+        viewModel.refresh()
+    }
+    LaunchedEffect(state.refreshing) {
+        if (!state.refreshing && refreshFromUser) {
             haptics.light()
+            refreshFromUser = false
+            refreshFromPull = false
         }
-        wasLoading = state.loading
     }
 
     val listState = rememberLazyListState()
@@ -136,8 +144,8 @@ fun HistoryScreen(
     ) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
             PullToRefreshBox(
-                isRefreshing = state.loading,
-                onRefresh = viewModel::refresh,
+                isRefreshing = state.refreshing && refreshFromPull,
+                onRefresh = { startRefresh(true) },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyColumn(
@@ -154,8 +162,8 @@ fun HistoryScreen(
                     item(key = "header") {
                         PageHeader(
                             title = stringResource(R.string.history_title),
-                            onRefresh = viewModel::refresh,
-                            refreshing = state.loading,
+                            onRefresh = { startRefresh(false) },
+                            refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
                         )
                     }
 
@@ -201,6 +209,12 @@ fun HistoryScreen(
                                         viewModel.onSearchFieldChange(searchFields[index])
                                     },
                                 )
+                                if (state.searching) {
+                                    LinearWavyProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }
@@ -208,14 +222,14 @@ fun HistoryScreen(
                     if (state.offline) {
                         item(key = "offline") {
                             Box(modifier = Modifier.padding(top = 14.dp)) {
-                                OfflineBanner(onRetry = viewModel::refresh)
+                                OfflineBanner(onRetry = { startRefresh(false) })
                             }
                         }
                     } else if (state.scrobbles.isNotEmpty() && state.error != null) {
                         item(key = "cached_error") {
                             Box(modifier = Modifier.padding(top = 14.dp)) {
                                 OfflineBanner(
-                                    onRetry = viewModel::refresh,
+                                    onRetry = { startRefresh(false) },
                                     notice = stringResource(R.string.state_error_cached_notice),
                                 )
                             }
@@ -247,7 +261,7 @@ fun HistoryScreen(
                     }
 
                     when {
-                        state.loading && visibleScrobbles.isEmpty() && state.scrobbles.isEmpty() -> {
+                        state.initialLoading && visibleScrobbles.isEmpty() && state.scrobbles.isEmpty() -> {
                             item(key = "loading") {
                                 Box(modifier = Modifier.padding(top = 14.dp)) {
                                     ViewerLoading()
@@ -260,14 +274,14 @@ fun HistoryScreen(
                                 Box(modifier = Modifier.padding(top = 14.dp)) {
                                     ViewerErrorState(
                                         error = state.error ?: ViewerError.Network,
-                                        onRetry = viewModel::refresh,
+                                        onRetry = { startRefresh(false) },
                                         onOpenSettings = onOpenSettings,
                                     )
                                 }
                             }
                         }
 
-                        visibleScrobbles.isEmpty() && !state.loading && state.error == null -> {
+                        visibleScrobbles.isEmpty() && !state.initialLoading && !state.searching && state.error == null -> {
                             item(key = "empty") {
                                 Box(
                                     modifier = Modifier
@@ -304,7 +318,7 @@ fun HistoryScreen(
                             }
                         }
 
-                        state.loading && visibleScrobbles.isEmpty() -> {
+                        state.initialLoading && visibleScrobbles.isEmpty() -> {
                             item(key = "loading") {
                                 Box(modifier = Modifier.padding(top = 14.dp)) {
                                     ViewerLoading()

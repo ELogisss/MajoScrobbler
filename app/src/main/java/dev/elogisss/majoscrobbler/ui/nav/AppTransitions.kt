@@ -12,6 +12,15 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material3.MotionScheme
 
+internal fun settingsOverlayOffsetY(progress: Float, heightPx: Float): Float =
+    -heightPx * (1f - progress.coerceIn(0f, 1f))
+
+/** Spec de la transición vertical de submenús de Ajustes (misma curva aprobada de navegación). */
+internal fun settingsOverlayMotionSpec(): TweenSpec<Float> = tween(
+    durationMillis = NAV_SLIDE_DURATION_MS,
+    easing = EaseOutExponential,
+)
+
 /** Curva ease-out exponencial para transiciones de navegación (petición explícita del usuario). */
 internal val EaseOutExponential = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 

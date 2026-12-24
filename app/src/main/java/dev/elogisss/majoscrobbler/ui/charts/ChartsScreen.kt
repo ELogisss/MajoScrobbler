@@ -102,12 +102,28 @@ fun ChartsScreen(
     val section = state.section
     val bottomInset = LocalBottomBarInset.current
     val haptics = rememberAppHaptics()
-    var wasRefreshing by remember { mutableStateOf(state.refreshing) }
-    LaunchedEffect(state.refreshing) {
-        if (wasRefreshing && !state.refreshing) {
-            haptics.light()
+    var lastFilter by remember { mutableStateOf(state.entity to state.period) }
+    var refreshFromPull by remember { mutableStateOf(false) }
+    var refreshFromUser by remember { mutableStateOf(false) }
+    LaunchedEffect(state.entity, state.period) {
+        val current = state.entity to state.period
+        if (current != lastFilter) {
+            lastFilter = current
+            refreshFromPull = false
+            refreshFromUser = false
         }
-        wasRefreshing = state.refreshing
+    }
+    val startRefresh: (Boolean) -> Unit = { pull ->
+        refreshFromPull = pull
+        refreshFromUser = true
+        viewModel.refresh()
+    }
+    LaunchedEffect(state.refreshing) {
+        if (!state.refreshing && refreshFromUser) {
+            haptics.light()
+            refreshFromUser = false
+            refreshFromPull = false
+        }
     }
 
     val maxScrobbles = state.allRows.maxOfOrNull { it.scrobbles }?.coerceAtLeast(1) ?: 1
@@ -133,8 +149,8 @@ fun ChartsScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
             PullToRefreshBox(
-                isRefreshing = state.refreshing,
-                onRefresh = viewModel::refresh,
+                isRefreshing = state.refreshing && refreshFromPull,
+                onRefresh = { startRefresh(true) },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyColumn(
@@ -152,8 +168,8 @@ fun ChartsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             PageHeader(
                                 title = stringResource(R.string.charts_title),
-                                onRefresh = viewModel::refresh,
-                                refreshing = state.refreshing,
+                                onRefresh = { startRefresh(false) },
+                                refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
                             )
 
                             SectionLabel(stringResource(R.string.charts_section_filters))
@@ -198,10 +214,10 @@ fun ChartsScreen(
                             }
 
                             if (section.offline) {
-                                OfflineBanner(onRetry = viewModel::refresh)
+                                OfflineBanner(onRetry = { startRefresh(false) })
                             } else if (section.data != null && section.error != null) {
                                 OfflineBanner(
-                                    onRetry = viewModel::refresh,
+                                    onRetry = { startRefresh(false) },
                                     notice = stringResource(R.string.state_error_cached_notice),
                                 )
                             }
@@ -216,7 +232,7 @@ fun ChartsScreen(
                         section.error != null && section.data == null -> item(key = "error") {
                             ViewerErrorState(
                                 error = section.error ?: dev.elogisss.majoscrobbler.viewer.ViewerError.Network,
-                                onRetry = viewModel::refresh,
+                                onRetry = { startRefresh(false) },
                                 onOpenSettings = onOpenSettings,
                                 modifier = Modifier.padding(top = sectionSpacing),
                             )
@@ -241,7 +257,7 @@ fun ChartsScreen(
                         }
 
                         state.allRows.isNotEmpty() -> {
-                            if (section.loading) {
+                            if (section.loading && !state.refreshing) {
                                 item(key = "updating") {
                                     Row(
                                         modifier = Modifier.padding(top = sectionSpacing),
