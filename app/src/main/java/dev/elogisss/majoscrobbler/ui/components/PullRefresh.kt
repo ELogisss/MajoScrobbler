@@ -2,6 +2,7 @@ package dev.elogisss.majoscrobbler.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,6 +39,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -85,9 +92,52 @@ private val RefreshThreshold = 120.dp
 private val RefreshTargetDrop = 96.dp
 private val RefreshIndicatorSize = 48.dp
 
+/** Cuánto puede viajar el botón hacia la izquierda al seguir tirando tras el centro. */
+private val RefreshOverscroll = 36.dp
+
 /** Las recargas son muy rápidas: se mantiene el indicador lo suficiente para ver las formas. */
 private const val MIN_REFRESH_VISIBLE_MS = 900L
 private const val FULL_TURN_DEGREES = 360f
+
+/** Factores del rebote inercial al sobrepasar el centro y al soltar. */
+private const val OVERSHOOT_PULL_FACTOR = 0.6f
+private const val OVERSHOOT_VELOCITY_SECONDS = 0.06f
+private const val RELEASE_VELOCITY_FACTOR = 0.55f
+private const val RELEASE_MAX_OFFSETS_PER_SECOND = 12f
+
+/**
+ * Desplazamiento a la izquierda (px) cuando el dedo pasa del umbral de recarga. Cuanto más se
+ * arrastra o más rápido se hace el gesto, más se va; la resistencia hace que se acerque al
+ * máximo sin superarlo nunca.
+ */
+internal fun refreshOverscrollOffsetPx(
+    distanceFraction: Float,
+    dragVelocityPxPerSec: Float,
+    thresholdPx: Float,
+    maxOffsetPx: Float,
+): Float {
+    if (thresholdPx <= 0f || maxOffsetPx <= 0f) return 0f
+    val extraPull = (distanceFraction - 1f).coerceAtLeast(0f)
+    val pulledPx = extraPull * thresholdPx * OVERSHOOT_PULL_FACTOR
+    val flingPx = dragVelocityPxPerSec.coerceAtLeast(0f) * OVERSHOOT_VELOCITY_SECONDS
+    val raw = pulledPx + flingPx
+    if (raw <= 0f) return 0f
+    val ratio = raw / maxOffsetPx
+    return maxOffsetPx * (ratio / (1f + ratio))
+}
+
+/**
+ * Velocidad inicial (px/s hacia la izquierda) con la que el resorte devuelve el botón al centro
+ * al soltar: conserva parte del impulso del dedo para que continúe un poco y rebote.
+ */
+internal fun refreshReleaseVelocityPx(
+    dragVelocityPxPerSec: Float,
+    maxOffsetPx: Float,
+): Float {
+    if (maxOffsetPx <= 0f) return 0f
+    return (dragVelocityPxPerSec.coerceAtLeast(0f) * RELEASE_VELOCITY_FACTOR)
+        .coerceAtMost(maxOffsetPx * RELEASE_MAX_OFFSETS_PER_SECOND)
+}
 
 /** Copia del botón de la cabecera que viaja con el dedo; gana fondo al llegar al punto de recarga. */
 @Composable
@@ -118,11 +168,12 @@ private fun TravelingRefreshButton(ready: Boolean, rotation: () -> Float) {
 /**
  * Expressive plan:
  * - Formas: el botón circular se transforma en ContainedLoadingIndicator con formas de Material.
- * - Movimiento: el botón de actualizar entero sigue al dedo por una curva y su flecha gira; al
- *   soltar, el estado de pull-to-refresh lo asienta o lo devuelve a la cabecera.
+ * - Movimiento: el botón de actualizar entero sigue al dedo por una curva; al pasar del centro
+ *   se va a la izquierda con inercia y resistencia, y al soltar el resorte rápido del tema lo
+ *   devuelve al centro con un pequeño rebote mientras arranca la carga. Su flecha gira.
  * - Componentes: Modifier.pullToRefresh y ContainedLoadingIndicator.
  * - Énfasis: contenedor tonal sobre el contenido; vibración ligera al llegar al punto de recarga.
- * - Ajustes: colores del tema, vibración y "quitar animaciones" (sin recorrido).
+ * - Ajustes: colores del tema, vibración y "quitar animaciones" (sin recorrido ni inercia).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -138,9 +189,30 @@ fun PathPullToRefreshBox(
     val currentHaptics by rememberUpdatedState(haptics)
     val animationsEnabled = rememberSystemAnimationsEnabled()
     val currentRefreshing by rememberUpdatedState(isRefreshing)
+    val motionScheme = MaterialTheme.motionScheme
     var holding by remember { mutableStateOf(false) }
     var containerPosition by remember { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var dragVelocityY by remember { mutableFloatStateOf(0f) }
+    var releaseStartPx by remember { mutableFloatStateOf(0f) }
+    var releaseVelocityPx by remember { mutableFloatStateOf(0f) }
+    var releaseInProgress by remember { mutableStateOf(false) }
+    val settleOffset = remember { Animatable(0f) }
+
+    LaunchedEffect(holding, animationsEnabled, motionScheme) {
+        if (holding && animationsEnabled) {
+            settleOffset.snapTo(releaseStartPx)
+            releaseInProgress = true
+            settleOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+                initialVelocity = releaseVelocityPx,
+            )
+        } else {
+            releaseInProgress = false
+            settleOffset.snapTo(0f)
+        }
+    }
 
     LaunchedEffect(holding) {
         if (holding) {
@@ -165,16 +237,81 @@ fun PathPullToRefreshBox(
     val density = LocalDensity.current
     val sizePx = with(density) { RefreshIndicatorSize.toPx() }
     val dropPx = with(density) { RefreshTargetDrop.toPx() }
+    val thresholdPx = with(density) { RefreshThreshold.roundToPx().toFloat() }
+    val maxOverscrollPx = with(density) { RefreshOverscroll.toPx() }
 
     Box(
         modifier = modifier
             .onGloballyPositioned { containerPosition = it.positionInRoot() }
             .onSizeChanged { containerSize = it }
+            .pointerInput(Unit) {
+                // Observa el dedo sin consumirlo: solo mide su velocidad vertical para la inercia.
+                awaitPointerEventScope {
+                    var tracker: VelocityTracker? = null
+                    var activePointer: PointerId? = null
+                    var lastMoveUptime = 0L
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press) {
+                            val change = event.changes.firstOrNull { it.pressed && !it.previousPressed }
+                                ?: event.changes.firstOrNull()
+                            if (change != null) {
+                                activePointer = change.id
+                                lastMoveUptime = change.uptimeMillis
+                                dragVelocityY = 0f
+                                tracker = VelocityTracker().also {
+                                    it.addPosition(change.uptimeMillis, change.position)
+                                }
+                            }
+                        } else if (event.type == PointerEventType.Move) {
+                            val currentTracker = tracker
+                            val pointer = activePointer
+                            if (currentTracker != null && pointer != null) {
+                                val change = event.changes.firstOrNull { it.id == pointer }
+                                if (change != null) {
+                                    currentTracker.addPosition(change.uptimeMillis, change.position)
+                                    lastMoveUptime = change.uptimeMillis
+                                    dragVelocityY = currentTracker.calculateVelocity().y
+                                }
+                            }
+                        } else if (event.type == PointerEventType.Release) {
+                            val pointer = activePointer
+                            val change = if (pointer != null) {
+                                event.changes.firstOrNull { it.id == pointer }
+                            } else {
+                                null
+                            }
+                            // Si el dedo se quedó quieto antes de soltar no hay inercia;
+                            // si venía moviéndose se conserva la última velocidad de arrastre.
+                            if (change != null && change.uptimeMillis - lastMoveUptime > 80L) {
+                                dragVelocityY = 0f
+                            }
+                            tracker = null
+                            activePointer = null
+                        }
+                    }
+                }
+            }
             .pullToRefresh(
                 isRefreshing = holding,
                 state = state,
                 threshold = RefreshThreshold,
                 onRefresh = {
+                    if (animationsEnabled) {
+                        releaseStartPx = refreshOverscrollOffsetPx(
+                            distanceFraction = state.distanceFraction,
+                            dragVelocityPxPerSec = dragVelocityY,
+                            thresholdPx = thresholdPx,
+                            maxOffsetPx = maxOverscrollPx,
+                        )
+                        releaseVelocityPx = refreshReleaseVelocityPx(
+                            dragVelocityPxPerSec = dragVelocityY,
+                            maxOffsetPx = maxOverscrollPx,
+                        )
+                    } else {
+                        releaseStartPx = 0f
+                        releaseVelocityPx = 0f
+                    }
                     holding = true
                     onRefresh()
                 },
@@ -194,8 +331,18 @@ fun PathPullToRefreshBox(
                     val end = Offset(containerSize.width / 2f, start.y + dropPx)
                     val progress = if (animationsEnabled) state.distanceFraction else 1f
                     val point = refreshPathPoint(start, end, progress)
+                    val overscrollPx = when {
+                        !animationsEnabled -> 0f
+                        holding -> if (releaseInProgress) settleOffset.value else releaseStartPx
+                        else -> refreshOverscrollOffsetPx(
+                            distanceFraction = state.distanceFraction,
+                            dragVelocityPxPerSec = dragVelocityY,
+                            thresholdPx = thresholdPx,
+                            maxOffsetPx = maxOverscrollPx,
+                        )
+                    }
                     IntOffset(
-                        (point.x - sizePx / 2f).roundToInt(),
+                        (point.x - overscrollPx - sizePx / 2f).roundToInt(),
                         (point.y - sizePx / 2f).roundToInt(),
                     )
                 }
