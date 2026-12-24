@@ -36,7 +36,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +59,7 @@ import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
@@ -83,7 +83,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * Expressive plan (Charts):
  * - Formas: BrandMark en el estado vacío, insignia Cookie4Sided y tarjetas con shapes del tema.
  * - Movimiento: estados de carga/actualización con LoadingIndicator sin ocultar los datos previos,
- *   PullToRefreshBox, barras onduladas y háptico al terminar el refresco.
+ *   PathPullToRefreshBox, barras onduladas y háptico al terminar el refresco.
  * - Componentes: PageHeader, ToggleButton conectado en TonalCard, ListGroup con ShapedBadge de
  *   ranking, Button con shapes() y vacío con marca.
  * - Énfasis: logo teñido en el vacío, número de scrobbles y título grande frente a etiquetas pequeñas.
@@ -148,7 +148,7 @@ fun ChartsScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
-            PullToRefreshBox(
+            PathPullToRefreshBox(
                 isRefreshing = state.refreshing && refreshFromPull,
                 onRefresh = { startRefresh(true) },
                 modifier = Modifier.fillMaxSize(),
