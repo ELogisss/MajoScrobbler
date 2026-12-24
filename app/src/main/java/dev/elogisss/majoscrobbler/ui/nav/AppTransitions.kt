@@ -15,6 +15,18 @@ import androidx.compose.material3.MotionScheme
 internal fun settingsOverlayOffsetY(progress: Float, heightPx: Float): Float =
     -heightPx * (1f - progress.coerceIn(0f, 1f))
 
+/**
+ * Borde superior (px) de la zona descubierta de la pantalla principal de Ajustes mientras el
+ * submenú se desliza: por debajo de `overlayProgress * alto` se ve la lista principal en su
+ * posición de scroll actual.
+ */
+internal fun settingsMainClipTopY(overlayProgress: Float, heightPx: Float): Float =
+    heightPx * overlayProgress.coerceIn(0f, 1f)
+
+/** Alfa de la pantalla principal en movimiento estándar (solo fundido, sin desplazamiento). */
+internal fun settingsMainFadeAlpha(overlayProgress: Float): Float =
+    1f - overlayProgress.coerceIn(0f, 1f)
+
 /** Convierte el progreso del gesto predictivo (0..1) en visibilidad del overlay (1..0). */
 internal fun settingsBackProgressToOverlay(backProgress: Float): Float =
     (1f - backProgress).coerceIn(0f, 1f)

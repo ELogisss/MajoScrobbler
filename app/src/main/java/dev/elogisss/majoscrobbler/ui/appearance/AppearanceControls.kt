@@ -180,6 +180,11 @@ fun AppearanceOptionsContent(
             }
             SectionLabel(stringResource(R.string.appearance_section_scale))
             OptionCardGroup {
+                val recommendedTextScale = options.recommendedTextScale.coerceIn(
+                    MIN_TEXT_SCALE,
+                    MAX_TEXT_SCALE,
+                )
+                val recommendedPercent = (recommendedTextScale * 100f).roundToInt()
                 AppearanceSliderCard(
                     index = 0,
                     count = 2,
@@ -194,13 +199,16 @@ fun AppearanceOptionsContent(
                     valueRange = MIN_TEXT_SCALE..MAX_TEXT_SCALE,
                     steps = ((MAX_TEXT_SCALE - MIN_TEXT_SCALE) / SCALE_SLIDER_STEP)
                         .roundToInt() - 1,
-                    defaultValue = DEFAULT_TEXT_SCALE,
+                    defaultValue = recommendedTextScale,
                     presets = scalePresets(
                         small = stringResource(R.string.appearance_text_size_small),
-                        normal = stringResource(R.string.appearance_text_size_default),
+                        normal = stringResource(
+                            R.string.appearance_text_size_recommended,
+                            recommendedPercent,
+                        ),
                         large = stringResource(R.string.appearance_text_size_large),
                         min = MIN_TEXT_SCALE,
-                        default = DEFAULT_TEXT_SCALE,
+                        default = recommendedTextScale,
                         max = MAX_TEXT_SCALE,
                     ),
                     onValueChange = onTextScaleChange,

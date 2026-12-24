@@ -17,10 +17,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.ui.AppRoot
 import dev.elogisss.majoscrobbler.ui.MajoScrobblerNavHost
+import dev.elogisss.majoscrobbler.ui.appearance.TextScaleRecommendationGate
 import dev.elogisss.majoscrobbler.ui.theme.MajoScrobblerTheme
 
 class MainActivity : ComponentActivity() {
@@ -29,14 +32,19 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val app = LocalContext.current.applicationContext as MajoScrobblerApp
+            val systemDensity = LocalDensity.current
             val appearanceFlow = remember(app) { app.container.appearanceRepository.options }
-            val appearance by appearanceFlow.collectAsStateWithLifecycle(
-                initialValue = AppearanceOptions(),
+            val appearanceState by appearanceFlow.collectAsStateWithLifecycle(
+                initialValue = null,
             )
+            val appearance = appearanceState ?: AppearanceOptions()
             MajoScrobblerTheme(options = appearance) {
                 var showBottomBar by remember { mutableStateOf(false) }
                 AppRoot(options = appearance, showBottomBar = showBottomBar) {
                     MajoScrobblerRoot(
+                        appearance = appearance,
+                        appearanceLoaded = appearanceState != null,
+                        systemDensity = systemDensity,
                         onMainNavigationVisibilityChanged = { showBottomBar = it },
                     )
                 }
@@ -47,21 +55,31 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MajoScrobblerRoot(onMainNavigationVisibilityChanged: (Boolean) -> Unit) {
+private fun MajoScrobblerRoot(
+    appearance: AppearanceOptions,
+    appearanceLoaded: Boolean,
+    systemDensity: Density,
+    onMainNavigationVisibilityChanged: (Boolean) -> Unit,
+) {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as MajoScrobblerApp
     val settings = remember { app.container.settingsRepository }
     val onboardingCompleted by settings.onboardingCompleted
         .collectAsStateWithLifecycle(initialValue = null)
 
     val completed = onboardingCompleted
-    if (completed == null) {
+    if (completed == null || !appearanceLoaded) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             LoadingIndicator(color = MaterialTheme.colorScheme.primary)
         }
     } else {
-        MajoScrobblerNavHost(
-            startWithOnboarding = !completed,
-            onMainNavigationVisibilityChanged = onMainNavigationVisibilityChanged,
-        )
+        TextScaleRecommendationGate(
+            appearance = appearance,
+            systemDensity = systemDensity,
+        ) {
+            MajoScrobblerNavHost(
+                startWithOnboarding = !completed,
+                onMainNavigationVisibilityChanged = onMainNavigationVisibilityChanged,
+            )
+        }
     }
 }

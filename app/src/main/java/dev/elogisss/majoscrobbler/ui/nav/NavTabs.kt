@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.elogisss.majoscrobbler.R
+import kotlin.math.abs
 
 /** Rutas principales y auxiliares de la app. */
 object NavRoutes {
@@ -95,7 +96,12 @@ fun shouldStartTabJump(
     currentPage: Int,
     pendingTarget: Int?,
     animationActive: Boolean,
-): Boolean = if (animationActive) pendingTarget != targetIndex else targetIndex != currentPage
+    currentPageOffsetFraction: Float = 0f,
+): Boolean = if (animationActive) {
+    pendingTarget != targetIndex
+} else {
+    targetIndex != currentPage || abs(currentPageOffsetFraction) > 0.0001f
+}
 
 /**
  * Decide si un salto entre pestañas se anima con `animateScrollToPage`: solo los saltos de 0 o 1

@@ -134,6 +134,28 @@ class NavTransitionsTest {
     }
 
     @Test
+    fun tabJumpStartsWhenPagerHasFractionalOffsetEvenOnCurrentPage() {
+        assertTrue(
+            shouldStartTabJump(
+                targetIndex = 0,
+                currentPage = 0,
+                pendingTarget = null,
+                animationActive = false,
+                currentPageOffsetFraction = 0.25f,
+            ),
+        )
+        assertFalse(
+            shouldStartTabJump(
+                targetIndex = 0,
+                currentPage = 0,
+                pendingTarget = null,
+                animationActive = false,
+                currentPageOffsetFraction = 0f,
+            ),
+        )
+    }
+
+    @Test
     fun farTabJumpsSnapWhileAdjacentAndZeroAnimate() {
         assertTrue(shouldAnimateTabJump(distance = 0, animationsEnabled = true))
         assertTrue(shouldAnimateTabJump(distance = 1, animationsEnabled = true))

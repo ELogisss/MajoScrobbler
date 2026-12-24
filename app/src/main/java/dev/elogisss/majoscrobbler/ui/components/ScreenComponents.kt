@@ -142,7 +142,7 @@ fun PageHeader(
     refreshEnabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
-    titleMaxLines: Int = 1,
+    titleMaxLines: Int = 2,
 ) {
     ScreenHeader(
         title = title,
