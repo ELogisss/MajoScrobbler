@@ -1,12 +1,23 @@
 package dev.elogisss.majoscrobbler.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicatorDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -22,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,7 +54,7 @@ import kotlinx.coroutines.flow.first
 
 /**
  * Enlace entre el gesto de refrescar y el botón de la cabecera: el botón publica su posición
- * (de donde sale el indicador) y se oculta mientras el indicador está fuera.
+ * (de donde sale su copia viajera) y se oculta mientras esta está fuera.
  */
 @Stable
 class PullRefreshAnchor {
@@ -75,12 +87,39 @@ private val RefreshIndicatorSize = 48.dp
 
 /** Las recargas son muy rápidas: se mantiene el indicador lo suficiente para ver las formas. */
 private const val MIN_REFRESH_VISIBLE_MS = 900L
+private const val FULL_TURN_DEGREES = 360f
+
+/** Copia del botón de la cabecera que viaja con el dedo; gana fondo al llegar al punto de recarga. */
+@Composable
+private fun TravelingRefreshButton(ready: Boolean, rotation: () -> Float) {
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (ready) colors.primaryContainer else colors.primaryContainer.copy(alpha = 0f),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "pullRefreshContainer",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(container, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Refresh,
+            contentDescription = null,
+            tint = if (ready) colors.onPrimaryContainer else colors.primary,
+            modifier = Modifier
+                .size(24.dp)
+                .graphicsLayer { rotationZ = rotation() },
+        )
+    }
+}
 
 /**
  * Expressive plan:
- * - Formas: ContainedLoadingIndicator con los polígonos de Material, también durante el arrastre.
- * - Movimiento: el indicador sale del botón de actualizar y sigue al dedo por una curva; al
- *   soltar, el estado de pull-to-refresh lo asienta o lo devuelve al botón.
+ * - Formas: el botón circular se transforma en ContainedLoadingIndicator con formas de Material.
+ * - Movimiento: el botón de actualizar entero sigue al dedo por una curva y su flecha gira; al
+ *   soltar, el estado de pull-to-refresh lo asienta o lo devuelve a la cabecera.
  * - Componentes: Modifier.pullToRefresh y ContainedLoadingIndicator.
  * - Énfasis: contenedor tonal sobre el contenido; vibración ligera al llegar al punto de recarga.
  * - Ajustes: colores del tema, vibración y "quitar animaciones" (sin recorrido).
@@ -110,10 +149,12 @@ fun PathPullToRefreshBox(
             holding = false
         }
     }
+    val ready by remember { derivedStateOf { state.distanceFraction >= 1f } }
     LaunchedEffect(state) {
-        snapshotFlow { !holding && state.distanceFraction >= 1f }
+        // Solo al cruzar el punto arrastrando: no debe vibrar otra vez al terminar la recarga.
+        snapshotFlow { state.distanceFraction >= 1f }
             .distinctUntilChanged()
-            .filter { it }
+            .filter { it && !holding }
             .collect { currentHaptics.light() }
     }
 
@@ -159,25 +200,23 @@ fun PathPullToRefreshBox(
                     )
                 }
                 .size(RefreshIndicatorSize)
-                .graphicsLayer {
-                    val progress = if (animationsEnabled) {
-                        state.distanceFraction.coerceIn(0f, 1f)
-                    } else {
-                        1f
-                    }
-                    // Nace del tamaño del icono del botón y crece a lo largo del recorrido.
-                    val scale = 0.5f + 0.5f * progress
-                    scaleX = scale
-                    scaleY = scale
+            val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            AnimatedContent(
+                targetState = holding,
+                transitionSpec = { fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec) },
+                modifier = indicatorModifier,
+                label = "pullRefreshButton",
+            ) { loading ->
+                if (loading) {
+                    ContainedLoadingIndicator(modifier = Modifier.fillMaxSize())
+                } else {
+                    TravelingRefreshButton(
+                        ready = ready,
+                        rotation = {
+                            if (animationsEnabled) state.distanceFraction * FULL_TURN_DEGREES else 0f
+                        },
+                    )
                 }
-            if (holding) {
-                ContainedLoadingIndicator(modifier = indicatorModifier)
-            } else {
-                ContainedLoadingIndicator(
-                    progress = { state.distanceFraction.coerceIn(0f, 1f) },
-                    modifier = indicatorModifier,
-                    polygons = LoadingIndicatorDefaults.IndeterminateIndicatorPolygons,
-                )
             }
         }
     }

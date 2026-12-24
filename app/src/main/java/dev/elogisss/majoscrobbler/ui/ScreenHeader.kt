@@ -71,7 +71,7 @@ fun ScreenHeader(
         )
         if (onRefresh != null) {
             val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-            // El indicador del gesto sale de este botón: mientras está fuera, el icono se oculta.
+            // Con el gesto, este botón se desplaza: mientras su copia está fuera, aquí se oculta.
             val anchor = LocalPullRefreshAnchor.current
             val indicatorOut = anchor?.indicatorOut == true
             IconButton(
