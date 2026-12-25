@@ -137,6 +137,7 @@ import dev.elogisss.majoscrobbler.ui.top.TopHistoryScreen
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import dev.elogisss.majoscrobbler.viewer.ChartEntity
 import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
+import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -495,6 +496,10 @@ private fun AppNavGraph(
         app.container.viewerFilterRequests.requestCharts(request)
         navigateTab(NavRoutes.CHARTS)
     }
+    val onOpenHistory: (HistoryFilterRequest) -> Unit = { request ->
+        app.container.viewerFilterRequests.requestHistory(request)
+        navigateTab(NavRoutes.HISTORY)
+    }
 
     fun AnimatedContentTransitionScope<NavBackStackEntry>.transitionDirection(isPop: Boolean): Int =
         routeTransitionDirection(
@@ -549,6 +554,8 @@ private fun AppNavGraph(
                 onOpenTopHistory = { entity ->
                     navController.navigate(TopHistoryRoutes.topHistory(entity.toTopHistoryEntity()))
                 },
+                onOpenPulse = { navController.navigate(InsightsRoutes.pulse()) },
+                onOpenHistory = onOpenHistory,
                 onOpenRules = { navController.navigate(NavRoutes.RULES) },
                 onOpenOnboarding = { navController.navigate(NavRoutes.ONBOARDING) },
             )
@@ -708,6 +715,8 @@ private fun MainTabsPager(
     onOpenTrack: (List<String>, String) -> Unit,
     onOpenAlbum: (List<String>, String) -> Unit,
     onOpenTopHistory: (ChartEntity) -> Unit,
+    onOpenPulse: () -> Unit,
+    onOpenHistory: (HistoryFilterRequest) -> Unit,
     onOpenRules: () -> Unit,
     onOpenOnboarding: () -> Unit,
 ) {
@@ -740,6 +749,9 @@ private fun MainTabsPager(
                     onOpenSettings = onOpenSettings,
                     onOpenArtist = onOpenArtist,
                     onOpenTrack = onOpenTrack,
+                    onOpenAlbum = onOpenAlbum,
+                    onOpenPulse = onOpenPulse,
+                    onOpenHistory = onOpenHistory,
                 )
 
                 1 -> ChartsScreen(

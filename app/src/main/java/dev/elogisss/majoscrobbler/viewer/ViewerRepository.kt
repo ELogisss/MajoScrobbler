@@ -569,7 +569,7 @@ class ViewerRepository(
         const val HOME_PULSE_RANGE = "thisyear"
         const val HOME_PULSE_STEP = "month"
         const val HOME_TOP_RANGE = "thisweek"
-        const val HOME_SCROBBLES_LIMIT = 5
+        const val HOME_SCROBBLES_LIMIT = 12
         const val HISTORY_PAGE_SIZE = 25
     }
 }

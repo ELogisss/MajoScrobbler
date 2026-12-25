@@ -23,6 +23,7 @@ private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 const val DEFAULT_SCROBBLE_FRACTION: Double = 0.5
 const val DEFAULT_MIN_TRACK_DURATION_SECONDS: Int = 30
 const val DEFAULT_HOME_PULSE_PERIOD: String = "MONTH"
+const val DEFAULT_HOME_TOP_PERIOD: String = "WEEK"
 const val DEFAULT_CHART_PERIOD: String = "WEEK"
 const val DEFAULT_CHART_ENTITY: String = "ARTISTS"
 const val DEFAULT_IGNORE_REMOTE_PLAYBACK: Boolean = true
@@ -46,6 +47,7 @@ fun sanitizeChartEntity(value: String?): String =
 /** Preferencias de Ajustes que se muestran y actualizan en vivo en una sola emisión. */
 data class SettingsPreferences(
     val homePulsePeriod: String = DEFAULT_HOME_PULSE_PERIOD,
+    val homeTopPeriod: String = DEFAULT_HOME_TOP_PERIOD,
     val chartPeriod: String = DEFAULT_CHART_PERIOD,
     val chartEntity: String = DEFAULT_CHART_ENTITY,
     val externalImagesEnabled: Boolean = false,
@@ -104,6 +106,11 @@ class SettingsRepository(
         prefs[KEY_HOME_PULSE_PERIOD] ?: DEFAULT_HOME_PULSE_PERIOD
     }
 
+    /** Periodo por defecto del Top de Inicio (TODAY/WEEK/MONTH/YEAR/ALL). */
+    val homeTopPeriod: Flow<String> = appContext.settingsDataStore.data.map { prefs ->
+        sanitizeChartPeriod(prefs[KEY_HOME_TOP_PERIOD])
+    }
+
     /** Fracción mínima reproducida (0..1) para que una pista cuente como scrobble. */
     val scrobbleFraction: Flow<Double> = appContext.settingsDataStore.data.map { prefs ->
         sanitizeScrobbleFraction(
@@ -145,6 +152,7 @@ class SettingsRepository(
     val uiPreferences: Flow<SettingsPreferences> = appContext.settingsDataStore.data.map { prefs ->
         SettingsPreferences(
             homePulsePeriod = prefs[KEY_HOME_PULSE_PERIOD] ?: DEFAULT_HOME_PULSE_PERIOD,
+            homeTopPeriod = sanitizeChartPeriod(prefs[KEY_HOME_TOP_PERIOD]),
             chartPeriod = sanitizeChartPeriod(prefs[KEY_CHART_PERIOD]),
             chartEntity = sanitizeChartEntity(prefs[KEY_CHART_ENTITY]),
             externalImagesEnabled = prefs[KEY_EXTERNAL_IMAGES] ?: false,
@@ -175,6 +183,14 @@ class SettingsRepository(
             prefs[KEY_HOME_PULSE_PERIOD] = period
         }
     }
+
+    suspend fun setHomeTopPeriod(value: String) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_HOME_TOP_PERIOD] = sanitizeChartPeriod(value)
+        }
+    }
+
+    suspend fun currentHomeTopPeriod(): String = homeTopPeriod.first()
 
     suspend fun setScrobbleFraction(value: Double) {
         appContext.settingsDataStore.edit { prefs ->
@@ -414,6 +430,7 @@ class SettingsRepository(
         val KEY_ACTIVE_SERVER_PROFILE = stringPreferencesKey("active_server_profile")
         val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val KEY_HOME_PULSE_PERIOD = stringPreferencesKey("home_pulse_period")
+        val KEY_HOME_TOP_PERIOD = stringPreferencesKey("home_top_period")
         val KEY_SCROBBLE_FRACTION = doublePreferencesKey("scrobble_fraction")
         val KEY_MIN_TRACK_DURATION_SECONDS = intPreferencesKey("min_track_duration_seconds")
         val KEY_CHART_PERIOD = stringPreferencesKey("chart_period")

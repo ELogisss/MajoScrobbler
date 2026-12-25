@@ -31,6 +31,7 @@ class SettingsRepositoryPreferencesTest {
         )
         repository = SettingsRepository(context, ApiKeyStore(context, cipher))
         runBlocking {
+            repository.setHomeTopPeriod("WEEK")
             repository.setScrobbleFraction(0.5)
             repository.setMinTrackDurationSeconds(30)
             repository.setChartPeriod("WEEK")
@@ -41,6 +42,8 @@ class SettingsRepositoryPreferencesTest {
 
     @Test
     fun defaultsMatchProductDecision() = runTest {
+        assertEquals("WEEK", DEFAULT_HOME_TOP_PERIOD)
+        assertEquals("WEEK", SettingsPreferences().homeTopPeriod)
         assertEquals(0.5, repository.scrobbleFraction.first(), 0.0001)
         assertEquals(30, repository.minTrackDurationSeconds.first())
         assertEquals("WEEK", repository.chartPeriod.first())
@@ -107,7 +110,28 @@ class SettingsRepositoryPreferencesTest {
     }
 
     @Test
+    fun homeTopPeriodDefaultsToWeekAndPersistsIncludingToday() = runTest {
+        assertEquals("WEEK", repository.homeTopPeriod.first())
+        assertEquals("WEEK", repository.currentHomeTopPeriod())
+        assertEquals("WEEK", repository.uiPreferences.first().homeTopPeriod)
+
+        repository.setHomeTopPeriod("TODAY")
+        assertEquals("TODAY", repository.homeTopPeriod.first())
+        assertEquals("TODAY", repository.currentHomeTopPeriod())
+        assertEquals("TODAY", repository.uiPreferences.first().homeTopPeriod)
+        assertEquals("TODAY", sanitizeChartPeriod("TODAY"))
+
+        repository.setHomeTopPeriod("INVALIDO")
+        assertEquals("WEEK", repository.homeTopPeriod.first())
+        assertEquals("WEEK", sanitizeChartPeriod(null))
+
+        repository.setHomeTopPeriod("YEAR")
+        assertEquals("YEAR", repository.homeTopPeriod.first())
+    }
+
+    @Test
     fun uiPreferencesExposeAllSettingsInOneObject() = runTest {
+        repository.setHomeTopPeriod("MONTH")
         repository.setHomePulsePeriod("YEAR")
         repository.setChartPeriod("MONTH")
         repository.setChartEntity("TRACKS")
@@ -118,6 +142,7 @@ class SettingsRepositoryPreferencesTest {
 
         val preferences = repository.uiPreferences.first()
 
+        assertEquals("MONTH", preferences.homeTopPeriod)
         assertEquals("YEAR", preferences.homePulsePeriod)
         assertEquals("MONTH", preferences.chartPeriod)
         assertEquals("TRACKS", preferences.chartEntity)

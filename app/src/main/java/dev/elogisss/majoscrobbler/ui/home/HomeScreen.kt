@@ -4,18 +4,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
@@ -30,6 +37,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -43,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -55,7 +64,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
+import dev.elogisss.majoscrobbler.maloja.ChartAlbum
 import dev.elogisss.majoscrobbler.maloja.ChartArtist
+import dev.elogisss.majoscrobbler.maloja.ChartTrack
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.ui.BrandMark
@@ -75,9 +86,14 @@ import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
+import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.formatScrobbleTime
+import dev.elogisss.majoscrobbler.viewer.ChartPeriod
+import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
+import dev.elogisss.majoscrobbler.viewer.HistoryRange
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ViewerError
+import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import java.time.LocalDate
 import java.time.LocalTime
@@ -87,13 +103,17 @@ import kotlin.random.Random
 /**
  * Expressive plan (Inicio):
  * - Formas: BrandMark en la cabecera, insignia de cola con MaterialShapes.Cookie9Sided,
- *   tarjetas tonales del tema, avatares de artistas Cookie4Sided y barras onduladas con extremos redondeados.
+ *   avatares de artistas Cookie4Sided y portadas de canciones/álbumes Cookie9Sided, tarjetas
+ *   tonales del tema y barras onduladas con extremos redondeados.
  * - Movimiento: onda animada de LinearWavyProgressIndicator (velocidad 0 si el sistema quita
- *   animaciones), PathPullToRefreshBox y háptico al terminar.
+ *   animaciones), PathPullToRefreshBox, shapes() de botones al pulsar y háptico al terminar.
  * - Componentes: PageHeader, tarjeta tonal compacta clicable con FilledTonalButton shapes(),
- *   ToggleButton conectado para Pulse, ListGroup/ListRow, LinearWavyProgressIndicator, LoadingIndicator y EntityImageBadge.
+ *   ToggleButton conectado para Pulse, PeriodDropdown para el Top, ListGroup/ListRow,
+ *   LinearWavyProgressIndicator, LoadingIndicator, EntityImageBadge y chips de conteo con
+ *   FilledTonalButton shapes().
  * - Énfasis: logo teñido, contador de cola en headlineSmall sobre insignia primary, resumen
- *   pendiente/fallido; Pulse en filas periodo/barra/contador proporcional al máximo con split primary/tertiary.
+ *   pendiente/fallido; Pulse en filas periodo/barra/contador proporcional al máximo con split
+ *   primary/tertiary; contadores por periodo en titleMedium dentro de cada chip.
  * - Ajustes: colores, tipografía y formas del tema; BrandMark usa primary y sigue el color dinámico.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
@@ -103,6 +123,9 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenTrack: (List<String>, String) -> Unit,
+    onOpenAlbum: (List<String>, String) -> Unit = { _, _ -> },
+    onOpenPulse: () -> Unit = {},
+    onOpenHistory: (HistoryFilterRequest) -> Unit = {},
     viewModel: HomeViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -309,74 +332,122 @@ fun HomeScreen(
                             onSelect = viewModel::selectPulsePeriod,
                         )
                     }
-                    when {
-                        state.pulse.data != null && state.pulse.data!!.list.isNotEmpty() -> {
-                            PulseCard(
-                                points = state.pulse.data!!.list,
-                                subtitle = stringResource(state.pulsePeriod.subtitleRes),
+                    HomeViewerSection(
+                        section = state.pulse,
+                        title = stringResource(R.string.home_pulse_title),
+                        emptyMessage = stringResource(R.string.home_pulse_empty),
+                        onRetry = { startRefresh(false) },
+                        onOpenSettings = onOpenSettings,
+                        isEmpty = { it.list.isEmpty() },
+                    ) { pulse ->
+                        PulseCard(
+                            points = pulse.list.takeLast(HomePulsePeriod.PULSE_PERIODS),
+                            subtitle = stringResource(state.pulsePeriod.subtitleRes),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            onClick = onOpenPulse,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.BarChart,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.home_open_pulse),
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(start = 8.dp),
                             )
                         }
-
-                        state.pulse.loading -> ViewerLoading()
-
-                        state.pulse.error != null && state.pulse.data == null -> ViewerErrorState(
-                            error = state.pulse.error ?: ViewerError.Network,
-                            onRetry = { startRefresh(false) },
-                            onOpenSettings = onOpenSettings,
-                        )
-
-                        state.pulse.data != null -> ViewerEmptyState(
-                            title = stringResource(R.string.home_pulse_title),
-                            message = stringResource(R.string.home_pulse_empty),
-                        )
                     }
 
                     SectionLabel(stringResource(R.string.home_top_title))
-                    when {
-                        state.topArtists.data != null && state.topArtists.data!!.list.isNotEmpty() -> {
-                            TopArtistsCard(
-                                artists = state.topArtists.data!!.list.take(5),
-                                images = state.topArtistImages,
-                                onOpenArtist = onOpenArtist,
-                                onRetryArtistImage = viewModel::retryArtistImage,
-                            )
-                        }
-
-                        state.topArtists.loading -> ViewerLoading()
-
-                        state.topArtists.error != null && state.topArtists.data == null -> ViewerErrorState(
-                            error = state.topArtists.error ?: ViewerError.Network,
-                            onRetry = { startRefresh(false) },
-                            onOpenSettings = onOpenSettings,
+                    TonalCard {
+                        HomeTopPeriodSelector(
+                            selected = state.topPeriod,
+                            onSelect = viewModel::selectTopPeriod,
                         )
+                    }
 
-                        state.topArtists.data != null -> ViewerEmptyState(
-                            title = stringResource(R.string.home_top_title),
-                            message = stringResource(R.string.home_top_empty),
+                    SectionLabel(stringResource(R.string.home_top_artists_title))
+                    HomeViewerSection(
+                        section = state.topArtists,
+                        title = stringResource(R.string.home_top_artists_title),
+                        emptyMessage = stringResource(R.string.home_top_empty),
+                        onRetry = { startRefresh(false) },
+                        onOpenSettings = onOpenSettings,
+                        isEmpty = { it.list.isEmpty() },
+                    ) { data ->
+                        TopArtistsCard(
+                            artists = data.list.take(5),
+                            images = state.topArtistImages,
+                            onOpenArtist = onOpenArtist,
+                            onRetryArtistImage = viewModel::retryArtistImage,
+                        )
+                    }
+
+                    SectionLabel(stringResource(R.string.home_top_tracks_title))
+                    HomeViewerSection(
+                        section = state.topTracks,
+                        title = stringResource(R.string.home_top_tracks_title),
+                        emptyMessage = stringResource(R.string.home_top_tracks_empty),
+                        onRetry = { startRefresh(false) },
+                        onOpenSettings = onOpenSettings,
+                        isEmpty = { it.list.isEmpty() },
+                    ) { data ->
+                        TopTracksCard(
+                            tracks = data.list.take(5),
+                            images = state.topTrackImages,
+                            onOpenTrack = onOpenTrack,
+                            onRetryTrackImage = viewModel::retryTrackImage,
+                        )
+                    }
+
+                    SectionLabel(stringResource(R.string.home_top_albums_title))
+                    HomeViewerSection(
+                        section = state.topAlbums,
+                        title = stringResource(R.string.home_top_albums_title),
+                        emptyMessage = stringResource(R.string.home_top_albums_empty),
+                        onRetry = { startRefresh(false) },
+                        onOpenSettings = onOpenSettings,
+                        isEmpty = { it.list.isEmpty() },
+                    ) { data ->
+                        TopAlbumsCard(
+                            albums = data.list.take(5),
+                            images = state.topAlbumImages,
+                            onOpenAlbum = onOpenAlbum,
+                            onRetryAlbumImage = viewModel::retryAlbumImage,
                         )
                     }
 
                     SectionLabel(stringResource(R.string.home_recent_title))
-                    when {
-                        state.recentScrobbles.data != null &&
-                            state.recentScrobbles.data!!.list.isNotEmpty() -> {
-                            RecentScrobblesCard(
-                                scrobbles = state.recentScrobbles.data!!.list.take(5),
-                                onOpenTrack = onOpenTrack,
+                    ScrobbleCountsCard(
+                        counts = state.scrobbleCounts,
+                        loading = state.countsLoading,
+                        onOpenHistory = { period ->
+                            onOpenHistory(
+                                HistoryFilterRequest(
+                                    range = HistoryRange.current(period, today),
+                                ),
                             )
-                        }
-
-                        state.recentScrobbles.loading -> ViewerLoading()
-
-                        state.recentScrobbles.error != null && state.recentScrobbles.data == null -> ViewerErrorState(
-                            error = state.recentScrobbles.error ?: ViewerError.Network,
-                            onRetry = { startRefresh(false) },
-                            onOpenSettings = onOpenSettings,
-                        )
-
-                        state.recentScrobbles.data != null -> ViewerEmptyState(
-                            title = stringResource(R.string.home_recent_title),
-                            message = stringResource(R.string.home_recent_empty),
+                        },
+                    )
+                    HomeViewerSection(
+                        section = state.recentScrobbles,
+                        title = stringResource(R.string.home_recent_title),
+                        emptyMessage = stringResource(R.string.home_recent_empty),
+                        onRetry = { startRefresh(false) },
+                        onOpenSettings = onOpenSettings,
+                        isEmpty = { it.list.isEmpty() },
+                    ) { data ->
+                        RecentScrobblesCard(
+                            scrobbles = data.list.take(ViewerRepository.HOME_SCROBBLES_LIMIT),
+                            onOpenTrack = onOpenTrack,
                         )
                     }
                 }
@@ -408,6 +479,119 @@ private fun HomePulsePeriodSelector(
         selected = selected,
         onSelect = onSelect,
     )
+}
+
+@Composable
+private fun HomeTopPeriodSelector(
+    selected: ChartPeriod,
+    onSelect: (ChartPeriod) -> Unit,
+) {
+    PeriodDropdown(
+        options = ChartPeriod.entries.map { period ->
+            PeriodOption(
+                value = period,
+                label = stringResource(period.labelRes()),
+                icon = period.icon(),
+            )
+        },
+        selected = selected,
+        onSelect = onSelect,
+    )
+}
+
+private fun ChartPeriod.labelRes(): Int = when (this) {
+    ChartPeriod.TODAY -> R.string.charts_period_today
+    ChartPeriod.WEEK -> R.string.charts_period_week
+    ChartPeriod.MONTH -> R.string.charts_period_month
+    ChartPeriod.YEAR -> R.string.charts_period_year
+    ChartPeriod.ALL -> R.string.charts_period_all
+}
+
+private fun ChartPeriod.icon(): ImageVector = when (this) {
+    ChartPeriod.TODAY -> Icons.Filled.Today
+    ChartPeriod.WEEK -> Icons.Filled.ViewWeek
+    ChartPeriod.MONTH -> Icons.Filled.CalendarMonth
+    ChartPeriod.YEAR -> Icons.Filled.DateRange
+    ChartPeriod.ALL -> Icons.Filled.AllInclusive
+}
+
+@Composable
+private fun <T> HomeViewerSection(
+    section: ViewerSection<T>,
+    title: String,
+    emptyMessage: String,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
+    isEmpty: (T) -> Boolean,
+    content: @Composable (T) -> Unit,
+) {
+    val data = section.data
+    when {
+        data != null && !isEmpty(data) -> content(data)
+        section.loading -> ViewerLoading()
+        section.error != null && data == null -> ViewerErrorState(
+            error = section.error ?: ViewerError.Network,
+            onRetry = onRetry,
+            onOpenSettings = onOpenSettings,
+        )
+        data != null -> ViewerEmptyState(title = title, message = emptyMessage)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ScrobbleCountsCard(
+    counts: Map<ChartPeriod, Int>,
+    loading: Boolean,
+    onOpenHistory: (ChartPeriod) -> Unit,
+) {
+    TonalCard {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ChartPeriod.entries.forEach { period ->
+                FilledTonalButton(
+                    onClick = { onOpenHistory(period) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.contentPaddingFor(
+                        ButtonDefaults.ExtraSmallContainerHeight,
+                    ),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = stringResource(period.labelRes()),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Text(
+                            text = counts[period]?.toString() ?: "—",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
+        }
+        if (loading && counts.isEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                LoadingIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(R.string.home_counts_loading),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -598,6 +782,102 @@ private fun ArtistInitial(name: String) {
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSecondaryContainer,
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TopTracksCard(
+    tracks: List<ChartTrack>,
+    images: Map<Long, ImageResolution>,
+    onOpenTrack: (List<String>, String) -> Unit,
+    onRetryTrackImage: (Long) -> Unit,
+) {
+    val entries = tracks.map { track ->
+        val image = track.trackId?.let { images[it] }
+        val artists = track.track.artists.joinToString(", ")
+        val summary = listOfNotNull(
+            artists.takeIf { it.isNotBlank() },
+            stringResource(
+                R.string.home_artist_rank_summary,
+                track.rank,
+                stringResource(R.string.charts_scrobbles, track.scrobbles),
+            ),
+        ).joinToString(" · ")
+        ListGroupEntry(
+            icon = null,
+            title = track.track.title.ifBlank { "—" },
+            summary = summary,
+            onClick = { onOpenTrack(track.track.artists, track.track.title) },
+            leading = {
+                EntityImageBadge(
+                    resolution = image,
+                    hasImageId = track.trackId?.let { it > 0L } ?: false,
+                    contentDescription = track.track.title,
+                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                    modifier = Modifier.size(44.dp),
+                    loadingSize = 20.dp,
+                    placeholder = {
+                        Icon(
+                            imageVector = Icons.Filled.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
+                    onRetry = { track.trackId?.let(onRetryTrackImage) },
+                )
+            },
+        )
+    }
+    ListGroup(entries = entries)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TopAlbumsCard(
+    albums: List<ChartAlbum>,
+    images: Map<Long, ImageResolution>,
+    onOpenAlbum: (List<String>, String) -> Unit,
+    onRetryAlbumImage: (Long) -> Unit,
+) {
+    val entries = albums.map { album ->
+        val image = album.albumId?.let { images[it] }
+        val artists = album.album.artists.joinToString(", ")
+        val summary = listOfNotNull(
+            artists.takeIf { it.isNotBlank() },
+            stringResource(
+                R.string.home_artist_rank_summary,
+                album.rank,
+                stringResource(R.string.charts_scrobbles, album.scrobbles),
+            ),
+        ).joinToString(" · ")
+        ListGroupEntry(
+            icon = null,
+            title = album.album.albumtitle.ifBlank { "—" },
+            summary = summary,
+            onClick = { onOpenAlbum(album.album.artists, album.album.albumtitle) },
+            leading = {
+                EntityImageBadge(
+                    resolution = image,
+                    hasImageId = album.albumId?.let { it > 0L } ?: false,
+                    contentDescription = album.album.albumtitle,
+                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                    modifier = Modifier.size(44.dp),
+                    loadingSize = 20.dp,
+                    placeholder = {
+                        Icon(
+                            imageVector = Icons.Filled.Album,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
+                    onRetry = { album.albumId?.let(onRetryAlbumImage) },
+                )
+            },
+        )
+    }
+    ListGroup(entries = entries)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

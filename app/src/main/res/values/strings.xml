@@ -348,19 +348,26 @@
 
     <string name="home_refresh">Actualizar</string>
     <string name="home_pulse_title">Pulse</string>
-    <string name="home_pulse_day">Día</string>
-    <string name="home_pulse_week">Semana</string>
-    <string name="home_pulse_month">Mes</string>
-    <string name="home_pulse_year">Año</string>
-    <string name="home_pulse_subtitle">Scrobbles por mes de este año</string>
-    <string name="home_pulse_subtitle_day">Scrobbles por día de esta semana</string>
-    <string name="home_pulse_subtitle_week">Scrobbles por semana de este mes</string>
-    <string name="home_pulse_subtitle_year">Scrobbles por año</string>
+    <string name="home_open_pulse">Ver Pulse</string>
+    <string name="home_pulse_day">12 días</string>
+    <string name="home_pulse_week">12 semanas</string>
+    <string name="home_pulse_month">12 meses</string>
+    <string name="home_pulse_year">12 años</string>
+    <string name="home_pulse_subtitle">Scrobbles por mes de los últimos 12 meses</string>
+    <string name="home_pulse_subtitle_day">Scrobbles por día de los últimos 12 días</string>
+    <string name="home_pulse_subtitle_week">Scrobbles por semana de las últimas 12 semanas</string>
+    <string name="home_pulse_subtitle_year">Scrobbles por año de los últimos 12 años</string>
     <string name="home_pulse_empty">Sin scrobbles en este periodo.</string>
-    <string name="home_top_title">Top de la semana</string>
-    <string name="home_top_empty">Sin artistas esta semana.</string>
+    <string name="home_top_title">Top</string>
+    <string name="home_top_artists_title">Top artistas</string>
+    <string name="home_top_empty">Sin artistas en este periodo.</string>
+    <string name="home_top_tracks_title">Top canciones</string>
+    <string name="home_top_tracks_empty">Sin canciones en este periodo.</string>
+    <string name="home_top_albums_title">Top álbumes</string>
+    <string name="home_top_albums_empty">Sin álbumes en este periodo.</string>
     <string name="home_recent_title">Últimos scrobbles</string>
     <string name="home_recent_empty">Aún no hay scrobbles recientes.</string>
+    <string name="home_counts_loading">Contando scrobbles…</string>
 
     <string name="charts_title">Charts</string>
     <string name="charts_entity_artists">Artistas</string>
