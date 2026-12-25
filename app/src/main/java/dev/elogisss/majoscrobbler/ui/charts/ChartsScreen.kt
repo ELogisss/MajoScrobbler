@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -37,6 +39,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +80,8 @@ import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
 import dev.elogisss.majoscrobbler.viewer.ChartEntity
 import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import dev.elogisss.majoscrobbler.viewer.ChartRow
+import dev.elogisss.majoscrobbler.viewer.EntityFilter
+import dev.elogisss.majoscrobbler.viewer.TopHistoryEntity
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -85,8 +90,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * - Formas: BrandMark en el estado vacío, insignia Cookie4Sided y tarjetas con shapes del tema.
  * - Movimiento: estados de carga/actualización con LoadingIndicator sin ocultar los datos previos,
  *   PathPullToRefreshBox, barras onduladas y háptico al terminar el refresco.
- * - Componentes: PageHeader, ToggleButton conectado en TonalCard, ListGroup con ShapedBadge de
- *   ranking, Button con shapes() y vacío con marca.
+ * - Componentes: PageHeader, OptionToggleGroup para entidad y Juntos/Separados, TonalCard con
+ *   filtro activo y PeriodDropdown, ListGroup con ShapedBadge de ranking, TextButton para #1 y
+ *   vacío con marca.
  * - Énfasis: logo teñido en el vacío, número de scrobbles y título grande frente a etiquetas pequeñas.
  * - Ajustes: tokens de color/tipografía/formas del tema; BrandMark usa primary (color dinámico).
  */
@@ -96,6 +102,7 @@ fun ChartsScreen(
     onOpenArtist: (String) -> Unit,
     onOpenTrack: (List<String>, String) -> Unit,
     onOpenAlbum: (List<String>, String) -> Unit,
+    onOpenTopHistory: (ChartEntity) -> Unit = {},
     onOpenSettings: (() -> Unit)? = null,
     viewModel: ChartsViewModel = viewModel(),
 ) {
@@ -173,6 +180,37 @@ fun ChartsScreen(
                                 refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
                             )
 
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                val entityLabel = stringResource(
+                                    when (state.entity) {
+                                        ChartEntity.ARTISTS -> R.string.charts_entity_artists
+                                        ChartEntity.ALBUMS -> R.string.charts_entity_albums
+                                        ChartEntity.TRACKS -> R.string.charts_entity_tracks
+                                    },
+                                )
+                                TextButton(
+                                    onClick = { onOpenTopHistory(state.entity) },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.List,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.size(8.dp))
+                                    Text(
+                                        text = stringResource(
+                                            R.string.charts_open_top_history,
+                                            entityLabel,
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
+                            }
+
                             TonalCard {
                                 OptionToggleGroup(
                                     labels = listOf(
@@ -188,6 +226,16 @@ fun ChartsScreen(
                                     selectedIndex = state.entity.ordinal,
                                     onSelect = { index -> viewModel.selectEntity(ChartEntity.entries[index]) },
                                 )
+                                if (state.entity == ChartEntity.ARTISTS) {
+                                    OptionToggleGroup(
+                                        labels = listOf(
+                                            stringResource(R.string.charts_combined),
+                                            stringResource(R.string.charts_separate),
+                                        ),
+                                        selectedIndex = if (state.separate) 1 else 0,
+                                        onSelect = { index -> viewModel.selectSeparate(index == 1) },
+                                    )
+                                }
                                 PeriodDropdown(
                                     options = ChartPeriod.entries.map { period ->
                                         PeriodOption(
@@ -213,6 +261,47 @@ fun ChartsScreen(
                                     selected = state.period,
                                     onSelect = viewModel::selectPeriod,
                                 )
+                            }
+
+                            state.filter?.let { filter ->
+                                val description = when (filter) {
+                                    is EntityFilter.Artist -> stringResource(
+                                        R.string.charts_filter_artist,
+                                        filter.name,
+                                    )
+
+                                    is EntityFilter.Track -> stringResource(
+                                        R.string.charts_filter_track,
+                                        filter.artists.joinToString(", "),
+                                        filter.title,
+                                    )
+
+                                    is EntityFilter.Album -> stringResource(
+                                        R.string.charts_filter_album,
+                                        filter.artists.joinToString(", "),
+                                        filter.title,
+                                    )
+                                }
+                                TonalCard {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = description,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(
+                                            onClick = viewModel::clearFilter,
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Text(stringResource(R.string.charts_filter_clear))
+                                        }
+                                    }
+                                }
                             }
 
                             if (section.offline) {
@@ -422,5 +511,11 @@ fun ChartsScreen(
             }
         }
     }
+}
+
+internal fun ChartEntity.toTopHistoryEntity(): TopHistoryEntity = when (this) {
+    ChartEntity.ARTISTS -> TopHistoryEntity.ARTISTS
+    ChartEntity.TRACKS -> TopHistoryEntity.TRACKS
+    ChartEntity.ALBUMS -> TopHistoryEntity.ALBUMS
 }
 

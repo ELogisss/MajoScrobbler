@@ -378,6 +378,13 @@
     <string name="charts_showing">Mostrando %1$d de %2$d</string>
     <string name="charts_empty_title">Sin datos en este periodo</string>
     <string name="charts_empty_message">Prueba con otro periodo o entidad.</string>
+    <string name="charts_combined">Juntos</string>
+    <string name="charts_separate">Separados</string>
+    <string name="charts_open_top_history">Ver #1 %1$s</string>
+    <string name="charts_filter_artist">Artista: %1$s</string>
+    <string name="charts_filter_track">Canción: %1$s — %2$s</string>
+    <string name="charts_filter_album">Álbum: %1$s — %2$s</string>
+    <string name="charts_filter_clear">Quitar filtro</string>
 
     <string name="history_title">Historial</string>
     <string name="history_period_today">Hoy</string>

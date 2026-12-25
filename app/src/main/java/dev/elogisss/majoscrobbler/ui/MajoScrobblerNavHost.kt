@@ -84,6 +84,7 @@ import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.ui.charts.ChartsScreen
+import dev.elogisss.majoscrobbler.ui.charts.toTopHistoryEntity
 import dev.elogisss.majoscrobbler.ui.detail.AlbumDetailScreen
 import dev.elogisss.majoscrobbler.ui.detail.ArtistDetailScreen
 import dev.elogisss.majoscrobbler.ui.detail.DetailRoutes
@@ -131,6 +132,8 @@ import dev.elogisss.majoscrobbler.ui.settings.SettingsSection
 import dev.elogisss.majoscrobbler.ui.top.TopHistoryRoutes
 import dev.elogisss.majoscrobbler.ui.top.TopHistoryScreen
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
+import dev.elogisss.majoscrobbler.viewer.ChartEntity
+import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -484,6 +487,11 @@ private fun AppNavGraph(
     farJumpScale: State<Float>,
 ) {
     val motionScheme = MaterialTheme.motionScheme
+    val app = LocalContext.current.applicationContext as MajoScrobblerApp
+    val onOpenChartsFiltered: (ChartsFilterRequest) -> Unit = { request ->
+        app.container.viewerFilterRequests.requestCharts(request)
+        navigateTab(NavRoutes.CHARTS)
+    }
 
     fun AnimatedContentTransitionScope<NavBackStackEntry>.transitionDirection(isPop: Boolean): Int =
         routeTransitionDirection(
@@ -535,6 +543,9 @@ private fun AppNavGraph(
                 onOpenAlbum = { artists, title ->
                     navController.navigate(DetailRoutes.album(artists, title))
                 },
+                onOpenTopHistory = { entity ->
+                    navController.navigate(TopHistoryRoutes.topHistory(entity.toTopHistoryEntity()))
+                },
                 onOpenRules = { navController.navigate(NavRoutes.RULES) },
                 onOpenOnboarding = { navController.navigate(NavRoutes.ONBOARDING) },
             )
@@ -550,7 +561,9 @@ private fun AppNavGraph(
                         launchSingleTop = true
                     }
                 },
-                onOpenCharts = { navigateTab(NavRoutes.CHARTS) },
+                onOpenCharts = {
+                    onOpenChartsFiltered(ChartsFilterRequest(ChartEntity.ARTISTS))
+                },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
             )
         }
@@ -573,7 +586,9 @@ private fun AppNavGraph(
                         launchSingleTop = true
                     }
                 },
-                onOpenCharts = { navigateTab(NavRoutes.CHARTS) },
+                onOpenCharts = {
+                    onOpenChartsFiltered(ChartsFilterRequest(ChartEntity.TRACKS))
+                },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
             )
         }
@@ -591,7 +606,9 @@ private fun AppNavGraph(
                         launchSingleTop = true
                     }
                 },
-                onOpenCharts = { navigateTab(NavRoutes.CHARTS) },
+                onOpenCharts = {
+                    onOpenChartsFiltered(ChartsFilterRequest(ChartEntity.ALBUMS))
+                },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
             )
         }
@@ -654,6 +671,7 @@ private fun MainTabsPager(
     onOpenArtist: (String) -> Unit,
     onOpenTrack: (List<String>, String) -> Unit,
     onOpenAlbum: (List<String>, String) -> Unit,
+    onOpenTopHistory: (ChartEntity) -> Unit,
     onOpenRules: () -> Unit,
     onOpenOnboarding: () -> Unit,
 ) {
@@ -692,6 +710,7 @@ private fun MainTabsPager(
                     onOpenArtist = onOpenArtist,
                     onOpenTrack = onOpenTrack,
                     onOpenAlbum = onOpenAlbum,
+                    onOpenTopHistory = onOpenTopHistory,
                     onOpenSettings = onOpenSettings,
                 )
 
