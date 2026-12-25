@@ -1,11 +1,16 @@
-# MajoScrobbler v0.2.1
+# MajoScrobbler v0.3.0-beta.1
 
-Versión estable con un parche de emergencia para MajoScrobbler en Android.
+Primera beta de la serie 0.3 con mejoras de interfaz.
 
 ## Cambios
 
-- **Corrección urgente en Ajustes (pantallas estrechas/vertical):** los submenús vuelven a responder al toque. Se eliminó el bloqueo táctil que consumía los eventos dentro de la capa del submenú; ahora se pueden cambiar pestañas internas, toggles, opciones y controles con normalidad.
-- La vista ancha/horizontal no se veía afectada y mantiene su comportamiento.
+- **Movimiento:** nuevo control de intensidad Spring de 0 % a 100 % con presets Nada, Normal y Expresivo (el 100 % equivale al 75 % del máximo anterior).
+- **Fondo animado:** las figuras de Material se ven claramente también en tema oscuro, tanto en la vista previa como detrás de las tarjetas, sin perder legibilidad.
+- **Barra Cápsula:** efecto Spring al cambiar de pestaña, respetando la intensidad configurada.
+- **Conexión:** el teclado ya no deja una franja vacía sobre la barra en los estilos Cápsula y Clásica; se mantienen los textos completos y sin cortes en las pestañas.
+- **Apps permitidas y bloqueadas:** aparecen todas las apps instaladas candidatas, incluidas las que no declaran categoría DEFAULT en el lanzador (por ejemplo, YouTube Music).
+- **Artista:** añadido pull-to-refresh con la misma animación que Inicio, manteniendo el botón de recarga.
+- **Textos:** revisada la ortografía de las cabeceras de Conexión («Authorization»).
 
 ## Problemas conocidos
 
