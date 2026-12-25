@@ -380,6 +380,23 @@
     <string name="charts_empty_message">Prueba con otro periodo o entidad.</string>
 
     <string name="history_title">Historial</string>
+    <string name="history_period_today">Hoy</string>
+    <string name="history_period_week">Esta semana</string>
+    <string name="history_period_month">Este mes</string>
+    <string name="history_period_year">Este año</string>
+    <string name="history_period_all">Todo</string>
+    <string name="history_range_week">Semana %1$d de %2$d</string>
+    <string name="history_range_previous">Periodo anterior</string>
+    <string name="history_range_next">Periodo siguiente</string>
+    <string name="history_scrobble_count">%1$d Scrobbles</string>
+    <string name="history_scrobble_count_loading">Contando scrobbles…</string>
+    <string name="history_scrobble_count_unavailable">—</string>
+    <string name="history_filter_artist">Artista: %1$s</string>
+    <string name="history_filter_track">Canción: %1$s — %2$s</string>
+    <string name="history_filter_album">Álbum: %1$s — %2$s</string>
+    <string name="history_filter_clear">Quitar filtro</string>
+    <string name="history_filter_associated">Asociados</string>
+    <string name="history_filter_exclusive">Exclusivos</string>
     <string name="history_search_label">Buscar</string>
     <string name="history_search_artist">Artista</string>
     <string name="history_search_title">Título</string>
