@@ -18,8 +18,9 @@ keystore.properties
 *.b64
 .env
 
-# Documentación interna local (nunca se commitea)
-docs/
+# Documentación interna local (nunca se commitea, salvo la guía de agentes)
+docs/*
+!docs/INFORME-VIDEO.md
 
 # Sistema
 .DS_Store

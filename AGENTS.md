@@ -1,5 +1,7 @@
 # MajoScrobbler: reglas para agentes
 
+Si un mensaje del usuario empieza por MAJO-VIDEO, lee docs/INFORME-VIDEO.md y síguelo.
+
 ## Seguridad y publicación (leer primero)
 
 - Este repo es **público**: `ELogisss/MajoScrobbler`. Todo lo que se pushea queda en el
