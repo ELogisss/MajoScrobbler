@@ -91,6 +91,9 @@ import dev.elogisss.majoscrobbler.ui.detail.DetailRoutes
 import dev.elogisss.majoscrobbler.ui.detail.TrackDetailScreen
 import dev.elogisss.majoscrobbler.ui.history.HistoryScreen
 import dev.elogisss.majoscrobbler.ui.home.HomeScreen
+import dev.elogisss.majoscrobbler.ui.insights.InsightsKind
+import dev.elogisss.majoscrobbler.ui.insights.InsightsRoutes
+import dev.elogisss.majoscrobbler.ui.insights.InsightsScreen
 import dev.elogisss.majoscrobbler.ui.nav.CapsuleBottomMargin
 import dev.elogisss.majoscrobbler.ui.nav.CapsuleBarHeight
 import dev.elogisss.majoscrobbler.ui.nav.CapsuleContentClearance
@@ -608,6 +611,39 @@ private fun AppNavGraph(
                 },
                 onOpenCharts = {
                     onOpenChartsFiltered(ChartsFilterRequest(ChartEntity.ALBUMS))
+                },
+                onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+            )
+        }
+        composable(
+            route = InsightsRoutes.PULSE,
+            arguments = InsightsRoutes.arguments,
+        ) {
+            InsightsScreen(
+                kind = InsightsKind.PULSE,
+                onBack = { navController.popBackStack() },
+                onSwitchKind = { filter, step ->
+                    val target = if (filter != null) {
+                        InsightsRoutes.performance(filter, step)
+                    } else {
+                        InsightsRoutes.performanceRoute(filter = null, step = step)
+                    }
+                    navController.navigate(target) { launchSingleTop = true }
+                },
+                onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+            )
+        }
+        composable(
+            route = InsightsRoutes.PERFORMANCE,
+            arguments = InsightsRoutes.arguments,
+        ) {
+            InsightsScreen(
+                kind = InsightsKind.PERFORMANCE,
+                onBack = { navController.popBackStack() },
+                onSwitchKind = { filter, step ->
+                    navController.navigate(InsightsRoutes.pulse(filter, step)) {
+                        launchSingleTop = true
+                    }
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
             )

@@ -544,4 +544,23 @@
     <string name="top_history_updating">Actualizando…</string>
     <string name="top_history_empty_title">Sin históricos</string>
     <string name="top_history_empty_message">Maloja no devolvió ningún periodo para estos filtros.</string>
+    <string name="insights_title_pulse">Pulse</string>
+    <string name="insights_title_performance">Performance</string>
+    <string name="insights_switch_pulse">Ver Pulse</string>
+    <string name="insights_switch_performance">Ver Performance</string>
+    <string name="insights_range_label">Rango</string>
+    <string name="insights_step_label">Paso</string>
+    <string name="insights_mode_label">Modo</string>
+    <string name="insights_associated">Asociados</string>
+    <string name="insights_exclusive">Exclusivos</string>
+    <string name="insights_combined">Juntos</string>
+    <string name="insights_separate">Separados</string>
+    <string name="insights_section_pulse">Serie de scrobbles</string>
+    <string name="insights_section_performance">Rendimiento por periodo</string>
+    <string name="insights_na">n/a</string>
+    <string name="insights_updating">Actualizando…</string>
+    <string name="insights_empty_title">Sin datos</string>
+    <string name="insights_empty_message">Prueba con otro rango, paso o modo.</string>
+    <string name="insights_no_entity_title">Selecciona una entidad</string>
+    <string name="insights_no_entity_message">Performance necesita un artista, canción o álbum. Ábrelo desde su ficha.</string>
 </resources>
