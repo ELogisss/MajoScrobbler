@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Celebration
@@ -37,6 +38,8 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.graphics.shapes.Morph
+import androidx.compose.material3.toPath
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,12 +50,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.appearance.AmbientBackground
@@ -99,7 +110,6 @@ import dev.elogisss.majoscrobbler.ui.components.OptionCardGroup
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.SliderPreset
-import dev.elogisss.majoscrobbler.ui.components.lowCenterHighPresets
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.optionCardShape
@@ -142,6 +152,13 @@ fun AppearanceOptionsContent(
     showAmbient: Boolean = true,
     showAmbientSectionLabel: Boolean = true,
 ) {
+    val context = LocalContext.current
+    val percentValueText: (Float) -> String = { value ->
+        context.getString(
+            R.string.appearance_ambient_percent,
+            (value * 100f).roundToInt(),
+        )
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -186,7 +203,6 @@ fun AppearanceOptionsContent(
                     MIN_TEXT_SCALE,
                     MAX_TEXT_SCALE,
                 )
-                val recommendedPercent = (recommendedTextScale * 100f).roundToInt()
                 AppearanceSliderCard(
                     index = 0,
                     count = 2,
@@ -194,25 +210,20 @@ fun AppearanceOptionsContent(
                     title = stringResource(R.string.appearance_text_size_title),
                     summary = stringResource(R.string.appearance_text_size_summary),
                     value = options.textScale,
-                    valueText = stringResource(
-                        R.string.appearance_ambient_percent,
-                        (options.textScale * 100f).roundToInt(),
-                    ),
+                    valueText = percentValueText,
                     valueRange = MIN_TEXT_SCALE..MAX_TEXT_SCALE,
                     steps = ((MAX_TEXT_SCALE - MIN_TEXT_SCALE) / SCALE_SLIDER_STEP)
                         .roundToInt() - 1,
                     defaultValue = recommendedTextScale,
                     presets = scalePresets(
                         small = stringResource(R.string.appearance_text_size_small),
-                        normal = stringResource(
-                            R.string.appearance_text_size_recommended,
-                            recommendedPercent,
-                        ),
+                        normal = stringResource(R.string.appearance_text_size_recommended),
                         large = stringResource(R.string.appearance_text_size_large),
                         min = MIN_TEXT_SCALE,
                         default = recommendedTextScale,
                         max = MAX_TEXT_SCALE,
                     ),
+                    compactPresets = true,
                     onValueChange = onTextScaleChange,
                 )
                 AppearanceSliderCard(
@@ -222,10 +233,7 @@ fun AppearanceOptionsContent(
                     title = stringResource(R.string.appearance_density_title),
                     summary = stringResource(R.string.appearance_density_summary),
                     value = options.densityScale,
-                    valueText = stringResource(
-                        R.string.appearance_ambient_percent,
-                        (options.densityScale * 100f).roundToInt(),
-                    ),
+                    valueText = percentValueText,
                     valueRange = MIN_DENSITY_SCALE..MAX_DENSITY_SCALE,
                     steps = ((MAX_DENSITY_SCALE - MIN_DENSITY_SCALE) / SCALE_SLIDER_STEP)
                         .roundToInt() - 1,
@@ -264,10 +272,7 @@ fun AppearanceOptionsContent(
                     title = stringResource(R.string.appearance_motion_title),
                     summary = stringResource(R.string.appearance_motion_summary),
                     value = options.springIntensity,
-                    valueText = stringResource(
-                        R.string.appearance_ambient_percent,
-                        (options.springIntensity * 100f).roundToInt(),
-                    ),
+                    valueText = percentValueText,
                     valueRange = MIN_SPRING_INTENSITY..MAX_SPRING_INTENSITY,
                     steps = ((MAX_SPRING_INTENSITY - MIN_SPRING_INTENSITY) / SPRING_INTENSITY_STEP)
                         .roundToInt() - 1,
@@ -436,10 +441,12 @@ fun AppearanceOptionsContent(
                 ) {
                     if (isSnow) {
                         AmbientValueSlider(
-                            valueText = stringResource(
-                                R.string.appearance_ambient_multiplier_value,
-                                options.snowflakeMultiplier,
-                            ),
+                            valueText = { value ->
+                                context.getString(
+                                    R.string.appearance_ambient_multiplier_value,
+                                    value,
+                                )
+                            },
                             value = options.snowflakeMultiplier,
                             valueRange = MIN_SNOWFLAKE_MULTIPLIER..MAX_SNOWFLAKE_MULTIPLIER,
                             steps = 18,
@@ -448,7 +455,7 @@ fun AppearanceOptionsContent(
                         )
                     } else {
                         AmbientValueSlider(
-                            valueText = options.ambientFigureCount.toString(),
+                            valueText = { value -> value.roundToInt().toString() },
                             value = options.ambientFigureCount.toFloat(),
                             valueRange = MIN_AMBIENT_FIGURES.toFloat()..MAX_AMBIENT_FIGURES.toFloat(),
                             steps = (MAX_AMBIENT_FIGURES - MIN_AMBIENT_FIGURES) - 1,
@@ -466,10 +473,7 @@ fun AppearanceOptionsContent(
                     tone = badgeToneFor(1),
                 ) {
                     AmbientValueSlider(
-                        valueText = stringResource(
-                            R.string.appearance_ambient_percent,
-                            (options.ambientScale * 100f).roundToInt(),
-                        ),
+                        valueText = percentValueText,
                         value = options.ambientScale,
                         valueRange = 0.5f..2f,
                         steps = 14,
@@ -486,10 +490,7 @@ fun AppearanceOptionsContent(
                     tone = badgeToneFor(2),
                 ) {
                     AmbientValueSlider(
-                        valueText = stringResource(
-                            R.string.appearance_ambient_percent,
-                            (options.ambientOpacity * 100f).roundToInt(),
-                        ),
+                        valueText = percentValueText,
                         value = options.ambientOpacity,
                         valueRange = 0.02f..0.10f,
                         steps = 7,
@@ -509,26 +510,12 @@ fun AppearanceOptionsContent(
                     tone = badgeToneFor(7),
                 ) {
                     AmbientValueSlider(
-                        valueText = stringResource(
-                            R.string.appearance_ambient_percent,
-                            (options.ambientRotationSpeed * 100f).roundToInt(),
-                        ),
+                        valueText = percentValueText,
                         value = options.ambientRotationSpeed,
                         valueRange = 0f..2f,
                         steps = 19,
                         defaultValue = 1f,
                         onValueChange = onAmbientRotationSpeedChange,
-                    )
-                    OptionToggleGroup(
-                        labels = listOf(
-                            stringResource(R.string.appearance_ambient_rotation_clockwise),
-                            stringResource(R.string.appearance_ambient_rotation_counterclockwise),
-                            stringResource(R.string.appearance_ambient_rotation_alternating),
-                        ),
-                        selectedIndex = options.ambientRotationDirection.ordinal,
-                        onSelect = { index ->
-                            onAmbientRotationDirectionChange(AmbientRotationDirection.entries[index])
-                        },
                     )
                 }
                 OptionCard(
@@ -540,15 +527,35 @@ fun AppearanceOptionsContent(
                     tone = badgeToneFor(1),
                 ) {
                     AmbientValueSlider(
-                        valueText = stringResource(
-                            R.string.appearance_ambient_percent,
-                            (options.ambientSway * 100f).roundToInt(),
-                        ),
+                        valueText = percentValueText,
                         value = options.ambientSway,
                         valueRange = 0f..2f,
                         steps = 19,
                         defaultValue = 1f,
                         onValueChange = onAmbientSwayChange,
+                    )
+                }
+            }
+            SectionLabel(stringResource(R.string.appearance_section_ambient_rotation_direction))
+            OptionCardGroup {
+                OptionCard(
+                    icon = Icons.Filled.Autorenew,
+                    title = stringResource(R.string.appearance_ambient_direction_title),
+                    summary = stringResource(R.string.appearance_ambient_direction_summary),
+                    shape = optionCardShape(0, 1),
+                    badgeShape = badgeShapeFor(8),
+                    tone = badgeToneFor(8),
+                ) {
+                    OptionToggleGroup(
+                        labels = listOf(
+                            stringResource(R.string.appearance_ambient_rotation_clockwise),
+                            stringResource(R.string.appearance_ambient_rotation_counterclockwise),
+                            stringResource(R.string.appearance_ambient_rotation_alternating),
+                        ),
+                        selectedIndex = options.ambientRotationDirection.ordinal,
+                        onSelect = { index ->
+                            onAmbientRotationDirectionChange(AmbientRotationDirection.entries[index])
+                        },
                     )
                 }
             }
@@ -585,10 +592,7 @@ fun AppearanceOptionsContent(
                         tone = badgeToneFor(10),
                     ) {
                         AmbientValueSlider(
-                            valueText = stringResource(
-                                R.string.appearance_ambient_percent,
-                                (options.snowflakeDropSpeed * 100f).roundToInt(),
-                            ),
+                            valueText = percentValueText,
                             value = options.snowflakeDropSpeed,
                             valueRange = 0.5f..2f,
                             steps = 14,
@@ -604,7 +608,7 @@ fun AppearanceOptionsContent(
 
 @Composable
 private fun AmbientValueSlider(
-    valueText: String,
+    valueText: (Float) -> String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
@@ -618,13 +622,7 @@ private fun AmbientValueSlider(
         valueText = valueText,
         onValueChange = onValueChange,
         defaultValue = defaultValue,
-        presets = lowCenterHighPresets(
-            lowLabel = stringResource(R.string.slider_preset_low),
-            centerLabel = stringResource(R.string.slider_preset_center),
-            highLabel = stringResource(R.string.slider_preset_high),
-            valueRange = valueRange,
-            defaultValue = defaultValue,
-        ),
+        presets = emptyList(),
     )
 }
 
@@ -636,6 +634,7 @@ private fun AmbientFpsSlider(
     onSelect: (Int) -> Unit,
 ) {
     if (options.isEmpty()) return
+    val context = LocalContext.current
     val selectedIndex = options.indexOf(selected).takeIf { it >= 0 }
         ?: options.indices.minByOrNull { kotlin.math.abs(options[it] - selected) } ?: 0
     val defaultIndex = options.indexOf(defaultFps).takeIf { it >= 0 }
@@ -655,18 +654,15 @@ private fun AmbientFpsSlider(
             value = selectedIndex.toFloat(),
             valueRange = 0f..options.lastIndex.toFloat(),
             steps = (options.size - 2).coerceAtLeast(0),
-            valueText = stringResource(R.string.appearance_ambient_fps_value, options[selectedIndex]),
+            valueText = { raw ->
+                val fps = options[raw.roundToInt().coerceIn(0, options.lastIndex)]
+                context.getString(R.string.appearance_ambient_fps_value, fps)
+            },
             onValueChange = { raw ->
                 onSelect(options[raw.roundToInt().coerceIn(0, options.lastIndex)])
             },
             defaultValue = defaultIndex.toFloat(),
-            presets = lowCenterHighPresets(
-                lowLabel = stringResource(R.string.slider_preset_low),
-                centerLabel = stringResource(R.string.slider_preset_center),
-                highLabel = stringResource(R.string.slider_preset_high),
-                valueRange = 0f..options.lastIndex.toFloat(),
-                defaultValue = defaultIndex.toFloat(),
-            ),
+            presets = emptyList(),
         )
     }
 }
@@ -692,12 +688,13 @@ private fun AppearanceSliderCard(
     title: String,
     summary: String,
     value: Float,
-    valueText: String,
+    valueText: (Float) -> String,
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
     defaultValue: Float,
     presets: List<SliderPreset>,
     onValueChange: (Float) -> Unit,
+    compactPresets: Boolean = false,
 ) {
     OptionCard(
         icon = icon,
@@ -715,6 +712,7 @@ private fun AppearanceSliderCard(
             onValueChange = onValueChange,
             defaultValue = defaultValue,
             presets = presets,
+            compactPresets = compactPresets,
         )
     }
 }
@@ -888,128 +886,266 @@ private fun DrawScope.drawPreviewSnowflake(
     }
 }
 
+/**
+ * Expressive plan (vista previa de Apariencia):
+ * - Formas: carátula con Morph entre Cookie9Sided y Clover4Leaf, figuras MaterialShapes de
+ *   fondo (Flower/Pill) y contenedor extraLarge.
+ * - Movimiento: morph y escala de la carátula con defaultSpatialSpec; la onda también responde
+ *   al botón de reproducir/pausar con el motionScheme del tema.
+ * - Componentes: OptionToggleGroup conectado, LinearWavyProgressIndicator y Button con shapes().
+ * - Énfasis: carátula grande, titular titleLarge y métrica de scrobbles en primary.
+ * - Ajustes: solo roles y formas del tema; respeta Movimiento y "quitar animaciones".
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AppearancePreview() {
     var playing by remember { mutableStateOf(true) }
     var period by remember { mutableStateOf(0) }
+    val scheme = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
     val artScale by animateFloatAsState(
-        targetValue = if (playing) 1f else 0.86f,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        targetValue = if (playing) 1f else 0.88f,
+        animationSpec = motionScheme.defaultSpatialSpec(),
         label = "appearancePreviewArtScale",
     )
-    val artShape = MaterialShapes.Cookie9Sided.toShape()
+    val artMorphProgress by animateFloatAsState(
+        targetValue = if (playing) 0f else 1f,
+        animationSpec = motionScheme.defaultSpatialSpec(),
+        label = "appearancePreviewArtMorph",
+    )
+    val artMorph = remember { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf) }
+    val artShape = remember(artMorphProgress) {
+        appearanceMorphShape(artMorph, artMorphProgress)
+    }
+    val decorativeFlower = MaterialShapes.Flower.toShape()
+    val decorativePill = MaterialShapes.Pill.toShape()
     val periods = listOf(
         stringResource(R.string.appearance_preview_week),
         stringResource(R.string.appearance_preview_month),
         stringResource(R.string.appearance_preview_year),
     )
+    val statusContainer = if (playing) scheme.primaryContainer else scheme.tertiaryContainer
+    val statusContent = if (playing) scheme.onPrimaryContainer else scheme.onTertiaryContainer
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = scheme.surfaceContainerHigh,
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = stringResource(R.string.appearance_preview_eyebrow),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Box {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(MaterialTheme.shapes.extraLarge),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(64.dp)
+                        .align(Alignment.TopEnd)
+                        .offset(x = 48.dp, y = (-48).dp)
+                        .size(156.dp)
                         .graphicsLayer {
+                            alpha = 0.16f
+                            rotationZ = 18f
                             scaleX = artScale
                             scaleY = artScale
                         }
-                        .clip(artShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
+                        .clip(decorativeFlower)
+                        .background(scheme.tertiary),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = (-40).dp, y = 44.dp)
+                        .size(120.dp)
+                        .graphicsLayer {
+                            alpha = 0.12f
+                            rotationZ = -24f
+                        }
+                        .clip(decorativePill)
+                        .background(scheme.secondary),
+                )
+            }
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = stringResource(R.string.appearance_preview_album_art),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(16.dp),
                     )
+                    Text(
+                        text = stringResource(R.string.appearance_preview_eyebrow),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = statusContainer,
+                        contentColor = statusContent,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (playing) {
+                                    R.string.appearance_preview_playing
+                                } else {
+                                    R.string.appearance_preview_paused
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Box(modifier = Modifier.size(104.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    rotationZ = if (playing) 10f else -8f
+                                    scaleX = 1.08f
+                                    scaleY = 1.08f
+                                }
+                                .clip(decorativeFlower)
+                                .background(scheme.tertiaryContainer),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = artScale
+                                    scaleY = artScale
+                                }
+                                .clip(artShape)
+                                .background(scheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = stringResource(R.string.appearance_preview_album_art),
+                                tint = scheme.onPrimaryContainer,
+                                modifier = Modifier.size(44.dp),
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.appearance_preview_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.appearance_preview_artist),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = scheme.surfaceContainer,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.appearance_preview_scrobbles),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = scheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = scheme.surfaceContainer,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = periods[period],
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(R.string.appearance_preview_scrobbles),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        LinearWavyProgressIndicator(
+                            progress = { if (playing) 0.62f else 0.38f },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = scheme.primary,
+                            trackColor = scheme.surfaceVariant,
+                        )
+                    }
+                }
+                OptionToggleGroup(
+                    labels = periods,
+                    selectedIndex = period,
+                    onSelect = { period = it },
+                )
+                Button(
+                    onClick = { playing = !playing },
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                ) {
+                    Icon(
+                        imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MinHeight)),
+                    )
                     Text(
                         text = stringResource(
-                            if (playing) {
-                                R.string.appearance_preview_playing
-                            } else {
-                                R.string.appearance_preview_paused
-                            },
+                            if (playing) R.string.appearance_preview_pause else R.string.appearance_preview_play,
                         ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
-                    Text(
-                        text = stringResource(R.string.appearance_preview_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.appearance_preview_artist),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }
-            OptionToggleGroup(
-                labels = periods,
-                selectedIndex = period,
-                onSelect = { period = it },
-            )
-            Text(
-                text = stringResource(R.string.appearance_preview_scrobbles),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            LinearWavyProgressIndicator(
-                progress = { 0.62f },
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-            Button(
-                onClick = { playing = !playing },
-                modifier = Modifier.fillMaxWidth(),
-                shapes = ButtonDefaults.shapes(),
-                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-            ) {
-                Icon(
-                    imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MinHeight)),
-                )
-                Text(
-                    text = stringResource(
-                        if (playing) R.string.appearance_preview_pause else R.string.appearance_preview_play,
-                    ),
-                    style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
+        }
+    }
+}
+
+/** Forma animada para la carátula: normaliza el path del [Morph] al tamaño del composable. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun appearanceMorphShape(morph: Morph, progress: Float): Shape {
+    val basePath = morph.toPath(progress)
+    return object : Shape {
+        override fun createOutline(
+            size: Size,
+            layoutDirection: LayoutDirection,
+            density: Density,
+        ): Outline {
+            val path = Path()
+            path.addPath(basePath)
+            path.transform(Matrix().apply { scale(size.width, size.height) })
+            val bounds = path.getBounds()
+            val centerX = (bounds.left + bounds.right) / 2f
+            val centerY = (bounds.top + bounds.bottom) / 2f
+            path.translate(Offset(size.width / 2f - centerX, size.height / 2f - centerY))
+            return Outline.Generic(path)
         }
     }
 }

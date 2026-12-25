@@ -16,6 +16,21 @@ class SpringIntensityTest {
     }
 
     @Test
+    fun pressedWeightExpandsOnlyPressedButtonToConfiguredRatio() {
+        assertEquals(1f, springPressedWeight(0.5f, 1), 0f)
+        assertEquals(1f, springPressedWeight(0f, 3), 0f)
+        val ratio = springPressExpansionRatio(0.75f)
+        val items = 3
+        val pressedWeight = springPressedWeight(0.75f, items)
+        // Con pesos [pressedWeight, 1, 1], la cuota del pulsado crece exactamente `ratio`
+        // respecto a su cuota base 1/3, y los otros dos conservan pesos iguales entre sí.
+        val pressedShare = pressedWeight / (pressedWeight + 2f)
+        val baseShare = 1f / items
+        assertEquals(baseShare * (1f + ratio), pressedShare, 0.00001f)
+        assertTrue(pressedWeight > 1f)
+    }
+
+    @Test
     fun springIntensitySanitizesAndClamps() {
         assertEquals(DEFAULT_SPRING_INTENSITY, sanitizeSpringIntensity(Float.NaN), 0f)
         assertEquals(DEFAULT_SPRING_INTENSITY, sanitizeSpringIntensity(Float.POSITIVE_INFINITY), 0f)

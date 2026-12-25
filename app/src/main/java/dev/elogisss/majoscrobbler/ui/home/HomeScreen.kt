@@ -35,8 +35,10 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +82,7 @@ import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
+import kotlin.random.Random
 
 /**
  * Expressive plan (Inicio):
@@ -112,18 +115,22 @@ fun HomeScreen(
     val hemisphere = remember(deviceLocale) { deviceHemisphere(deviceLocale) }
     val today = LocalDate.now()
     val dayPart = dayPartFor(LocalTime.now())
-    val greeting = remember(today, dayPart, hemisphere) {
+    // Cada apertura de la app parte de una rotación distinta; recargar Inicio también avanza
+    // una posición para que el encabezado no repita siempre el mismo mensaje.
+    var greetingRotation by rememberSaveable { mutableIntStateOf(Random.nextInt(997)) }
+    val greeting = remember(today, dayPart, hemisphere, greetingRotation) {
         selectHomeGreeting(today, when (dayPart) {
             DayPart.MADRUGADA -> LocalTime.of(3, 0)
             DayPart.MANANA -> LocalTime.of(9, 0)
             DayPart.MEDIODIA -> LocalTime.of(13, 0)
             DayPart.TARDE -> LocalTime.of(18, 0)
             DayPart.NOCHE -> LocalTime.of(22, 0)
-        }, hemisphere)
+        }, hemisphere, rotation = greetingRotation)
     }
     var refreshFromPull by remember { mutableStateOf(false) }
     var refreshFromUser by remember { mutableStateOf(false) }
     val startRefresh: (Boolean) -> Unit = { pull ->
+        greetingRotation += 1
         refreshFromPull = pull
         refreshFromUser = true
         viewModel.refresh()

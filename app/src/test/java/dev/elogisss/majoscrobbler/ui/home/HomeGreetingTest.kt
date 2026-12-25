@@ -32,6 +32,22 @@ class HomeGreetingTest {
     }
 
     @Test
+    fun newBankRemovesOldGenericGreetingAndRotatesBetweenSessions() {
+        val texts = HomeGreetingPhrases.map { it.text }
+        assertFalse("Escucha, guarda, recuerda." in texts)
+        val date = LocalDate.of(2026, 12, 22)
+        val time = LocalTime.of(9, 15)
+        val rotations = (0 until 12).map { rotation ->
+            selectHomeGreeting(date, time, Hemisphere.NORTH, rotation = rotation)
+        }
+        assertTrue(rotations.toSet().size > 2)
+        assertEquals(
+            selectHomeGreeting(date, time, Hemisphere.NORTH, rotation = 5),
+            selectHomeGreeting(date, time, Hemisphere.NORTH, rotation = 5),
+        )
+    }
+
+    @Test
     fun dayPartsWeekdaysAndSeasonsChangeSelection() {
         val dates = (1..60).map { day -> LocalDate.of(2026, 1, 1).plusDays(day.toLong()) }
         val parts = DayPart.entries.map { part ->

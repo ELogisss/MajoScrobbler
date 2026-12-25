@@ -99,7 +99,26 @@
     <string name="settings_admin_http_confirm_cancel">Cancelar</string>
 
     <string name="onboarding_title">Preparar MajoScrobbler</string>
-    <string name="onboarding_intro">Dos permisos para que la detección funcione en segundo plano, sin servicio permanente.</string>
+    <string name="onboarding_intro">Tres pasos para dejar la detección y el envío de scrobbles listos.</string>
+    <string name="onboarding_step_progress">Paso %1$d de %2$d</string>
+    <string name="onboarding_welcome_headline">Tu música, bien contada.</string>
+    <string name="onboarding_welcome_body">MajoScrobbler detecta lo que suena en tu móvil y lo guarda en tu servidor Maloja. Te acompañamos paso a paso.</string>
+    <string name="onboarding_plan_permissions_title">Permisos</string>
+    <string name="onboarding_plan_permissions_body">Acceso a notificaciones y excepción de batería para detectar en segundo plano.</string>
+    <string name="onboarding_plan_server_title">Servidor Maloja</string>
+    <string name="onboarding_plan_server_body">URL y API key para que tus scrobbles lleguen a tu cuenta.</string>
+    <string name="onboarding_plan_ready_title">Listo para escuchar</string>
+    <string name="onboarding_plan_ready_body">Puedes cambiar todo más tarde desde Ajustes.</string>
+    <string name="onboarding_start">Empezar</string>
+    <string name="onboarding_back">Atrás</string>
+    <string name="onboarding_next">Siguiente</string>
+    <string name="onboarding_finish">Terminar</string>
+    <string name="onboarding_permissions_title">Activa la detección</string>
+    <string name="onboarding_permissions_body">Concede estos dos permisos para que la app lea tus sesiones multimedia y no se detenga en segundo plano.</string>
+    <string name="onboarding_server_title">Conecta tu servidor</string>
+    <string name="onboarding_server_body">Escribe la URL de tu Maloja y tu API key. Puedes probar la conexión antes de terminar o dejar los campos vacíos y configurarlo después en Ajustes.</string>
+    <string name="onboarding_server_section">Datos de conexión</string>
+    <string name="onboarding_testing_connection">Comprobando conexión…</string>
     <string name="onboarding_notifications_title">Acceso a notificaciones</string>
     <string name="onboarding_notifications_body">Permite leer qué apps están reproduciendo música mediante sus sesiones multimedia.</string>
     <string name="onboarding_notifications_open">Abrir ajustes de acceso</string>
@@ -311,7 +330,7 @@
     <string name="appearance_text_size_small">Pequeño</string>
     <string name="appearance_text_size_default">Normal</string>
     <string name="appearance_text_size_large">Grande</string>
-    <string name="appearance_text_size_recommended">Recomendado (%1$d %%)</string>
+    <string name="appearance_text_size_recommended">Recomendado</string>
     <string name="appearance_text_size_summary">Escala del texto en toda la interfaz</string>
     <string name="appearance_motion_title">Movimiento</string>
     <string name="appearance_motion_expressive">Expresivo</string>
