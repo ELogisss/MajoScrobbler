@@ -506,6 +506,20 @@
     <string name="detail_merge_target_artists">Artistas destino (separados por comas)</string>
     <string name="detail_merge_target_track">Canción destino</string>
     <string name="detail_merge_target_album">Álbum destino</string>
+
+    <string name="detail_period_day">12 días</string>
+    <string name="detail_period_week">12 semanas</string>
+    <string name="detail_period_month">12 meses</string>
+    <string name="detail_period_year">12 años</string>
+    <string name="detail_albums_title">Álbumes</string>
+    <string name="detail_albums_empty">Sin álbumes para este artista.</string>
+    <string name="detail_top_tracks_title">Top canciones</string>
+    <string name="detail_top_tracks_empty">Sin canciones en este periodo.</string>
+    <string name="detail_insights_empty">Sin datos en este periodo.</string>
+    <string name="detail_last_scrobbles">Últimos scrobbles</string>
+    <string name="detail_last_scrobbles_empty">Aún no hay scrobbles recientes.</string>
+    <string name="detail_section_open">Abrir</string>
+    <string name="detail_open_artist">Abrir artista</string>
     <string name="settings_ignore_remote_title">Ignorar reproducción en otros dispositivos</string>
     <string name="settings_ignore_remote_summary">No cuenta ni envía lo que suena en otro dispositivo (PC, etc.). También ignora lo enviado a altavoces o TV por Cast.</string>
     <string name="appearance_haptics_title">Vibración</string>

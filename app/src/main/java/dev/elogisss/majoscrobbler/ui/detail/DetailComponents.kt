@@ -2,22 +2,37 @@ package dev.elogisss.majoscrobbler.ui.detail
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,9 +49,34 @@ import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import dev.elogisss.majoscrobbler.R
+import dev.elogisss.majoscrobbler.maloja.ChartAlbum
+import dev.elogisss.majoscrobbler.maloja.ChartTrack
 import dev.elogisss.majoscrobbler.maloja.Medals
+import dev.elogisss.majoscrobbler.maloja.PerformanceResponse
+import dev.elogisss.majoscrobbler.maloja.PulseResponse
+import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
+import dev.elogisss.majoscrobbler.ui.components.ListGroup
+import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
+import dev.elogisss.majoscrobbler.ui.components.ListRow
+import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.TonalCard
+import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
+import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.listGroupShape
+import dev.elogisss.majoscrobbler.ui.insights.InsightsRow
+import dev.elogisss.majoscrobbler.ui.insights.RankTier
+import dev.elogisss.majoscrobbler.ui.insights.pulseRows
+import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
+import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
+import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
+import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
+import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
+import dev.elogisss.majoscrobbler.ui.viewer.formatScrobbleTime
+import dev.elogisss.majoscrobbler.viewer.ImageResolution
+import dev.elogisss.majoscrobbler.viewer.ViewerError
 
 /**
  * Cabecera de las fichas de detalle: delega en [PageHeader] para compartir el botón de volver
@@ -166,6 +206,9 @@ fun DetailStats(
     topweeks: Int,
     medals: Medals,
     modifier: Modifier = Modifier,
+    onScrobblesClick: (() -> Unit)? = null,
+    onPositionClick: (() -> Unit)? = null,
+    onTopWeeksClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -182,6 +225,7 @@ fun DetailStats(
                 container = MaterialTheme.colorScheme.primaryContainer,
                 content = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.weight(1f),
+                onClick = onScrobblesClick,
             )
             StatCard(
                 label = stringResource(R.string.detail_position),
@@ -191,6 +235,7 @@ fun DetailStats(
                 container = MaterialTheme.colorScheme.secondaryContainer,
                 content = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f),
+                onClick = onPositionClick,
             )
         }
         StatCard(
@@ -199,6 +244,7 @@ fun DetailStats(
             container = MaterialTheme.colorScheme.tertiaryContainer,
             content = MaterialTheme.colorScheme.onTertiaryContainer,
             modifier = Modifier.fillMaxWidth(),
+            onClick = onTopWeeksClick,
         )
         val gold = medals.gold.size
         val silver = medals.silver.size
@@ -224,12 +270,9 @@ private fun StatCard(
     container: androidx.compose.ui.graphics.Color,
     content: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = container,
-    ) {
+    val body: @Composable () -> Unit = {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -246,6 +289,25 @@ private fun StatCard(
                 style = MaterialTheme.typography.labelLarge,
                 color = content,
             )
+        }
+    }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier.heightIn(min = 48.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = container,
+            contentColor = content,
+        ) {
+            body()
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.extraLarge,
+            color = container,
+        ) {
+            body()
         }
     }
 }
@@ -282,4 +344,532 @@ fun DetailEntityText(
         maxLines = 3,
         overflow = TextOverflow.Ellipsis,
     )
+}
+
+/**
+ * Cabecera de sección extra de una ficha: etiqueta en primary y acción opcional "Abrir" de 48dp.
+ */
+@Composable
+fun DetailSectionHeader(
+    title: String,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SectionLabel(text = title, modifier = Modifier.weight(1f))
+        if (onClick != null) {
+            TextButton(
+                onClick = onClick,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.detail_section_open),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Estados loading/empty/error/offline aislados para una sección extra de ficha. */
+@Composable
+fun <T> DetailSectionViewer(
+    section: ViewerSection<T>,
+    emptyTitle: String,
+    emptyMessage: String,
+    onRetry: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
+    isEmpty: (T) -> Boolean,
+    content: @Composable (T) -> Unit,
+) {
+    val data = section.data
+    when {
+        data != null && !isEmpty(data) -> content(data)
+        section.error != null -> ViewerErrorState(
+            error = section.error ?: ViewerError.Network,
+            onRetry = onRetry,
+            onOpenSettings = onOpenSettings,
+        )
+        section.loading -> ViewerLoading()
+        else -> ViewerEmptyState(title = emptyTitle, message = emptyMessage)
+    }
+}
+
+/**
+ * Expressive plan (secciones extra de fichas):
+ * - Formas: portadas con MaterialShapes.Cookie9Sided mediante EntityImageBadge; filas unidas con
+ *   listGroupShape y tarjetas TonalCard; selector de periodo como OptionToggleGroup conectado.
+ * - Movimiento: LinearWavyProgressIndicator animada con el motionScheme y velocidad nula si el
+ *   sistema quita animaciones; EntityImageBadge usa LoadingIndicator en carga.
+ * - Componentes: DetailSectionHeader, TonalCard, OptionToggleGroup, ListGroup/ListRow,
+ *   EntityImageBadge, botones de texto de 48dp y estados del viewer.
+ * - Énfasis: títulos de sección en primary, conteos/rangos en titleLarge teñidos por rol o tier y
+ *   etiquetas de periodo en labelMedium.
+ * - Ajustes: solo tokens de color, tipografía y formas del tema; textos en strings.xml.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun AlbumShowcaseRow(
+    albums: List<ChartAlbum>,
+    onOpenAlbum: (List<String>, String) -> Unit,
+    modifier: Modifier = Modifier,
+    images: Map<Long, ImageResolution> = emptyMap(),
+    onRetryAlbumImage: (Long) -> Unit = {},
+) {
+    val coverShape = MaterialShapes.Cookie9Sided.toShape()
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val visible = albums.take(10)
+        itemsIndexed(
+            items = visible,
+            key = { index, album ->
+                "${album.albumId ?: album.album.albumtitle}:${album.rank}:$index"
+            },
+        ) { _, album ->
+            val albumId = album.albumId?.takeIf { it > 0L }
+            val title = album.album.albumtitle.ifBlank { "—" }
+            val artists = album.album.artists.joinToString(", ")
+            Surface(
+                onClick = { onOpenAlbum(album.album.artists, album.album.albumtitle) },
+                modifier = Modifier.width(156.dp),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    EntityImageBadge(
+                        resolution = albumId?.let { images[it] },
+                        hasImageId = albumId != null,
+                        contentDescription = title,
+                        shape = coverShape,
+                        modifier = Modifier.size(132.dp),
+                        loadingSize = 28.dp,
+                        placeholder = {
+                            Icon(
+                                imageVector = Icons.Filled.Album,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(40.dp),
+                            )
+                        },
+                        onRetry = albumId?.let { id -> { onRetryAlbumImage(id) } },
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = artists.ifBlank { "—" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun TopTracksRows(
+    tracks: List<ChartTrack>,
+    onOpenTrack: (List<String>, String) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    images: Map<Long, ImageResolution> = emptyMap(),
+    onRetryTrackImage: (Long) -> Unit = {},
+) {
+    val visible = tracks.take(10)
+    if (visible.isEmpty()) return
+    val maxScrobbles = visible.maxOfOrNull { it.scrobbles }?.coerceAtLeast(1) ?: 1
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val waveSpeed = if (animationsEnabled) {
+        WavyProgressIndicatorDefaults.LinearDeterminateWavelength
+    } else {
+        0.dp
+    }
+    val coverShape = MaterialShapes.Cookie9Sided.toShape()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        visible.forEachIndexed { index, track ->
+            val trackId = track.trackId?.takeIf { it > 0L }
+            val artists = track.track.artists
+            ListRow(
+                icon = null,
+                title = track.track.title.ifBlank { "—" },
+                summary = null,
+                shape = listGroupShape(index = index, count = visible.size),
+                badgeShape = badgeShapeFor(index),
+                tone = badgeToneFor(index),
+                onClick = { onOpenTrack(artists, track.track.title) },
+                leading = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = if (track.rank > 0) {
+                                stringResource(R.string.charts_rank, track.rank)
+                            } else {
+                                "—"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(32.dp),
+                        )
+                        EntityImageBadge(
+                            resolution = trackId?.let { images[it] },
+                            hasImageId = trackId != null,
+                            contentDescription = track.track.title,
+                            shape = coverShape,
+                            modifier = Modifier.size(48.dp),
+                            loadingSize = 20.dp,
+                            placeholder = {
+                                Icon(
+                                    imageVector = Icons.Filled.MusicNote,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            },
+                            onRetry = trackId?.let { id -> { onRetryTrackImage(id) } },
+                        )
+                    }
+                },
+                trailing = {
+                    Text(
+                        text = track.scrobbles.toString(),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                    )
+                },
+                extra = {
+                    if (artists.isNotEmpty()) {
+                        TrackArtistsRow(artists = artists, onOpenArtist = onOpenArtist)
+                    }
+                    LinearWavyProgressIndicator(
+                        progress = {
+                            (track.scrobbles.toFloat() / maxScrobbles.toFloat()).coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        waveSpeed = waveSpeed,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TrackArtistsRow(
+    artists: List<String>,
+    onOpenArtist: (String) -> Unit,
+) {
+    val openArtistLabel = stringResource(R.string.detail_open_artist)
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        artists.forEachIndexed { index, artist ->
+            if (index > 0) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clickable(onClickLabel = openArtistLabel) { onOpenArtist(artist) }
+                    .padding(vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun InsightsPair(
+    pulseSection: ViewerSection<PulseResponse>,
+    performanceSection: ViewerSection<PerformanceResponse>,
+    period: DetailInsightsPeriod,
+    onSelectPeriod: (DetailInsightsPeriod) -> Unit,
+    onOpenPulse: () -> Unit,
+    onOpenPerformance: () -> Unit,
+    modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 600.dp
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TonalCard {
+                OptionToggleGroup(
+                    labels = DetailInsightsPeriod.entries.map { stringResource(it.labelRes) },
+                    selectedIndex = period.ordinal.coerceIn(
+                        0,
+                        DetailInsightsPeriod.entries.lastIndex,
+                    ),
+                    onSelect = { index ->
+                        DetailInsightsPeriod.entries.getOrNull(index)?.let(onSelectPeriod)
+                    },
+                )
+            }
+            if (wide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    InsightsWidgetBlock(
+                        title = stringResource(R.string.insights_title_pulse),
+                        section = pulseSection,
+                        isPerformance = false,
+                        rowsFor = { response -> pulseRows(latestWidgetPoints(response.list)) },
+                        onOpen = onOpenPulse,
+                        onRetry = onRetry,
+                        modifier = Modifier.weight(1f),
+                    )
+                    InsightsWidgetBlock(
+                        title = stringResource(R.string.insights_title_performance),
+                        section = performanceSection,
+                        isPerformance = true,
+                        rowsFor = { response -> performanceWidgetRows(response.list) },
+                        onOpen = onOpenPerformance,
+                        onRetry = onRetry,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                InsightsWidgetBlock(
+                    title = stringResource(R.string.insights_title_pulse),
+                    section = pulseSection,
+                    isPerformance = false,
+                    rowsFor = { response -> pulseRows(latestWidgetPoints(response.list)) },
+                    onOpen = onOpenPulse,
+                    onRetry = onRetry,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                InsightsWidgetBlock(
+                    title = stringResource(R.string.insights_title_performance),
+                    section = performanceSection,
+                    isPerformance = true,
+                    rowsFor = { response -> performanceWidgetRows(response.list) },
+                    onOpen = onOpenPerformance,
+                    onRetry = onRetry,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun <T> InsightsWidgetBlock(
+    title: String,
+    section: ViewerSection<T>,
+    isPerformance: Boolean,
+    rowsFor: (T) -> List<InsightsRow>,
+    onOpen: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TonalCard(modifier = modifier) {
+        DetailSectionHeader(title = title, onClick = onOpen)
+        val data = section.data
+        when {
+            data != null -> {
+                val rows = rowsFor(data)
+                if (section.loading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LoadingIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = stringResource(R.string.insights_updating),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (rows.isEmpty() && !section.loading) {
+                    Text(
+                        text = stringResource(R.string.detail_insights_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (rows.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rows.forEach { row ->
+                            InsightsWidgetRow(row = row, isPerformance = isPerformance)
+                        }
+                    }
+                }
+            }
+            section.loading -> ViewerLoading()
+            section.error != null -> ViewerErrorState(
+                error = section.error ?: ViewerError.Network,
+                onRetry = onRetry,
+            )
+            else -> Text(
+                text = stringResource(R.string.detail_insights_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun InsightsWidgetRow(
+    row: InsightsRow,
+    isPerformance: Boolean,
+) {
+    val tierColor = when (row.tier) {
+        RankTier.GOLD -> MaterialTheme.colorScheme.primary
+        RankTier.SILVER -> MaterialTheme.colorScheme.secondary
+        RankTier.BRONZE -> MaterialTheme.colorScheme.tertiary
+        RankTier.OTHER -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val tint = if (isPerformance) tierColor else MaterialTheme.colorScheme.primary
+    val trailing = if (isPerformance) {
+        row.rank?.let { stringResource(R.string.charts_rank, it) }
+            ?: stringResource(R.string.insights_na)
+    } else {
+        row.count.toString()
+    }
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val waveSpeed = if (animationsEnabled) {
+        WavyProgressIndicatorDefaults.LinearDeterminateWavelength
+    } else {
+        0.dp
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = row.label.ifBlank { "—" },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.32f),
+        )
+        LinearWavyProgressIndicator(
+            progress = { row.barFraction.coerceIn(0f, 1f) },
+            modifier = Modifier.weight(1f),
+            color = tint,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            waveSpeed = waveSpeed,
+        )
+        Text(
+            text = trailing,
+            style = MaterialTheme.typography.titleMedium,
+            color = tint,
+            maxLines = 1,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun RecentScrobblesSection(
+    section: ViewerSection<ScrobblesResponse>,
+    onOpenTrack: (List<String>, String) -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenHistory: (() -> Unit)? = null,
+    onRetry: () -> Unit = {},
+) {
+    val coverShape = MaterialShapes.Cookie9Sided.toShape()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        DetailSectionHeader(
+            title = stringResource(R.string.detail_last_scrobbles),
+            onClick = onOpenHistory,
+        )
+        DetailSectionViewer(
+            section = section,
+            emptyTitle = stringResource(R.string.detail_last_scrobbles),
+            emptyMessage = stringResource(R.string.detail_last_scrobbles_empty),
+            onRetry = onRetry,
+            isEmpty = { it.list.isEmpty() },
+        ) { data ->
+            val entries = data.list.take(16).mapIndexed { index, scrobble ->
+                val title = scrobble.track.title.ifBlank { "—" }
+                val artists = scrobble.track.artists.joinToString(", ")
+                val time = formatScrobbleTime(scrobble.time)
+                val summary = listOf(time, artists)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                ListGroupEntry(
+                    icon = null,
+                    title = title,
+                    summary = summary.takeIf { it.isNotBlank() },
+                    onClick = { onOpenTrack(scrobble.track.artists, scrobble.track.title) },
+                    leading = {
+                        EntityImageBadge(
+                            resolution = null,
+                            hasImageId = false,
+                            contentDescription = title,
+                            shape = coverShape,
+                            modifier = Modifier.size(48.dp),
+                            placeholder = {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            },
+                        )
+                    },
+                    badgeShape = coverShape,
+                    tone = badgeToneFor(index),
+                )
+            }
+            ListGroup(entries = entries)
+        }
+    }
 }

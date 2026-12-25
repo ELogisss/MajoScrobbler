@@ -137,7 +137,9 @@ import dev.elogisss.majoscrobbler.ui.top.TopHistoryScreen
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import dev.elogisss.majoscrobbler.viewer.ChartEntity
 import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
+import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
+import dev.elogisss.majoscrobbler.viewer.ReportStep
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -500,6 +502,20 @@ private fun AppNavGraph(
         app.container.viewerFilterRequests.requestHistory(request)
         navigateTab(NavRoutes.HISTORY)
     }
+    val onOpenInsights: (InsightsKind, EntityFilter?, ReportStep?) -> Unit = { kind, filter, step ->
+        val route = when (kind) {
+            InsightsKind.PULSE -> InsightsRoutes.pulse(
+                filter = filter,
+                step = step ?: ReportStep.YEARLY,
+            )
+
+            InsightsKind.PERFORMANCE -> InsightsRoutes.performance(
+                filter = requireNotNull(filter),
+                step = step ?: ReportStep.WEEKLY,
+            )
+        }
+        navController.navigate(route) { launchSingleTop = true }
+    }
 
     fun AnimatedContentTransitionScope<NavBackStackEntry>.transitionDirection(isPop: Boolean): Int =
         routeTransitionDirection(
@@ -571,10 +587,23 @@ private fun AppNavGraph(
                         launchSingleTop = true
                     }
                 },
+                onOpenTrack = { artists, title ->
+                    navController.navigate(DetailRoutes.track(artists, title)) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenAlbum = { artists, title ->
+                    navController.navigate(DetailRoutes.album(artists, title)) {
+                        launchSingleTop = true
+                    }
+                },
                 onOpenCharts = {
                     onOpenChartsFiltered(ChartsFilterRequest(ChartEntity.ARTISTS))
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+                onOpenChartsFiltered = onOpenChartsFiltered,
+                onOpenHistoryFiltered = onOpenHistory,
+                onOpenInsights = onOpenInsights,
             )
         }
         composable(
@@ -596,10 +625,18 @@ private fun AppNavGraph(
                         launchSingleTop = true
                     }
                 },
+                onOpenTrack = { artists, title ->
+                    navController.navigate(DetailRoutes.track(artists, title)) {
+                        launchSingleTop = true
+                    }
+                },
                 onOpenCharts = {
                     onOpenChartsFiltered(ChartsFilterRequest(ChartEntity.TRACKS))
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+                onOpenChartsFiltered = onOpenChartsFiltered,
+                onOpenHistoryFiltered = onOpenHistory,
+                onOpenInsights = onOpenInsights,
             )
         }
         composable(
@@ -616,10 +653,18 @@ private fun AppNavGraph(
                         launchSingleTop = true
                     }
                 },
+                onOpenTrack = { artists, title ->
+                    navController.navigate(DetailRoutes.track(artists, title)) {
+                        launchSingleTop = true
+                    }
+                },
                 onOpenCharts = {
                     onOpenChartsFiltered(ChartsFilterRequest(ChartEntity.ALBUMS))
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+                onOpenChartsFiltered = onOpenChartsFiltered,
+                onOpenHistoryFiltered = onOpenHistory,
+                onOpenInsights = onOpenInsights,
             )
         }
         composable(
