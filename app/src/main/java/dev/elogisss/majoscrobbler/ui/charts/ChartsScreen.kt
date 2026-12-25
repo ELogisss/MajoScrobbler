@@ -172,7 +172,6 @@ fun ChartsScreen(
                                 refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
                             )
 
-                            SectionLabel(stringResource(R.string.charts_section_filters))
                             TonalCard {
                                 OptionToggleGroup(
                                     labels = listOf(

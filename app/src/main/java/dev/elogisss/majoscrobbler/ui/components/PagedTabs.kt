@@ -45,10 +45,11 @@ private val PagedTabsHorizontalMargin = 24.dp
  * Toques: cada toque reinicia la animación aunque el pager ya esté cerca del destino, partiendo
  * de su posición fraccionaria actual (sin saltos) y cancelando la animación anterior.
  *
- * Selección desde gesto: al terminar cualquier scroll (incluido un fling rápido) se lee la
- * página asentada y se sincroniza con `onSelect`; así el pager y la pestaña activa no se
- * desincronizan aunque el dedo suelte antes de que arranque el fling. Las animaciones
- * programáticas ya actualizaron la selección antes de empezar y no disparan otro `onSelect`.
+ * Selección desde gesto: mientras el dedo arrastra (y durante el fling que lo sigue) se observa
+ * `currentPage` y se publica `onSelect` en cuanto cambia, sin esperar a que el pager se asiente;
+ * así la pestaña activa acompaña al gesto. Al terminar el scroll se reconcilia con `settledPage`
+ * para no perder un fling rápido. Las animaciones programáticas ya actualizaron la selección
+ * antes de empezar y no disparan otro `onSelect`.
  *
  * Háptica: pulsar una pestaña ya vibra por la indicación del botón; aquí solo se añade una
  * vibración ligera cuando el cambio viene de arrastrar con el dedo.
@@ -74,17 +75,23 @@ fun PagedTabs(
     val currentSelected by rememberUpdatedState(safeSelected)
     var tabRequest by remember { mutableIntStateOf(0) }
 
+    var userDrag by remember { mutableStateOf(false) }
+    var selectionFromPager by remember { mutableStateOf(false) }
+
     LaunchedEffect(safeSelected, tabRequest) {
-        // Sin condición currentPage: si una animación se canceló a medias, currentPage puede
-        // coincidir con el destino pero currentPageOffsetFraction no es cero; animateScrollToPage
-        // parte de la posición exacta y asienta la página.
+        // Si la selección viene del propio pager (arrastre/fling), el pager ya está en esa página
+        // y animar aquí pelearía con el gesto. Un toque de pestaña limpia la marca y sí anima.
+        val cameFromPager = selectionFromPager
+        selectionFromPager = false
+        if (cameFromPager && pagerState.currentPage == safeSelected) return@LaunchedEffect
+        // Sin condición currentPage: si una animación previa se canceló a medias,
+        // currentPageOffsetFraction puede no ser cero y animateScrollToPage asienta la página.
         pagerState.animateScrollToPage(
             page = safeSelected,
             animationSpec = motionScheme.defaultSpatialSpec(),
         )
     }
 
-    var userDrag by remember { mutableStateOf(false) }
     LaunchedEffect(pagerState) {
         pagerState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
@@ -96,19 +103,34 @@ fun PagedTabs(
     }
 
     LaunchedEffect(pagerState, tabs.size) {
-        // Observa el par (settledPage, isScrollInProgress): al soltar un fling rápido
-        // isScrollInProgress puede pasar a false antes de que settledPage se actualice; esperar
-        // solo a isScrollInProgress perdía el cambio y desincronizaba pestaña y pager.
-        snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
-            .collect { (settledPage, scrolling) ->
-                if (scrolling) return@collect
-                val fromDrag = userDrag
-                userDrag = false
-                if (settledPage in tabs.indices && settledPage != currentSelected) {
-                    if (fromDrag) haptics.light()
-                    onSelect(settledPage)
+        // Mientras dura un gesto (arrastre + fling) currentPage cambia antes de que el pager se
+        // asiente: publicar el cambio aquí hace que la pestaña activa responda con el swipe.
+        // Al parar, settledPage reconcilia cualquier fling rápido que se haya escapado.
+        snapshotFlow {
+            Triple(
+                pagerState.currentPage,
+                pagerState.settledPage,
+                pagerState.isScrollInProgress,
+            )
+        }.collect { (currentPage, settledPage, scrolling) ->
+            if (scrolling) {
+                if (userDrag && currentPage in tabs.indices && currentPage != currentSelected) {
+                    selectionFromPager = true
+                    haptics.light()
+                    onSelect(currentPage)
                 }
+                return@collect
             }
+            val fromDrag = userDrag
+            userDrag = false
+            if (settledPage in tabs.indices && settledPage != currentSelected) {
+                if (fromDrag) {
+                    selectionFromPager = true
+                    haptics.light()
+                }
+                onSelect(settledPage)
+            }
+        }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -118,6 +140,7 @@ fun PagedTabs(
                 selectedIndex = safeSelected,
                 onSelect = { index ->
                     tabRequest += 1
+                    selectionFromPager = false
                     if (index != safeSelected) {
                         onSelect(index)
                     }
@@ -150,6 +173,7 @@ fun PagedTabs(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
                 userScrollEnabled = tabs.size > 1,
+                beyondViewportPageCount = 1,
                 key = { page -> "$statePrefix-$page" },
             ) { page ->
                 stateHolder.SaveableStateProvider("$statePrefix-$page") {

@@ -1,6 +1,8 @@
 package dev.elogisss.majoscrobbler.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,18 +36,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.appearance.springPressExpansionRatio
+import dev.elogisss.majoscrobbler.appearance.springPressedWeight
 import dev.elogisss.majoscrobbler.ui.theme.LocalSpringIntensity
 
 /**
  * Grupo de opciones fijas con botones conectados y animación de ancho al pulsar.
  *
- * Usa [ButtonGroup] de Material 3 1.5: cada botón pasa su [androidx.compose.foundation.interaction.InteractionSource]
- * a `animateWidth`, de modo que el pulsado se ensancha y los vecinos se encogen con el spring
- * espacial del motionScheme del tema (snap cuando el sistema quita animaciones).
+ * Usa [ButtonGroup] de Material 3 1.5 y anima el peso del botón pulsado con el spring espacial
+ * de `MaterialTheme.motionScheme`, de modo que respeta el ajuste de Movimiento (incluido
+ * "quitar animaciones", que lo vuelve instantáneo). Solo el botón pulsado se ensancha; los demás
+ * mantienen su peso y ceden espacio sin expandirse.
  * El ancho de expansión sale de `LocalSpringIntensity` (0..100 %, recalibrado al 75 % del máximo
  * anterior): 0 % no ensancha nada.
  * Si las etiquetas no caben en una fila, reparte las opciones en filas equilibradas para que
- * ningún texto se corte a 360dp ni con fuente grande. [icons] añade un icono opcional junto al texto.
+ * ningún texto se corte a 360dp ni con fuente grande. [icons] añade un icono opcional junto al
+ * texto y [compact] reduce tipografía y padding para grupos de tres opciones largas (como los
+ * presets de escala) que deben caber en una sola fila.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -54,16 +61,25 @@ fun OptionToggleGroup(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     icons: List<ImageVector?> = emptyList(),
+    compact: Boolean = false,
 ) {
     if (labels.isEmpty()) return
     val hasIcons = icons.any { it != null }
-    val labelStyle = MaterialTheme.typography.labelLarge
+    val labelStyle = if (compact) {
+        MaterialTheme.typography.labelSmall
+    } else {
+        MaterialTheme.typography.labelLarge
+    }
     val layoutDirection = LocalLayoutDirection.current
     val mediumPadding = ToggleButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight)
     val compactHorizontalPadding = ToggleButtonDefaults.contentPaddingFor(
         ButtonDefaults.ExtraSmallContainerHeight,
     )
-    val horizontalPadding = if (hasIcons) 2.dp else null
+    val horizontalPadding = when {
+        hasIcons -> 2.dp
+        compact -> 4.dp
+        else -> null
+    }
     val contentPadding = PaddingValues(
         start = horizontalPadding ?: compactHorizontalPadding.calculateStartPadding(layoutDirection),
         top = mediumPadding.calculateTopPadding(),
@@ -72,7 +88,8 @@ fun OptionToggleGroup(
     )
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val expandedRatio = springPressExpansionRatio(LocalSpringIntensity.current)
+    val springIntensity = LocalSpringIntensity.current
+    val expandedRatio = springPressExpansionRatio(springIntensity)
     val iconSize = 16.dp
     val iconGap = 2.dp
     val horizontalPaddingPx = with(density) {
@@ -117,12 +134,19 @@ fun OptionToggleGroup(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val groupScope = this
+                    val pressedWeight = springPressedWeight(springIntensity, rowLabels.size)
                     rowIndices.forEachIndexed { rowIndex, optionIndex ->
                         customItem(
                             buttonGroupContent = {
-                                val interactionSource = remember {
+                                val interactionSource = remember(optionIndex) {
                                     MutableInteractionSource()
                                 }
+                                val pressed by interactionSource.collectIsPressedAsState()
+                                val animatedWeight by animateFloatAsState(
+                                    targetValue = if (pressed) pressedWeight else 1f,
+                                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                    label = "optionPressWeight",
+                                )
                                 val shapes = when {
                                     rowLabels.size == 1 -> ToggleButtonDefaults.shapesFor(
                                         ButtonDefaults.MinHeight,
@@ -143,9 +167,7 @@ fun OptionToggleGroup(
                                     interactionSource = interactionSource,
                                     shapes = shapes,
                                     modifier = with(groupScope) {
-                                        Modifier
-                                            .weight(1f)
-                                            .animateWidth(interactionSource)
+                                        Modifier.weight(animatedWeight)
                                     }.heightIn(
                                         min = ButtonDefaults.MinHeight,
                                     ),

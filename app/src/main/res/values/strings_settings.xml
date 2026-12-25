@@ -113,6 +113,9 @@
     <string name="appearance_ambient_rotation_clockwise">Horario</string>
     <string name="appearance_ambient_rotation_counterclockwise">Antihorario</string>
     <string name="appearance_ambient_rotation_alternating">Alternado</string>
+    <string name="appearance_section_ambient_rotation_direction">Dirección de giro</string>
+    <string name="appearance_ambient_direction_title">Sentido del giro</string>
+    <string name="appearance_ambient_direction_summary">Elige si las figuras giran en un sentido o alternan.</string>
     <string name="appearance_ambient_sway_title">Balanceo</string>
     <string name="appearance_ambient_sway_summary">Amplitud del flotado y balanceo lateral.</string>
     <string name="appearance_ambient_snowflake_style_title">Estilo de copo</string>

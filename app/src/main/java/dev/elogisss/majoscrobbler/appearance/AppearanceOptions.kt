@@ -218,6 +218,18 @@ fun effectiveSpringIntensity(value: Float): Float =
 fun springPressExpansionRatio(value: Float): Float =
     BASE_PRESS_EXPANSION_RATIO * effectiveSpringIntensity(value)
 
+/**
+ * Peso del botón pulsado dentro de un grupo de [itemCount] botones de igual peso para que su
+ * anchura crezca exactamente `springPressExpansionRatio(value)` respecto a su tamaño base.
+ * El resto de botones conserva su peso y solo cede espacio al pulsado; nunca se expanden.
+ */
+fun springPressedWeight(value: Float, itemCount: Int): Float {
+    if (itemCount <= 1) return 1f
+    val ratio = springPressExpansionRatio(value)
+    if (ratio <= 0f) return 1f
+    return 1f + (ratio * itemCount) / (itemCount - 1f - ratio)
+}
+
 fun sanitizeTextScale(value: Float): Float =
     if (value.isFinite()) value.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE) else DEFAULT_TEXT_SCALE
 

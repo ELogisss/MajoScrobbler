@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -81,6 +82,41 @@ class PagedTabsTest {
         // PagedTabs reserva 24dp laterales por dentro para que el deslizamiento no corte texto.
         assertEquals(rootBounds.left.value + 24f, pageBounds.left.value, 0.5f)
         assertEquals(rootBounds.width.value - 48f, pageBounds.width.value, 0.5f)
+    }
+
+    @Test
+    fun dragPublishesSelectionBeforePagerSettles() {
+        composeRule.mainClock.autoAdvance = false
+        var selected by mutableIntStateOf(0)
+        composeRule.setContent {
+            MajoScrobblerTheme {
+                PagedTabs(
+                    tabs = listOf("Tab 0", "Tab 1", "Tab 2"),
+                    selectedIndex = selected,
+                    onSelect = { selected = it },
+                    statePrefix = "immediate",
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("page-$page"),
+                    )
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        assertEquals(0, selected)
+
+        // Mantiene el dedo abajo tras cruzar el umbral: el pager aún no se ha asentado, pero la
+        // pestaña activa ya debe ser la siguiente.
+        composeRule.onNodeWithTag("page-0").performTouchInput {
+            down(center)
+            moveBy(Offset(-width * 0.75f, 0f), delayMillis = 80)
+        }
+        composeRule.mainClock.advanceTimeBy(32)
+        assertEquals(1, selected)
     }
 
     @Test
