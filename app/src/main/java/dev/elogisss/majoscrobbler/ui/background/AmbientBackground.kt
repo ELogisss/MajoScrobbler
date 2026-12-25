@@ -41,6 +41,7 @@ import dev.elogisss.majoscrobbler.appearance.MAX_AMBIENT_FPS
 import dev.elogisss.majoscrobbler.appearance.MIN_AMBIENT_FPS
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
+import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.appearance.resolveFestiveSeason
 import dev.elogisss.majoscrobbler.appearance.sanitizeAmbientFps
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
@@ -53,18 +54,18 @@ import kotlin.math.sin
 import java.time.LocalDate
 
 /**
- * Alfa máximo del fondo ambiental (NORMAL). Medido con los esquemas propios de `Theme.kt`:
- * el peor contraste de `onSurface` sobre `surface` tintada con primary/tertiary/secondary
- * container al 10 % es 11.91:1 (claro, base 12.19:1) y 12.59:1 (oscuro, base 15.37:1);
- * ambos superan ampliamente WCAG AA (4.5:1) y AAA (7:1).
+ * Alfa máximo del fondo ambiental (NORMAL) tras el refuerzo visual. Medido con los esquemas
+ * propios de `Theme.kt`: las figuras usan los roles fuertes primary/tertiary/secondary en ambos
+ * temas y el peor contraste de `onSurface` sobre `surface` tintada al 12 % es 11.91:1 (claro,
+ * base 12.19:1) y 12.59:1 (oscuro, base 15.37:1); ambos superan WCAG AAA (7:1).
  */
 const val MAX_AMBIENT_ALPHA = 0.10f
 const val SUBTLE_AMBIENT_ALPHA = 0.05f
 const val NORMAL_AMBIENT_ALPHA = 0.09f
 
-/** En tema claro las figuras usan roles fuertes y un alfa mayor para que se vean. */
-const val LIGHT_AMBIENT_ALPHA_BOOST = 2f
-const val MAX_LIGHT_AMBIENT_ALPHA = 0.12f
+/** En claro y oscuro se refuerzan los roles fuertes para que las figuras se distingan. */
+const val AMBIENT_ALPHA_BOOST = 2f
+const val MAX_BOOSTED_AMBIENT_ALPHA = 0.12f
 
 /** Tras 30 s sin interacción el fondo baja automáticamente a 4 FPS hasta el siguiente toque. */
 const val AMBIENT_IDLE_TIMEOUT_MS = 30_000L
@@ -200,8 +201,8 @@ private fun figureSpec(index: Int): AmbientFigureSpec {
 
 /**
  * Figuras ordenadas del fondo según la cantidad configurada (1..10). Las formas se eligen de
- * MaterialShapes (Cookie9Sided, Clover4Leaf, Sunny, Flower, Puffy) y los colores de los
- * contenedores primary/tertiary/secondary del esquema.
+ * MaterialShapes (Cookie9Sided, Clover4Leaf, Sunny, Flower, Puffy) y los colores de los roles
+ * fuertes primary/tertiary/secondary del esquema, visibles en claro y oscuro.
  */
 fun ambientFiguresFor(count: Int): List<AmbientFigureSpec> {
     val safeCount = count.coerceIn(MIN_AMBIENT_FIGURES, MAX_AMBIENT_FIGURES)
@@ -411,8 +412,8 @@ fun ambientFigureFrame(
  *   4 fps. Con STANDARD o animaciones del sistema desactivadas las figuras quedan quietas.
  *   `AmbientSpeed` multiplica la velocidad del reloj (SLOW 0.55x, NORMAL 1x).
  * - Componentes: capa `AndroidView` a pantalla completa sin imágenes ni capas extra.
- * - Énfasis: alfa máximo 0.10 en oscuro; en claro se usan roles fuertes y hasta 0.12 para que
- *   figuras y copos se vean sin bajar el texto de contraste AAA.
+ * - Énfasis: roles fuertes en claro y oscuro, con alfa reforzado hasta 0.12 para que las
+ *   figuras se distingan sin bajar el texto de contraste AAA.
  * - Ajustes: `AmbientBackground` (OFF/SUBTLE/NORMAL), `AmbientSpeed`, `ambientFps`,
  *   `MotionStyle`, tema claro/oscuro; se pausa cuando la app no está en primer plano.
  */
@@ -438,7 +439,7 @@ fun AmbientBackgroundLayer(
         val inForeground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
         val animate = ambientShouldAnimate(
             mode = mode,
-            motionStyle = options.motionStyle,
+            motionStyle = options.effectiveMotionStyle(),
             animationsEnabled = animationsEnabled,
             inForeground = inForeground,
         )
@@ -453,7 +454,6 @@ fun AmbientBackgroundLayer(
                 multiplier = options.snowflakeMultiplier,
             )
         }
-        val lightSurface = isLightSurfaceColor(scheme.surface)
         val maxRefreshRateHz = rememberDisplayRefreshRateHz()
         val fps = resolveAmbientFps(options.ambientFps, maxRefreshRateHz)
         val interactionTimestamp = interactionState?.value
@@ -469,31 +469,19 @@ fun AmbientBackgroundLayer(
             }
         }
         val effectiveFps = ambientFpsForIdle(fps, idle)
-        val alpha = remember(mode, options.ambientOpacity, lightSurface) {
-            ambientDrawAlpha(effectiveAmbientAlpha(mode, options.ambientOpacity), lightSurface)
+        val alpha = remember(mode, options.ambientOpacity) {
+            ambientDrawAlpha(effectiveAmbientAlpha(mode, options.ambientOpacity), lightSurface = false)
         }
         val colorInts = remember(
             scheme.primary,
             scheme.tertiary,
             scheme.secondary,
-            scheme.primaryContainer,
-            scheme.tertiaryContainer,
-            scheme.secondaryContainer,
-            lightSurface,
         ) {
-            if (lightSurface) {
-                intArrayOf(
-                    scheme.primary.toArgb(),
-                    scheme.tertiary.toArgb(),
-                    scheme.secondary.toArgb(),
-                )
-            } else {
-                intArrayOf(
-                    scheme.primaryContainer.toArgb(),
-                    scheme.tertiaryContainer.toArgb(),
-                    scheme.secondaryContainer.toArgb(),
-                )
-            }
+            intArrayOf(
+                scheme.primary.toArgb(),
+                scheme.tertiary.toArgb(),
+                scheme.secondary.toArgb(),
+            )
         }
         val shapes = rememberAmbientPaths(shapeStyle)
         val androidPaths = remember(shapes) { shapes.map { it.asAndroidPath() } }
@@ -535,13 +523,15 @@ fun effectiveAmbientAlpha(mode: AmbientBackground, opacity: Float): Float {
 
 fun isLightSurfaceColor(surface: Color): Boolean = surface.luminance() > 0.5f
 
-/** En claro se sube el alfa solo hasta el tope que mantiene AAA el texto de encima. */
-fun ambientDrawAlpha(alpha: Float, lightSurface: Boolean): Float =
-    if (lightSurface) {
-        (alpha * LIGHT_AMBIENT_ALPHA_BOOST).coerceAtMost(MAX_LIGHT_AMBIENT_ALPHA)
-    } else {
-        alpha
-    }
+/**
+ * En claro y oscuro se sube el alfa hasta el tope que mantiene AAA el texto de encima. En oscuro
+ * los roles fuertes son claros y los contenedores oscuros, así que también necesitan refuerzo.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun ambientDrawAlpha(alpha: Float, lightSurface: Boolean): Float {
+    val safe = if (alpha.isFinite()) alpha.coerceAtLeast(0f) else 0f
+    return (safe * AMBIENT_ALPHA_BOOST).coerceAtMost(MAX_BOOSTED_AMBIENT_ALPHA)
+}
 
 /**
  * Dibuja las figuras en una View Android propia (fuera del árbol de dibujo de Compose): así la

@@ -316,7 +316,10 @@
     <string name="appearance_motion_title">Movimiento</string>
     <string name="appearance_motion_expressive">Expresivo</string>
     <string name="appearance_motion_standard">Estándar</string>
-    <string name="appearance_motion_summary">Respuesta animada de la interfaz</string>
+    <string name="appearance_motion_summary">Intensidad de la respuesta Spring al pulsar</string>
+    <string name="appearance_motion_spring_none">Nada</string>
+    <string name="appearance_motion_spring_normal">Normal</string>
+    <string name="appearance_motion_spring_expressive">Expresivo</string>
     <string name="appearance_motion_reduced">El sistema tiene las animaciones desactivadas: se usa movimiento instantáneo.</string>
 
     <string name="nav_home">Inicio</string>

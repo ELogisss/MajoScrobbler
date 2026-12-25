@@ -3,6 +3,7 @@ package dev.elogisss.majoscrobbler.ui.nav
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CapsuleNavBarTest {
@@ -148,6 +149,19 @@ class CapsuleNavBarTest {
         val scroll = fitVerticalCapsule(availableHeight = 180.dp, labelHeight = 20.dp, TabLabelMode.AUTO)
         assertEquals(false, scroll.showLabels)
         assertEquals(true, scroll.scrollable)
+    }
+
+    @Test
+    fun capsuleSpringPulseDisappearsAtZeroAndGrowsWithIntensity() {
+        assertEquals(1f, capsulePillSpringScale(0f, 0f), 0.0001f)
+        assertEquals(1f, capsulePillSpringScale(0.5f, 0f), 0.0001f)
+        assertEquals(1f, capsulePillSpringScale(1f, 1f), 0.0001f)
+        val half = capsulePillSpringScale(0f, 0.5f)
+        val full = capsulePillSpringScale(0f, 1f)
+        assertTrue(half < 1f)
+        assertTrue(full < half)
+        assertEquals(full, CAPSULE_SPRING_MAX_SCALE_DELTA * 0.75f * -1f + 1f, 0.0001f)
+        assertTrue(capsulePillSpringScale(1.05f, 1f) > 1f)
     }
 
     @Test

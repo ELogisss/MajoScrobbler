@@ -153,6 +153,7 @@ class ConfigYamlTest {
             densityScale = 0.85f,
             textScale = 1.25f,
             motionStyle = MotionStyle.STANDARD,
+            springIntensity = 0.35f,
             navBarStyle = NavBarStyle.LEGACY,
             navBarTone = NavBarTone.SECONDARY,
             tabLabelMode = TabLabelMode.ALWAYS,
@@ -182,6 +183,7 @@ class ConfigYamlTest {
         assertTrue(yaml.contains("appearance:"))
         assertTrue(yaml.contains("density_scale: 0.85"))
         assertTrue(yaml.contains("text_scale: 1.25"))
+        assertTrue(yaml.contains("spring_intensity: 0.35"))
         assertTrue(yaml.contains("nav_bar: legacy"))
         assertTrue(yaml.contains("nav_tone: secondary"))
         assertTrue(yaml.contains("tab_labels: always"))
@@ -843,6 +845,8 @@ class ConfigYamlTest {
         for (line in listOf(
             "ambient_figures: 0",
             "ambient_figures: 11",
+            "spring_intensity: 1.5",
+            "spring_intensity: -0.1",
             "snowflake_multiplier: -1",
             "snowflake_multiplier: 5",
             "ambient_scale: 5",

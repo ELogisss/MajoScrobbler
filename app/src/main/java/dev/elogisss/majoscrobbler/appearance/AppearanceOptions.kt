@@ -194,6 +194,30 @@ const val MAX_DENSITY_SCALE = 1.50f
 const val DEFAULT_DENSITY_SCALE = 1f
 const val SCALE_SLIDER_STEP = 0.05f
 
+/**
+ * Intensidad del spring de la interfaz (0..1) y su calibración:
+ * - 0 % = sin expansión spring; 50 % = normal; 100 % = expresivo.
+ * - El nuevo 100 % equivale al 75 % de la intensidad máxima anterior (calibración lineal).
+ * - La expansión máxima anterior de `ButtonGroup` es 0.15f (`ButtonGroupDefaults.ExpandedRatio`).
+ */
+const val MIN_SPRING_INTENSITY = 0f
+const val MAX_SPRING_INTENSITY = 1f
+const val DEFAULT_SPRING_INTENSITY = 0.5f
+const val SPRING_INTENSITY_STEP = 0.05f
+const val SPRING_RECALIBRATION = 0.75f
+const val BASE_PRESS_EXPANSION_RATIO = 0.15f
+
+fun sanitizeSpringIntensity(value: Float): Float =
+    if (value.isFinite()) value.coerceIn(MIN_SPRING_INTENSITY, MAX_SPRING_INTENSITY) else DEFAULT_SPRING_INTENSITY
+
+/** Intensidad efectiva tras la recalibración: 100 % nuevo = 75 % del máximo anterior. */
+fun effectiveSpringIntensity(value: Float): Float =
+    sanitizeSpringIntensity(value) * SPRING_RECALIBRATION
+
+/** Ratio de expansión al mantener pulsado un botón de `ButtonGroup` según la intensidad. */
+fun springPressExpansionRatio(value: Float): Float =
+    BASE_PRESS_EXPANSION_RATIO * effectiveSpringIntensity(value)
+
 fun sanitizeTextScale(value: Float): Float =
     if (value.isFinite()) value.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE) else DEFAULT_TEXT_SCALE
 
@@ -224,6 +248,7 @@ data class AppearanceOptions(
     val textScale: Float = DEFAULT_TEXT_SCALE,
     val recommendedTextScale: Float = DEFAULT_TEXT_SCALE,
     val motionStyle: MotionStyle = MotionStyle.EXPRESSIVE,
+    val springIntensity: Float = DEFAULT_SPRING_INTENSITY,
     val navBarStyle: NavBarStyle = NavBarStyle.CAPSULE,
     val navBarTone: NavBarTone = NavBarTone.TONAL,
     val tabLabelMode: TabLabelMode = TabLabelMode.AUTO,
@@ -243,3 +268,11 @@ data class AppearanceOptions(
     val hapticStrength: HapticStrength = HapticStrength.SUBTLE,
     val ambientFps: Int = DEFAULT_AMBIENT_FPS,
 )
+
+/** El spring manda sobre el movimiento: 0 % usa movimiento estándar; > 0 %, expresivo. */
+fun AppearanceOptions.effectiveMotionStyle(): MotionStyle =
+    if (sanitizeSpringIntensity(springIntensity) <= 0f) {
+        MotionStyle.STANDARD
+    } else {
+        MotionStyle.EXPRESSIVE
+    }

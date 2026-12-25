@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -81,6 +82,7 @@ import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
+import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.ui.charts.ChartsScreen
 import dev.elogisss.majoscrobbler.ui.detail.AlbumDetailScreen
 import dev.elogisss.majoscrobbler.ui.detail.ArtistDetailScreen
@@ -317,17 +319,19 @@ fun MajoScrobblerNavHost(
                 navBarVisible.value = true
                 scrollAccumulator = 0f
             }
+            val imeVisible = WindowInsets.ime.getBottom(density) > 0
             val showBottomBar = showMainNavigation && navLayout.usesBottomBar
             LaunchedEffect(showBottomBar) {
                 onMainNavigationVisibilityChanged(showBottomBar)
             }
-            val navBarInset = if (navLayout == MainNavLayout.BOTTOM_CAPSULE && showMainNavigation) {
-                CapsuleBarHeight + CapsuleBottomMargin + CapsuleContentClearance +
-                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            } else {
-                0.dp
-            }
-            val minimalMotion = !animationsEnabled || appearance.motionStyle == MotionStyle.STANDARD
+            val navBarInset =
+                if (navLayout == MainNavLayout.BOTTOM_CAPSULE && showMainNavigation && !imeVisible) {
+                    CapsuleBarHeight + CapsuleBottomMargin + CapsuleContentClearance +
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                } else {
+                    0.dp
+                }
+            val minimalMotion = !animationsEnabled || appearance.effectiveMotionStyle() == MotionStyle.STANDARD
             val capsuleLabels = rememberCapsuleLabelMetrics()
             val verticalAvailableHeight =
                 (maxHeight - CapsuleVerticalMargin * 2).coerceAtLeast(0.dp)
@@ -434,7 +438,7 @@ fun MajoScrobblerNavHost(
                         }
                         if (navLayout == MainNavLayout.BOTTOM_LEGACY) {
                             LegacyBottomNavigation(
-                                showMainNavigation = showMainNavigation,
+                                showMainNavigation = showMainNavigation && !imeVisible,
                                 navBarVisible = navBarVisible,
                                 selectedTabRoute = selectedTabRoute,
                                 tone = appearance.navBarTone,
@@ -444,7 +448,7 @@ fun MajoScrobblerNavHost(
                     }
                     if (navLayout == MainNavLayout.BOTTOM_CAPSULE) {
                         CapsuleBottomNavigation(
-                            showMainNavigation = showMainNavigation,
+                            showMainNavigation = showMainNavigation && !imeVisible,
                             navBarVisible = navBarVisible,
                             modifier = Modifier.align(Alignment.BottomCenter),
                             selectedPosition = {

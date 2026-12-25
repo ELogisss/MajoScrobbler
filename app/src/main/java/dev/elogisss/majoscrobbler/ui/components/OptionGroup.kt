@@ -32,6 +32,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.elogisss.majoscrobbler.appearance.springPressExpansionRatio
+import dev.elogisss.majoscrobbler.ui.theme.LocalSpringIntensity
 
 /**
  * Grupo de opciones fijas con botones conectados y animación de ancho al pulsar.
@@ -39,6 +41,8 @@ import androidx.compose.ui.unit.dp
  * Usa [ButtonGroup] de Material 3 1.5: cada botón pasa su [androidx.compose.foundation.interaction.InteractionSource]
  * a `animateWidth`, de modo que el pulsado se ensancha y los vecinos se encogen con el spring
  * espacial del motionScheme del tema (snap cuando el sistema quita animaciones).
+ * El ancho de expansión sale de `LocalSpringIntensity` (0..100 %, recalibrado al 75 % del máximo
+ * anterior): 0 % no ensancha nada.
  * Si las etiquetas no caben en una fila, reparte las opciones en filas equilibradas para que
  * ningún texto se corte a 360dp ni con fuente grande. [icons] añade un icono opcional junto al texto.
  */
@@ -68,6 +72,7 @@ fun OptionToggleGroup(
     )
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
+    val expandedRatio = springPressExpansionRatio(LocalSpringIntensity.current)
     val iconSize = 16.dp
     val iconGap = 2.dp
     val horizontalPaddingPx = with(density) {
@@ -105,6 +110,7 @@ fun OptionToggleGroup(
                         ButtonGroupDefaults.OverflowIndicator(state)
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    expandedRatio = expandedRatio,
                     horizontalArrangement = Arrangement.spacedBy(
                         ButtonGroupDefaults.ConnectedSpaceBetween,
                     ),

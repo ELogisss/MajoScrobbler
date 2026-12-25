@@ -39,7 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
+import dev.elogisss.majoscrobbler.appearance.DEFAULT_SPRING_INTENSITY
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
+import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import dev.elogisss.majoscrobbler.ui.haptics.AppHapticFeedback
@@ -49,6 +51,11 @@ import dev.elogisss.majoscrobbler.ui.haptics.LocalHapticStrength
 
 /** Grosor del trazo de los gráficos; vive en el tema para no fijarlo en pantallas. */
 val ChartStrokeWidth = 2.dp
+
+/** Intensidad de spring activa; la usan los grupos de botones y la cápsula. */
+val LocalSpringIntensity = androidx.compose.runtime.staticCompositionLocalOf {
+    DEFAULT_SPRING_INTENSITY
+}
 
 /** Intensidad de formas activa; la usan también las insignias MaterialShapes. */
 val LocalShapeIntensity = androidx.compose.runtime.staticCompositionLocalOf {
@@ -102,10 +109,10 @@ fun MajoScrobblerTheme(
     val shapes = remember(options.shapeIntensity) {
         expressiveShapes(options.shapeIntensity)
     }
-    val motionScheme = remember(options.motionStyle, animationsEnabled) {
+    val motionScheme = remember(options.springIntensity, animationsEnabled) {
         when {
             !animationsEnabled -> InstantMotionScheme
-            options.motionStyle == MotionStyle.EXPRESSIVE -> MotionScheme.expressive()
+            options.effectiveMotionStyle() == MotionStyle.EXPRESSIVE -> MotionScheme.expressive()
             else -> MotionScheme.standard()
         }
     }
@@ -142,6 +149,7 @@ fun MajoScrobblerTheme(
         ) {
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalShapeIntensity provides options.shapeIntensity,
+                LocalSpringIntensity provides options.springIntensity,
                 LocalHapticStrength provides options.hapticStrength,
                 LocalHapticFeedback provides AppHapticFeedback(appHaptics),
                 LocalIndication provides indication,

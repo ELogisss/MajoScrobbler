@@ -77,8 +77,9 @@ class PagedTabsTest {
         composeRule.onNodeWithTag("page-0").assertIsDisplayed()
         val rootBounds = composeRule.onNodeWithTag("root").getUnclippedBoundsInRoot()
         val pageBounds = composeRule.onNodeWithTag("page-0").getUnclippedBoundsInRoot()
-        assertEquals(rootBounds.left.value, pageBounds.left.value, 0.5f)
-        assertEquals(rootBounds.width.value, pageBounds.width.value, 0.5f)
+        // PagedTabs reserva 24dp laterales por dentro para que el deslizamiento no corte texto.
+        assertEquals(rootBounds.left.value + 24f, pageBounds.left.value, 0.5f)
+        assertEquals(rootBounds.width.value - 48f, pageBounds.width.value, 0.5f)
     }
 
     @Test

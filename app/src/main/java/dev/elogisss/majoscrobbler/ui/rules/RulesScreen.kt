@@ -199,7 +199,7 @@ fun RulesScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(start = 24.dp, top = 16.dp, end = 24.dp),
+                        .padding(top = 16.dp),
                 ) { page ->
                     Column(
                         modifier = Modifier

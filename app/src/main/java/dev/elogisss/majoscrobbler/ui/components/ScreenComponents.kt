@@ -252,6 +252,8 @@ data class ListGroupEntry(
     val modifier: Modifier = Modifier,
     val switchChecked: Boolean? = null,
     val onSwitchChange: ((Boolean) -> Unit)? = null,
+    val titleMaxLines: Int = 2,
+    val summaryMaxLines: Int = 2,
 )
 
 /** Filas unidas en un grupo tonal, con esquinas grandes solo en los extremos. */
@@ -284,6 +286,8 @@ fun ListGroup(
                 modifier = entry.modifier,
                 switchChecked = entry.switchChecked,
                 onSwitchChange = entry.onSwitchChange,
+                titleMaxLines = entry.titleMaxLines,
+                summaryMaxLines = entry.summaryMaxLines,
             )
         }
     }
@@ -418,6 +422,8 @@ fun ListRow(
     contentColor: androidx.compose.ui.graphics.Color? = null,
     switchChecked: Boolean? = null,
     onSwitchChange: ((Boolean) -> Unit)? = null,
+    titleMaxLines: Int = 2,
+    summaryMaxLines: Int = 2,
 ) {
     val scheme = MaterialTheme.colorScheme
     val resolvedContainer = containerColor ?: scheme.surfaceContainer
@@ -450,7 +456,7 @@ fun ListRow(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = if (enabled) resolvedContent else scheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = titleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!summary.isNullOrBlank()) {
@@ -458,7 +464,7 @@ fun ListRow(
                         text = summary,
                         style = MaterialTheme.typography.bodyMedium,
                         color = resolvedSummary,
-                        maxLines = 2,
+                        maxLines = summaryMaxLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

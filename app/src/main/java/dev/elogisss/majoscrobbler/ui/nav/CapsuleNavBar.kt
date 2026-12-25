@@ -1,5 +1,6 @@
 package dev.elogisss.majoscrobbler.ui.nav
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +27,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,7 +47,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
+import dev.elogisss.majoscrobbler.appearance.effectiveSpringIntensity
+import dev.elogisss.majoscrobbler.ui.theme.LocalSpringIntensity
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Alto visual de la cápsula horizontal (48dp de píldora + 8dp de padding arriba y abajo). */
 val CapsuleBarHeight: Dp = 64.dp
@@ -73,6 +82,20 @@ private val CapsulePadding = 8.dp
 private val CapsuleCompactPadding = 4.dp
 private val CapsuleItemSpacing = 4.dp
 private val CapsuleCompactItemSpacing = 2.dp
+
+/** Contracción inicial máxima de la píldora al cambiar de pestaña (antes del rebote spring). */
+internal const val CAPSULE_SPRING_MAX_SCALE_DELTA = 0.32f
+
+/**
+ * Escala de la píldora activa durante el pulso spring de cambio de pestaña.
+ * `pulse` va de 0 a 1 con el spring del tema (puede sobrepasar 1); con intensidad 0 no hay efecto.
+ */
+fun capsulePillSpringScale(pulse: Float, intensity: Float): Float {
+    val effective = effectiveSpringIntensity(intensity)
+    if (effective <= 0f) return 1f
+    val progress = pulse.coerceAtLeast(0f)
+    return 1f - CAPSULE_SPRING_MAX_SCALE_DELTA * effective * (1f - progress)
+}
 
 /** Colores de la barra de navegación según el tono elegido en Apariencia. */
 data class NavBarPalette(
@@ -459,6 +482,26 @@ fun CapsuleNavBar(
     val palette = navBarPalette(tone)
     val lastIndex = (MainTabs.size - 1).toFloat()
     val position = selectedPosition().coerceIn(0f, lastIndex)
+    val springIntensity = LocalSpringIntensity.current
+    val motionScheme = MaterialTheme.motionScheme
+    val currentSpringIntensity by rememberUpdatedState(springIntensity)
+    val selectedTabIndex = position.roundToInt().coerceIn(0, MainTabs.lastIndex)
+    val pillPulse = remember { Animatable(1f) }
+    var lastSelectedTabIndex by remember { mutableStateOf(selectedTabIndex) }
+    LaunchedEffect(selectedTabIndex) {
+        if (selectedTabIndex == lastSelectedTabIndex) return@LaunchedEffect
+        lastSelectedTabIndex = selectedTabIndex
+        if (currentSpringIntensity > 0f) {
+            pillPulse.snapTo(0f)
+            pillPulse.animateTo(
+                targetValue = 1f,
+                animationSpec = motionScheme.fastSpatialSpec(),
+            )
+        } else {
+            pillPulse.snapTo(1f)
+        }
+    }
+    val pillSpringScale = capsulePillSpringScale(pillPulse.value, springIntensity)
 
     val labelMetrics = rememberCapsuleLabelMetrics()
     val labelStyle = MaterialTheme.typography.labelLarge
@@ -606,6 +649,11 @@ fun CapsuleNavBar(
                                         .height(CapsulePillHeight)
                                 },
                             )
+                            .graphicsLayer {
+                                scaleX = pillSpringScale
+                                scaleY = pillSpringScale
+                                transformOrigin = TransformOrigin.Center
+                            }
                             .background(palette.activeContainer, pillShape),
                     )
                     if (isVertical) {

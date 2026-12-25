@@ -13,7 +13,9 @@ import dev.elogisss.majoscrobbler.appearance.MAX_DENSITY_SCALE
 import dev.elogisss.majoscrobbler.appearance.MAX_TEXT_SCALE
 import dev.elogisss.majoscrobbler.appearance.MIN_AMBIENT_FPS
 import dev.elogisss.majoscrobbler.appearance.MIN_DENSITY_SCALE
+import dev.elogisss.majoscrobbler.appearance.MIN_SPRING_INTENSITY
 import dev.elogisss.majoscrobbler.appearance.MIN_TEXT_SCALE
+import dev.elogisss.majoscrobbler.appearance.MAX_SPRING_INTENSITY
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
@@ -44,6 +46,7 @@ data class AppearanceOverrides(
     val densityScale: Float? = null,
     val textScale: Float? = null,
     val motionStyle: MotionStyle? = null,
+    val springIntensity: Float? = null,
     val navBarStyle: NavBarStyle? = null,
     val navBarTone: NavBarTone? = null,
     val tabLabelMode: TabLabelMode? = null,
@@ -70,6 +73,7 @@ data class AppearanceOverrides(
         densityScale = densityScale ?: base.densityScale,
         textScale = textScale ?: base.textScale,
         motionStyle = motionStyle ?: base.motionStyle,
+        springIntensity = springIntensity ?: base.springIntensity,
         navBarStyle = navBarStyle ?: base.navBarStyle,
         navBarTone = navBarTone ?: base.navBarTone,
         tabLabelMode = tabLabelMode ?: base.tabLabelMode,
@@ -164,6 +168,7 @@ object ConfigYaml {
                 "density_scale" to appearance.densityScale,
                 "text_scale" to appearance.textScale,
                 "motion" to appearance.motionStyle.yamlName,
+                "spring_intensity" to appearance.springIntensity,
                 "nav_bar" to appearance.navBarStyle.yamlName,
                 "nav_tone" to appearance.navBarTone.yamlName,
                 "tab_labels" to appearance.tabLabelMode.yamlName,
@@ -393,6 +398,11 @@ object ConfigYaml {
             "Tamaño del texto",
         )
         val snowflakeMultiplierRaw = parseFloatInRange("snowflake_multiplier", 0.1f..2f, "Multiplicador de copos")
+        val springIntensityRaw = parseFloatInRange(
+            "spring_intensity",
+            MIN_SPRING_INTENSITY..MAX_SPRING_INTENSITY,
+            "Intensidad del spring",
+        )
         val ambientScaleRaw = parseFloatInRange("ambient_scale", 0.5f..2f, "Tamaño del fondo")
         val ambientOpacityRaw = parseFloatInRange("ambient_opacity", 0.02f..0.10f, "Opacidad del fondo")
         val ambientRotationSpeedRaw = parseFloatInRange("ambient_rotation_speed", 0f..2f, "Velocidad de giro")
@@ -427,6 +437,11 @@ object ConfigYaml {
         val motion = motionRaw?.let {
             MotionStyle.fromYaml(it)
                 ?: return AppearanceParse.Error("Estilo de movimiento desconocido: `$it`")
+        }
+        val springIntensity = springIntensityRaw ?: when (motion) {
+            MotionStyle.STANDARD -> MIN_SPRING_INTENSITY
+            MotionStyle.EXPRESSIVE -> MAX_SPRING_INTENSITY
+            null -> null
         }
         val navBarStyle = navBarRaw?.let {
             NavBarStyle.fromYaml(it)
@@ -469,6 +484,7 @@ object ConfigYaml {
             densityScale = densityScale,
             textScale = textScale,
             motionStyle = motion,
+            springIntensity = springIntensity,
             navBarStyle = navBarStyle,
             navBarTone = navBarTone,
             tabLabelMode = tabLabelMode,

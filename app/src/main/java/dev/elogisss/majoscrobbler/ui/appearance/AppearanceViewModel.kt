@@ -53,6 +53,10 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch { repository.setMotionStyle(value) }
     }
 
+    fun onSpringIntensityChange(value: Float) {
+        viewModelScope.launch { repository.setSpringIntensity(value) }
+    }
+
     fun onNavBarStyleChange(value: NavBarStyle) {
         viewModelScope.launch { repository.setNavBarStyle(value) }
     }

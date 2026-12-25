@@ -112,38 +112,40 @@ fun rememberInstalledApps(): InstalledAppsHandle {
 
 private fun loadInstalledApps(context: Context): InstalledAppsState {
     val pm = context.packageManager
+    // 0 (sin MATCH_DEFAULT_ONLY): los filtros MAIN/LAUNCHER y servicios multimedia no suelen
+    // declarar CATEGORY_DEFAULT; con MATCH_DEFAULT_ONLY se ocultaban apps como YouTube Music.
     val launcher = pm.queryIntentActivities(
         Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
-        PackageManager.MATCH_DEFAULT_ONLY,
+        0,
     )
     val audio = runCatching {
         pm.queryIntentActivities(
             Intent(Intent.ACTION_VIEW).setType("audio/*"),
-            PackageManager.MATCH_DEFAULT_ONLY,
+            0,
         )
     }.getOrDefault(emptyList())
     val video = runCatching {
         pm.queryIntentActivities(
             Intent(Intent.ACTION_VIEW).setType("video/*"),
-            PackageManager.MATCH_DEFAULT_ONLY,
+            0,
         )
     }.getOrDefault(emptyList())
     val musicCategory = runCatching {
         pm.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC),
-            PackageManager.MATCH_DEFAULT_ONLY,
+            0,
         )
     }.getOrDefault(emptyList())
     val videoCategory = runCatching {
         pm.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.APP_VIDEO"),
-            PackageManager.MATCH_DEFAULT_ONLY,
+            0,
         )
     }.getOrDefault(emptyList())
     val mediaBrowserServices = runCatching {
         pm.queryIntentServices(
             Intent("android.media.browse.MediaBrowserService"),
-            PackageManager.MATCH_DEFAULT_ONLY,
+            0,
         )
     }.getOrDefault(emptyList())
 

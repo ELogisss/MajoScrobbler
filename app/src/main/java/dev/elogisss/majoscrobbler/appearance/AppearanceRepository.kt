@@ -34,7 +34,13 @@ class AppearanceRepository(
             prefs[KEY_TEXT_SCALE_USER_SET] = true
             prefs.remove(KEY_LEGACY_DENSITY)
             prefs.remove(KEY_LEGACY_TEXT_SIZE)
-            prefs[KEY_MOTION] = options.motionStyle.yamlName
+            val springIntensity = sanitizeSpringIntensity(options.springIntensity)
+            prefs[KEY_SPRING_INTENSITY] = springIntensity
+            prefs[KEY_MOTION] = if (springIntensity > 0f) {
+                MotionStyle.EXPRESSIVE.yamlName
+            } else {
+                MotionStyle.STANDARD.yamlName
+            }
             prefs[KEY_NAV_BAR_STYLE] = options.navBarStyle.yamlName
             prefs[KEY_NAV_BAR_TONE] = options.navBarTone.yamlName
             prefs[KEY_TAB_LABEL_MODE] = options.tabLabelMode.yamlName
@@ -122,7 +128,26 @@ class AppearanceRepository(
     }
 
     suspend fun setMotionStyle(style: MotionStyle) {
-        dataStore.edit { it[KEY_MOTION] = style.yamlName }
+        dataStore.edit {
+            it[KEY_MOTION] = style.yamlName
+            it[KEY_SPRING_INTENSITY] = if (style == MotionStyle.EXPRESSIVE) {
+                MAX_SPRING_INTENSITY
+            } else {
+                MIN_SPRING_INTENSITY
+            }
+        }
+    }
+
+    suspend fun setSpringIntensity(intensity: Float) {
+        val safe = sanitizeSpringIntensity(intensity)
+        dataStore.edit {
+            it[KEY_SPRING_INTENSITY] = safe
+            it[KEY_MOTION] = if (safe > 0f) {
+                MotionStyle.EXPRESSIVE.yamlName
+            } else {
+                MotionStyle.STANDARD.yamlName
+            }
+        }
     }
 
     suspend fun setNavBarStyle(style: NavBarStyle) {
@@ -216,6 +241,18 @@ class AppearanceRepository(
                 ?: if (prefs[KEY_LEGACY_FESTIVE_MODE] == true) FestiveMode.ON else defaults.festiveMode
             val legacyDensity = DensityLevel.fromYaml(prefs[KEY_LEGACY_DENSITY])
             val legacyTextSize = TextSize.fromYaml(prefs[KEY_LEGACY_TEXT_SIZE])
+            val legacyMotion = MotionStyle.fromYaml(prefs[KEY_MOTION])
+            val storedSpring = prefs[KEY_SPRING_INTENSITY]?.let(::sanitizeSpringIntensity)
+            val springIntensity = storedSpring ?: when (legacyMotion) {
+                MotionStyle.STANDARD -> MIN_SPRING_INTENSITY
+                MotionStyle.EXPRESSIVE -> MAX_SPRING_INTENSITY
+                null -> defaults.springIntensity
+            }
+            val motionStyle = if (storedSpring != null) {
+                if (springIntensity > 0f) MotionStyle.EXPRESSIVE else MotionStyle.STANDARD
+            } else {
+                legacyMotion ?: if (springIntensity > 0f) MotionStyle.EXPRESSIVE else MotionStyle.STANDARD
+            }
             return AppearanceOptions(
                 colorMode = ColorMode.fromYaml(prefs[KEY_COLOR]) ?: defaults.colorMode,
                 themeMode = ThemeMode.fromYaml(prefs[KEY_THEME]) ?: defaults.themeMode,
@@ -229,7 +266,8 @@ class AppearanceRepository(
                 recommendedTextScale = prefs[KEY_RECOMMENDED_TEXT_SCALE]
                     ?.let(::sanitizeTextScale)
                     ?: defaults.recommendedTextScale,
-                motionStyle = MotionStyle.fromYaml(prefs[KEY_MOTION]) ?: defaults.motionStyle,
+                motionStyle = motionStyle,
+                springIntensity = springIntensity,
                 navBarStyle = NavBarStyle.fromYaml(prefs[KEY_NAV_BAR_STYLE]) ?: defaults.navBarStyle,
                 navBarTone = NavBarTone.fromYaml(prefs[KEY_NAV_BAR_TONE]) ?: defaults.navBarTone,
                 tabLabelMode = TabLabelMode.fromYaml(prefs[KEY_TAB_LABEL_MODE]) ?: defaults.tabLabelMode,
@@ -266,6 +304,7 @@ class AppearanceRepository(
         private val KEY_LEGACY_DENSITY = stringPreferencesKey("density")
         private val KEY_LEGACY_TEXT_SIZE = stringPreferencesKey("text_size")
         private val KEY_MOTION = stringPreferencesKey("motion_style")
+        private val KEY_SPRING_INTENSITY = floatPreferencesKey("spring_intensity")
         private val KEY_NAV_BAR_STYLE = stringPreferencesKey("nav_bar_style")
         private val KEY_NAV_BAR_TONE = stringPreferencesKey("nav_bar_tone")
         private val KEY_TAB_LABEL_MODE = stringPreferencesKey("tab_label_mode")

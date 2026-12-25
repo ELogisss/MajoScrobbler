@@ -44,6 +44,8 @@ val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
  *
  * Insets: laterales y superiores siempre en la raíz; el inferior solo cuando la ruta no tiene
  * barra principal (en las pestañas lo gestiona la barra). Las pantallas no conocen insets.
+ * Cuando hay barra inferior el teclado se dibuja por encima de ella: la barra se oculta y el
+ * contenido sigue gestionando el teclado con su scroll, sin empujar la barra ni dejar huecos.
  */
 @Composable
 fun AppRoot(

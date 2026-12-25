@@ -61,15 +61,18 @@ import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DEFAULT_DENSITY_SCALE
+import dev.elogisss.majoscrobbler.appearance.DEFAULT_SPRING_INTENSITY
 import dev.elogisss.majoscrobbler.appearance.DEFAULT_TEXT_SCALE
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
 import dev.elogisss.majoscrobbler.appearance.HapticStrength
 import dev.elogisss.majoscrobbler.appearance.MAX_DENSITY_SCALE
+import dev.elogisss.majoscrobbler.appearance.MAX_SPRING_INTENSITY
 import dev.elogisss.majoscrobbler.appearance.MAX_TEXT_SCALE
 import dev.elogisss.majoscrobbler.appearance.MIN_DENSITY_SCALE
+import dev.elogisss.majoscrobbler.appearance.MIN_SPRING_INTENSITY
 import dev.elogisss.majoscrobbler.appearance.MIN_TEXT_SCALE
-import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.SCALE_SLIDER_STEP
+import dev.elogisss.majoscrobbler.appearance.SPRING_INTENSITY_STEP
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
@@ -85,7 +88,6 @@ import dev.elogisss.majoscrobbler.ui.background.ambientFpsOptions
 import dev.elogisss.majoscrobbler.ui.background.ambientShapeStyleFor
 import dev.elogisss.majoscrobbler.ui.background.defaultAmbientFps
 import dev.elogisss.majoscrobbler.ui.background.effectiveAmbientAlpha
-import dev.elogisss.majoscrobbler.ui.background.isLightSurfaceColor
 import dev.elogisss.majoscrobbler.ui.background.nearestAmbientFpsOption
 import dev.elogisss.majoscrobbler.ui.background.rememberDisplayRefreshRateHz
 import dev.elogisss.majoscrobbler.ui.background.resolveAmbientFps
@@ -119,7 +121,7 @@ fun AppearanceOptionsContent(
     onShapeIntensityChange: (ShapeIntensity) -> Unit,
     onDensityScaleChange: (Float) -> Unit,
     onTextScaleChange: (Float) -> Unit,
-    onMotionStyleChange: (MotionStyle) -> Unit,
+    onSpringIntensityChange: (Float) -> Unit,
     onAmbientBackgroundChange: (AmbientBackground) -> Unit,
     onAmbientSpeedChange: (AmbientSpeed) -> Unit,
     onFestiveModeChange: (FestiveMode) -> Unit,
@@ -255,18 +257,30 @@ fun AppearanceOptionsContent(
                     selected = options.shapeIntensity,
                     onSelect = onShapeIntensityChange,
                 )
-                AppearanceOptionCard(
+                AppearanceSliderCard(
                     index = 1,
                     count = 3,
                     icon = Icons.Filled.Animation,
                     title = stringResource(R.string.appearance_motion_title),
                     summary = stringResource(R.string.appearance_motion_summary),
-                    options = listOf(
-                        MotionStyle.EXPRESSIVE to stringResource(R.string.appearance_motion_expressive),
-                        MotionStyle.STANDARD to stringResource(R.string.appearance_motion_standard),
+                    value = options.springIntensity,
+                    valueText = stringResource(
+                        R.string.appearance_ambient_percent,
+                        (options.springIntensity * 100f).roundToInt(),
                     ),
-                    selected = options.motionStyle,
-                    onSelect = onMotionStyleChange,
+                    valueRange = MIN_SPRING_INTENSITY..MAX_SPRING_INTENSITY,
+                    steps = ((MAX_SPRING_INTENSITY - MIN_SPRING_INTENSITY) / SPRING_INTENSITY_STEP)
+                        .roundToInt() - 1,
+                    defaultValue = DEFAULT_SPRING_INTENSITY,
+                    presets = scalePresets(
+                        small = stringResource(R.string.appearance_motion_spring_none),
+                        normal = stringResource(R.string.appearance_motion_spring_normal),
+                        large = stringResource(R.string.appearance_motion_spring_expressive),
+                        min = MIN_SPRING_INTENSITY,
+                        default = DEFAULT_SPRING_INTENSITY,
+                        max = MAX_SPRING_INTENSITY,
+                    ),
+                    onValueChange = onSpringIntensityChange,
                 )
                 val hapticLabels = listOf(
                     stringResource(R.string.appearance_haptics_none),
@@ -734,7 +748,7 @@ private fun <T> AppearanceOptionCard(
 
 /**
  * Vista previa del fondo ambiental: figuras MaterialShapes (o copos si festiveMode) teñidas
- * con los contenedores primary/secondary/tertiary del esquema activo.
+ * con los roles fuertes primary/secondary/tertiary del esquema activo en claro y oscuro.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -763,21 +777,12 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
         MaterialShapes.Flower,
         MaterialShapes.Puffy,
     )
-    val light = isLightSurfaceColor(scheme.surface)
-    val fillColors = if (light) {
-        listOf(scheme.primary, scheme.tertiary, scheme.secondary)
-    } else {
-        listOf(
-            scheme.primaryContainer,
-            scheme.tertiaryContainer,
-            scheme.secondaryContainer,
-        )
-    }
+    val fillColors = listOf(scheme.primary, scheme.tertiary, scheme.secondary)
     val lineColors = listOf(scheme.primary, scheme.tertiary, scheme.secondary)
     val alpha = when (options.ambientBackground) {
         AmbientBackground.OFF -> 0f
-        AmbientBackground.SUBTLE -> if (light) 0.75f else 0.65f
-        AmbientBackground.NORMAL -> if (light) 1f else 0.95f
+        AmbientBackground.SUBTLE -> 0.75f
+        AmbientBackground.NORMAL -> 1f
     }
 
     BoxWithConstraints(
@@ -805,9 +810,7 @@ private fun AmbientBackgroundPreview(options: AppearanceOptions) {
                         spec.sizeFraction * options.ambientScale * 0.55f
                     val centerX = size.width * spec.baseX
                     val centerY = size.height * ((spec.baseY + index * 0.137f) % 1f)
-                    val color = lineColors[index % lineColors.size].copy(
-                        alpha = if (light) 1f else 0.85f,
-                    )
+                    val color = lineColors[index % lineColors.size]
                     if (spec.variant == 0) {
                         drawCircle(
                             color = color,

@@ -22,6 +22,9 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -34,8 +37,10 @@ import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
+import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
+import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
@@ -67,6 +72,21 @@ fun ArtistDetailScreen(
     val data = section.data
     val bottomInset = LocalBottomBarInset.current
     val avatarShape = MaterialShapes.Cookie4Sided.toShape()
+    val haptics = rememberAppHaptics()
+    var refreshFromPull by remember { mutableStateOf(false) }
+    var refreshFromUser by remember { mutableStateOf(false) }
+    val startRefresh: (Boolean) -> Unit = { pull ->
+        refreshFromPull = pull
+        refreshFromUser = true
+        viewModel.refresh()
+    }
+    LaunchedEffect(section.loading) {
+        if (!section.loading && refreshFromUser) {
+            haptics.light()
+            refreshFromUser = false
+            refreshFromPull = false
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
     }
@@ -76,6 +96,11 @@ fun ArtistDetailScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
+        PathPullToRefreshBox(
+            isRefreshing = section.loading && refreshFromPull,
+            onRefresh = { startRefresh(true) },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -91,16 +116,16 @@ fun ArtistDetailScreen(
             DetailHeader(
                 title = stringResource(R.string.detail_artist_title),
                 onBack = onBack,
-                onRefresh = viewModel::refresh,
-                refreshing = section.loading && section.data != null,
+                onRefresh = { startRefresh(false) },
+                refreshing = section.loading && refreshFromUser && !refreshFromPull,
                 refreshEnabled = !section.loading,
             )
 
             if (section.offline) {
-                OfflineBanner(onRetry = viewModel::refresh)
+                OfflineBanner(onRetry = { startRefresh(false) })
             } else if (data != null && section.error != null) {
                 OfflineBanner(
-                    onRetry = viewModel::refresh,
+                    onRetry = { startRefresh(false) },
                     notice = stringResource(R.string.state_error_cached_notice),
                 )
             }
@@ -111,7 +136,7 @@ fun ArtistDetailScreen(
                 section.error != null && data == null -> TonalCard {
                     ViewerErrorState(
                         error = section.error ?: ViewerError.Network,
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
                         onOpenSettings = onOpenSettings,
                     )
                 }
@@ -198,6 +223,7 @@ fun ArtistDetailScreen(
 
                 section.loading -> TonalCard { ViewerLoading() }
             }
+        }
         }
     
         }}

@@ -217,13 +217,15 @@ class AmbientBackgroundTest {
     }
 
     @Test
-    fun lightThemeUsesStrongerAmbientColorsAndAlphaWithoutLosingContrast() {
+    fun lightAndDarkThemesBoostStrongAmbientColorsWithoutLosingContrast() {
         assertTrue(isLightSurfaceColor(Color.White))
         assertFalse(isLightSurfaceColor(Color.Black))
-        assertEquals(0.05f, ambientDrawAlpha(0.05f, lightSurface = false), 0.0001f)
+        assertEquals(0.10f, ambientDrawAlpha(0.05f, lightSurface = false), 0.0001f)
         assertEquals(0.10f, ambientDrawAlpha(0.05f, lightSurface = true), 0.0001f)
+        assertEquals(0.12f, ambientDrawAlpha(0.09f, lightSurface = false), 0.0001f)
         assertEquals(0.12f, ambientDrawAlpha(0.09f, lightSurface = true), 0.0001f)
-        assertTrue(MAX_LIGHT_AMBIENT_ALPHA <= 0.12f)
+        assertEquals(0.12f, ambientDrawAlpha(0.90f, lightSurface = false), 0.0001f)
+        assertTrue(MAX_BOOSTED_AMBIENT_ALPHA <= 0.12f)
     }
 
     @Test

@@ -40,6 +40,7 @@ class AppearanceRepositoryTest {
             densityScale = 0.85f,
             textScale = 1.25f,
             motionStyle = MotionStyle.STANDARD,
+            springIntensity = 0f,
             navBarStyle = NavBarStyle.LEGACY,
             navBarTone = NavBarTone.SECONDARY,
             tabLabelMode = TabLabelMode.NEVER,
@@ -91,6 +92,7 @@ class AppearanceRepositoryTest {
                 densityScale = MIN_DENSITY_SCALE,
                 textScale = MAX_TEXT_SCALE,
                 motionStyle = MotionStyle.STANDARD,
+                springIntensity = 0f,
                 navBarStyle = NavBarStyle.CAPSULE,
                 navBarTone = NavBarTone.PRIMARY,
                 tabLabelMode = TabLabelMode.ACTIVE_ONLY,
@@ -117,10 +119,19 @@ class AppearanceRepositoryTest {
         repository.setAmbientFps(60)
         repository.setTextScale(0.5f)
         repository.setDensityScale(9f)
+        repository.setSpringIntensity(0.8f)
         assertEquals(HapticStrength.NONE, repository.current().hapticStrength)
         assertEquals(60, repository.current().ambientFps)
         assertEquals(MIN_TEXT_SCALE, repository.current().textScale, 0.0001f)
         assertEquals(MAX_DENSITY_SCALE, repository.current().densityScale, 0.0001f)
+        assertEquals(0.8f, repository.current().springIntensity, 0.0001f)
+        assertEquals(MotionStyle.EXPRESSIVE, repository.current().motionStyle)
+
+        repository.setSpringIntensity(9f)
+        assertEquals(MAX_SPRING_INTENSITY, repository.current().springIntensity, 0.0001f)
+        repository.setSpringIntensity(-1f)
+        assertEquals(MIN_SPRING_INTENSITY, repository.current().springIntensity, 0.0001f)
+        assertEquals(MotionStyle.STANDARD, repository.current().motionStyle)
 
         repository.setFestiveMode(FestiveMode.ON)
         assertEquals(FestiveMode.ON, repository.current().festiveMode)
@@ -135,6 +146,20 @@ class AppearanceRepositoryTest {
         val options = appearanceOptionsFromPreferences(legacy)
         assertEquals(DensityLevel.COMPACT.scale, options.densityScale, 0.0001f)
         assertEquals(TextSize.LARGE.scale, options.textScale, 0.0001f)
+    }
+
+    @Test
+    fun legacyMotionStylePreferenceMigratesToSpringIntensity() {
+        val expressive = appearanceOptionsFromPreferences(
+            mutablePreferencesOf(stringPreferencesKey("motion_style") to "expressive"),
+        )
+        assertEquals(MAX_SPRING_INTENSITY, expressive.springIntensity, 0.0001f)
+        assertEquals(MotionStyle.EXPRESSIVE, expressive.motionStyle)
+        val standard = appearanceOptionsFromPreferences(
+            mutablePreferencesOf(stringPreferencesKey("motion_style") to "standard"),
+        )
+        assertEquals(MIN_SPRING_INTENSITY, standard.springIntensity, 0.0001f)
+        assertEquals(MotionStyle.STANDARD, standard.motionStyle)
     }
 
     @Test

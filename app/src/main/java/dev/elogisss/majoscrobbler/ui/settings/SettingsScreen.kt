@@ -107,6 +107,7 @@ import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
+import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
 import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
@@ -353,7 +354,7 @@ fun SettingsScreen(
     val openPendingInSettings: (() -> Unit)? = onOpenPending?.let {
         { openSection(SettingsSection.PENDING) }
     }
-    val minimalMotion = !animationsEnabled || appearance.motionStyle == MotionStyle.STANDARD
+    val minimalMotion = !animationsEnabled || appearance.effectiveMotionStyle() == MotionStyle.STANDARD
     val motionScheme = MaterialTheme.motionScheme
 
     val isPagedSection: (SettingsSection) -> Boolean = { target ->
@@ -573,7 +574,7 @@ fun SettingsScreen(
                 }
             } else {
                 val isExpressiveMotion = animationsEnabled &&
-                    appearance.motionStyle == MotionStyle.EXPRESSIVE
+                    appearance.effectiveMotionStyle() == MotionStyle.EXPRESSIVE
                 Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
                     val overlayTarget = if (section != SettingsSection.MAIN) {
                         section
@@ -791,8 +792,7 @@ private fun SettingsTabbedPage(
             statePrefix = statePrefix,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .padding(horizontal = 24.dp),
+                .weight(1f),
         ) { page ->
             Column(
                 modifier = Modifier
@@ -1034,6 +1034,8 @@ private fun ServerSettingsContent(
                 } else {
                     null
                 },
+                titleMaxLines = Int.MAX_VALUE,
+                summaryMaxLines = Int.MAX_VALUE,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
@@ -1148,6 +1150,8 @@ private fun ServerSettingsContent(
                 icon = Icons.Filled.Info,
                 title = stringResource(R.string.settings_external_images_title),
                 summary = stringResource(R.string.settings_external_images_summary),
+                titleMaxLines = Int.MAX_VALUE,
+                summaryMaxLines = Int.MAX_VALUE,
                 badgeShape = badgeShapeFor(4),
                 tone = badgeToneFor(4),
                 switchChecked = state.externalImagesEnabled,
@@ -1402,6 +1406,7 @@ private fun AdminSettingsContent(
             ListGroupEntry(
                 icon = Icons.Filled.Check,
                 title = stringResource(R.string.settings_admin_remember),
+                titleMaxLines = Int.MAX_VALUE,
                 badgeShape = badgeShapeFor(1),
                 tone = badgeToneFor(1),
                 switchChecked = state.adminRememberPassword,
@@ -1730,7 +1735,7 @@ private fun AppearanceSettingsContent(
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
         onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
         onTextScaleChange = appearanceViewModel::onTextScaleChange,
-        onMotionStyleChange = appearanceViewModel::onMotionStyleChange,
+        onSpringIntensityChange = appearanceViewModel::onSpringIntensityChange,
         onAmbientBackgroundChange = appearanceViewModel::onAmbientBackgroundChange,
         onAmbientSpeedChange = appearanceViewModel::onAmbientSpeedChange,
         onFestiveModeChange = appearanceViewModel::onFestiveModeChange,
@@ -1763,7 +1768,7 @@ private fun AmbientSettingsContent(
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
         onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
         onTextScaleChange = appearanceViewModel::onTextScaleChange,
-        onMotionStyleChange = appearanceViewModel::onMotionStyleChange,
+        onSpringIntensityChange = appearanceViewModel::onSpringIntensityChange,
         onAmbientBackgroundChange = appearanceViewModel::onAmbientBackgroundChange,
         onAmbientSpeedChange = appearanceViewModel::onAmbientSpeedChange,
         onFestiveModeChange = appearanceViewModel::onFestiveModeChange,
