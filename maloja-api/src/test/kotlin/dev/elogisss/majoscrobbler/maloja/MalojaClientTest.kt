@@ -860,15 +860,20 @@ class MalojaClientTest {
         enqueueJson("performance.json")
 
         val result = client().performance(
+            from = "2001/01/01",
+            until = "2001/12/31",
             inRange = "2001",
             artist = "Demo Artist",
             associated = true,
             trackArtists = listOf("Demo Artist"),
             title = "Demo Track",
+            albumArtists = listOf("Demo Album Artist"),
+            albumTitle = "Demo Album",
             step = "month",
             stepN = 1,
             trail = 1,
             cumulative = true,
+            separate = true,
         )
 
         assertTrue(result is MalojaResult.Success)
@@ -881,15 +886,20 @@ class MalojaClientTest {
         val request = server.takeRequest()
         val url = checkNotNull(request.requestUrl)
         assertEquals("/apis/mlj_1/performance", url.encodedPath)
+        assertEquals("2001/01/01", url.queryParameter("from"))
+        assertEquals("2001/12/31", url.queryParameter("until"))
         assertEquals("2001", url.queryParameter("in"))
         assertEquals("month", url.queryParameter("step"))
         assertEquals("1", url.queryParameter("stepn"))
         assertEquals("1", url.queryParameter("trail"))
         assertEquals("yes", url.queryParameter("cumulative"))
+        assertEquals("yes", url.queryParameter("separate"))
         assertEquals("Demo Artist", url.queryParameter("artist"))
         assertEquals("yes", url.queryParameter("associated"))
         assertEquals(listOf("Demo Artist"), url.queryParameterValues("trackartist"))
         assertEquals("Demo Track", url.queryParameter("title"))
+        assertEquals(listOf("Demo Album Artist"), url.queryParameterValues("albumartist"))
+        assertEquals("Demo Album", url.queryParameter("albumtitle"))
     }
 
     @Test
@@ -948,7 +958,7 @@ class MalojaClientTest {
         val albumPoint = (albumsResult as MalojaResult.Success).value.list.single()
         assertEquals("January 2001", albumPoint.range.description)
         assertEquals("Demo Album", albumPoint.album?.albumtitle)
-        assertEquals("Demo Artist", albumPoint.album?.displayArtist)
+        assertNull(albumPoint.album?.displayArtist)
         assertEquals(2, albumPoint.scrobbles)
 
         val expectedPaths = listOf(

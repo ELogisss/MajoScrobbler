@@ -15,7 +15,7 @@
         "album": {
           "artists": ["Demo Artist"],
           "albumtitle": "Demo Album",
-          "display_artist": "Demo Artist"
+          "displayArtist": "Demo Artist"
         },
         "length": 200
       },
@@ -28,7 +28,7 @@
       "album": {
         "artists": ["Demo Artist"],
         "albumtitle": "Demo Album",
-        "display_artist": "Demo Artist"
+        "displayArtist": "Demo Artist"
       },
       "link": "/album?albumartist=Demo+Artist&albumtitle=Demo+Album",
       "image": "/img/albums/1"

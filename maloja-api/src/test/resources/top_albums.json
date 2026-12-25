@@ -20,8 +20,7 @@
       ],
       "album": {
         "artists": ["Demo Artist"],
-        "albumtitle": "Demo Album",
-        "display_artist": "Demo Artist"
+        "albumtitle": "Demo Album"
       },
       "scrobbles": 2
     }

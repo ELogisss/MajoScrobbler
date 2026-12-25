@@ -50,7 +50,6 @@ public data class DbStatus(
 public data class Album(
     public val artists: List<String> = emptyList(),
     public val albumtitle: String = "",
-    @SerialName("display_artist")
     public val displayArtist: String? = null,
 )
 

@@ -206,6 +206,7 @@ public class MalojaClient(
         stepN: Int? = null,
         trail: Int? = null,
         cumulative: Boolean? = null,
+        separate: Boolean? = null,
     ): MalojaResult<PerformanceResponse> =
         getEndpoint("performance", PerformanceResponse.serializer()) {
             addTimeRange(from, until, inRange)
@@ -214,6 +215,7 @@ public class MalojaClient(
             stepN?.let { addQueryParameter("stepn", it.toString()) }
             trail?.let { addQueryParameter("trail", it.toString()) }
             addFlag("cumulative", cumulative)
+            addFlag("separate", separate)
         }
 
     /** Obtiene el histórico de artistas #1 (`GET /top/artists`). */
