@@ -15,6 +15,10 @@ enum class CacheKind(val ttlMillis: Long) {
     CHARTS(ViewerCachePolicy.CHARTS_TTL_MS),
     HISTORY(ViewerCachePolicy.HISTORY_TTL_MS),
     DETAIL(ViewerCachePolicy.DETAIL_TTL_MS),
+    SEARCH(ViewerCachePolicy.SEARCH_TTL_MS),
+    INSIGHTS(ViewerCachePolicy.INSIGHTS_TTL_MS),
+    TOP_HISTORY(ViewerCachePolicy.TOP_HISTORY_TTL_MS),
+    SCROBBLES_COUNT(ViewerCachePolicy.SCROBBLES_COUNT_TTL_MS),
     IMAGE(ViewerCachePolicy.IMAGE_TTL_MS),
     IMAGE_PLACEHOLDER(ViewerCachePolicy.IMAGE_PLACEHOLDER_TTL_MS),
 }
@@ -25,6 +29,10 @@ object ViewerCachePolicy {
     const val CHARTS_TTL_MS: Long = 15 * 60 * 1000L
     const val HISTORY_TTL_MS: Long = 60 * 1000L
     const val DETAIL_TTL_MS: Long = 15 * 60 * 1000L
+    const val SEARCH_TTL_MS: Long = 60 * 1000L
+    const val INSIGHTS_TTL_MS: Long = 15 * 60 * 1000L
+    const val TOP_HISTORY_TTL_MS: Long = 15 * 60 * 1000L
+    const val SCROBBLES_COUNT_TTL_MS: Long = 60 * 1000L
     const val IMAGE_TTL_MS: Long = 24L * 60 * 60 * 1000L
     const val IMAGE_PLACEHOLDER_TTL_MS: Long = 60 * 1000L
     const val MAX_AGE_MS: Long = 30L * 24 * 60 * 60 * 1000L

@@ -232,6 +232,203 @@ class ViewerCacheTest {
     }
 
     @Test
+    fun newCacheKindsUseConfiguredTtls() {
+        assertEquals(60_000L, CacheKind.SEARCH.ttlMillis)
+        assertEquals(15 * 60_000L, CacheKind.INSIGHTS.ttlMillis)
+        assertEquals(15 * 60_000L, CacheKind.TOP_HISTORY.ttlMillis)
+        assertEquals(60_000L, CacheKind.SCROBBLES_COUNT.ttlMillis)
+        assertEquals(60_000L, ViewerCachePolicy.SEARCH_TTL_MS)
+        assertEquals(15 * 60_000L, ViewerCachePolicy.INSIGHTS_TTL_MS)
+        assertEquals(15 * 60_000L, ViewerCachePolicy.TOP_HISTORY_TTL_MS)
+        assertEquals(60_000L, ViewerCachePolicy.SCROBBLES_COUNT_TTL_MS)
+    }
+
+    @Test
+    fun queryCacheKeysRemainCompatibleWithLegacyKeys() {
+        assertEquals(
+            ViewerCacheKeys.pulse("thisyear", "month"),
+            ViewerCacheKeys.pulse(PulseQuery(inRange = "thisyear", step = "month")),
+        )
+        assertEquals(
+            ViewerCacheKeys.chartArtists("2026"),
+            ViewerCacheKeys.chartArtists(ChartQuery(inRange = "2026")),
+        )
+        assertEquals(
+            ViewerCacheKeys.scrobbles(0, 25, artist = "Ado"),
+            ViewerCacheKeys.scrobbles(
+                ScrobblesQuery(filter = EntityFilter.Artist("Ado")),
+            ),
+        )
+    }
+
+    @Test
+    fun queryCacheKeysIncludeEveryFilterRangeFlagAndPage() {
+        val basePulse = PulseQuery(
+            from = "2025/01/01",
+            until = "2025/12/31",
+            inRange = "2025",
+            step = "week",
+            stepN = 2,
+            trail = 2,
+            cumulative = true,
+            filter = EntityFilter.Artist("Ado", associated = true),
+            associated = false,
+            separate = true,
+            page = 1,
+            perpage = 10,
+        )
+        val pulseVariants = listOf(
+            basePulse,
+            basePulse.copy(from = "2024/01/01"),
+            basePulse.copy(until = "2025/11/30"),
+            basePulse.copy(inRange = "2024"),
+            basePulse.copy(step = "month"),
+            basePulse.copy(stepN = 3),
+            basePulse.copy(trail = 1),
+            basePulse.copy(cumulative = false),
+            basePulse.copy(filter = EntityFilter.Artist("Other", associated = true)),
+            basePulse.copy(filter = EntityFilter.Artist("Ado", associated = false)),
+            basePulse.copy(filter = EntityFilter.Track(listOf("Ado"), "Song")),
+            basePulse.copy(filter = EntityFilter.Album(listOf("Ado"), "Disc")),
+            basePulse.copy(separate = false),
+            basePulse.copy(page = 2),
+            basePulse.copy(perpage = 20),
+            basePulse.copy(filter = EntityFilter.Track(listOf("Ado", "Giga"), "Song")),
+        )
+        assertEquals(pulseVariants.size, pulseVariants.map(ViewerCacheKeys::pulse).toSet().size)
+
+        val basePerformance = PerformanceQuery(
+            from = "2025/01/01",
+            until = "2025/12/31",
+            inRange = "2025",
+            step = "week",
+            stepN = 2,
+            trail = 2,
+            cumulative = true,
+            filter = EntityFilter.Album(listOf("Ado"), "Disc"),
+            associated = true,
+            separate = true,
+        )
+        val performanceVariants = listOf(
+            basePerformance,
+            basePerformance.copy(from = "2024/01/01"),
+            basePerformance.copy(until = "2025/11/30"),
+            basePerformance.copy(inRange = "2024"),
+            basePerformance.copy(step = "month"),
+            basePerformance.copy(stepN = 3),
+            basePerformance.copy(trail = 1),
+            basePerformance.copy(cumulative = false),
+            basePerformance.copy(filter = EntityFilter.Album(listOf("Other"), "Disc")),
+            basePerformance.copy(filter = EntityFilter.Artist("Ado")),
+            basePerformance.copy(separate = false),
+            basePerformance.copy(associated = false),
+        )
+        assertEquals(
+            performanceVariants.size,
+            performanceVariants.map(ViewerCacheKeys::performance).toSet().size,
+        )
+
+        val baseTop = TopHistoryQuery(
+            from = "2024/01/01",
+            until = "2026/12/31",
+            inRange = "2026",
+            step = "week",
+            stepN = 2,
+            trail = 2,
+            cumulative = true,
+            separate = true,
+            page = 1,
+            perpage = 50,
+        )
+        val topVariants = listOf(
+            baseTop,
+            baseTop.copy(from = "2023/01/01"),
+            baseTop.copy(until = "2025/12/31"),
+            baseTop.copy(inRange = "2025"),
+            baseTop.copy(step = "month"),
+            baseTop.copy(stepN = 1),
+            baseTop.copy(trail = 3),
+            baseTop.copy(cumulative = false),
+            baseTop.copy(separate = false),
+            baseTop.copy(page = 2),
+            baseTop.copy(perpage = 100),
+        )
+        assertEquals(
+            topVariants.size,
+            topVariants.map { ViewerCacheKeys.top(TopHistoryEntity.ARTISTS, it) }.toSet().size,
+        )
+        assertEquals(
+            TopHistoryEntity.entries.size,
+            TopHistoryEntity.entries.map { ViewerCacheKeys.top(it, baseTop) }.toSet().size,
+        )
+
+        val baseScrobbles = ScrobblesQuery(
+            page = 1,
+            perpage = 25,
+            inRange = "2026",
+            filter = EntityFilter.Track(listOf("Ado", "Giga"), "Song"),
+            associated = true,
+            reverse = true,
+        )
+        val scrobbleVariants = listOf(
+            baseScrobbles,
+            baseScrobbles.copy(page = 2),
+            baseScrobbles.copy(perpage = 50),
+            baseScrobbles.copy(inRange = "2025"),
+            baseScrobbles.copy(filter = EntityFilter.Track(listOf("Ado"), "Song")),
+            baseScrobbles.copy(filter = EntityFilter.Track(listOf("Ado", "Giga"), "Other")),
+            baseScrobbles.copy(filter = EntityFilter.Artist("Ado")),
+            baseScrobbles.copy(filter = EntityFilter.Album(listOf("Ado"), "Disc")),
+            baseScrobbles.copy(associated = false),
+            baseScrobbles.copy(reverse = false),
+        )
+        assertEquals(scrobbleVariants.size, scrobbleVariants.map(ViewerCacheKeys::scrobbles).toSet().size)
+        val countVariants = listOf(
+            baseScrobbles,
+            baseScrobbles.copy(inRange = "2025"),
+            baseScrobbles.copy(filter = EntityFilter.Artist("Ado")),
+            baseScrobbles.copy(associated = false),
+        )
+        assertEquals(
+            countVariants.size,
+            countVariants.map(ViewerCacheKeys::numScrobbles).toSet().size,
+        )
+
+        val baseChart = ChartQuery(
+            inRange = "2026",
+            separate = true,
+            filter = EntityFilter.Artist("Ado", associated = true),
+        )
+        val chartVariants = listOf(
+            baseChart,
+            baseChart.copy(inRange = "2025"),
+            baseChart.copy(separate = false),
+            baseChart.copy(filter = EntityFilter.Artist("Other", associated = true)),
+            baseChart.copy(filter = EntityFilter.Artist("Ado", associated = false)),
+            baseChart.copy(filter = EntityFilter.Album(listOf("Ado"), "Disc")),
+        )
+        assertEquals(
+            chartVariants.size,
+            chartVariants.map(ViewerCacheKeys::chartArtists).toSet().size,
+        )
+        assertEquals(
+            chartVariants.size,
+            chartVariants.map(ViewerCacheKeys::chartAlbums).toSet().size,
+        )
+        assertEquals(
+            chartVariants.size,
+            chartVariants.map(ViewerCacheKeys::chartTracks).toSet().size,
+        )
+        assertEquals(
+            2,
+            setOf(
+                ViewerCacheKeys.search("Ado", 5),
+                ViewerCacheKeys.search("Ado", 8),
+            ).size,
+        )
+    }
+
+    @Test
     fun scrobbleResponseRoundTripsListAndPagination() = runTest {
         val response = ScrobblesResponse(
             list = listOf(

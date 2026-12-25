@@ -27,7 +27,7 @@ const val DEFAULT_CHART_PERIOD: String = "WEEK"
 const val DEFAULT_CHART_ENTITY: String = "ARTISTS"
 const val DEFAULT_IGNORE_REMOTE_PLAYBACK: Boolean = true
 
-val ChartPeriodNames: List<String> = listOf("WEEK", "MONTH", "YEAR", "ALL")
+val ChartPeriodNames: List<String> = listOf("TODAY", "WEEK", "MONTH", "YEAR", "ALL")
 val ChartEntityNames: List<String> = listOf("ARTISTS", "ALBUMS", "TRACKS")
 
 /** Limita la fracción mínima reproducida al rango válido del tracker. */

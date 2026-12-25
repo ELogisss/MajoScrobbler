@@ -1834,6 +1834,7 @@ private fun ScreensSettingsContent(
                     value = period,
                     label = stringResource(chartPeriodLabelRes(period)),
                     icon = when (period) {
+                        ChartPeriod.TODAY -> Icons.Filled.Today
                         ChartPeriod.WEEK -> Icons.Filled.ViewWeek
                         ChartPeriod.MONTH -> Icons.Filled.CalendarMonth
                         ChartPeriod.YEAR -> Icons.Filled.DateRange
@@ -1863,6 +1864,7 @@ private fun ScreensSettingsContent(
 }
 
 private fun chartPeriodLabelRes(period: ChartPeriod): Int = when (period) {
+    ChartPeriod.TODAY -> R.string.charts_period_today
     ChartPeriod.WEEK -> R.string.charts_period_week
     ChartPeriod.MONTH -> R.string.charts_period_month
     ChartPeriod.YEAR -> R.string.charts_period_year

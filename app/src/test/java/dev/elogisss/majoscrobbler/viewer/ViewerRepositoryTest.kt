@@ -9,11 +9,17 @@ import dev.elogisss.majoscrobbler.maloja.ChartsArtistsResponse
 import dev.elogisss.majoscrobbler.maloja.ChartsTracksResponse
 import dev.elogisss.majoscrobbler.maloja.MalojaApiError
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
+import dev.elogisss.majoscrobbler.maloja.NumScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.PerformanceResponse
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.RangeInfo
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.SearchResponse
+import dev.elogisss.majoscrobbler.maloja.TopAlbumsResponse
+import dev.elogisss.majoscrobbler.maloja.TopArtistsResponse
+import dev.elogisss.majoscrobbler.maloja.TopTracksResponse
 import dev.elogisss.majoscrobbler.maloja.Track
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -22,6 +28,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -383,6 +390,217 @@ class ViewerRepositoryTest {
         assertEquals(5, cached!!.data.list.single().scrobbles)
     }
 
+    @Test
+    fun typedPulseForwardsQueryAndCachesDistinctKeysPerFilterAndSeparate() = runTest {
+        val repo = repository()
+        val query = PulseQuery(
+            from = "2025/01/01",
+            until = "2025/12/31",
+            inRange = "2025",
+            step = "week",
+            stepN = 2,
+            trail = 2,
+            cumulative = true,
+            filter = EntityFilter.Artist("Ado", associated = true),
+            associated = false,
+            separate = true,
+            page = 1,
+            perpage = 10,
+        )
+        val otherFilter = query.copy(filter = EntityFilter.Artist("Ado", associated = false))
+        val otherSeparate = query.copy(separate = false)
+        val otherPage = query.copy(page = 2)
+
+        assertTrue(repo.pulse(query) is ViewerResult.Success)
+        assertEquals(query, gateway.lastPulseQuery)
+        assertEquals(1, gateway.pulseQueryCalls)
+
+        repo.pulse(query)
+        assertEquals(1, gateway.pulseQueryCalls)
+
+        repo.pulse(otherFilter)
+        repo.pulse(otherSeparate)
+        repo.pulse(otherPage)
+        assertEquals(4, gateway.pulseQueryCalls)
+
+        assertNotNull(cache.get(ViewerCacheKeys.pulse(query), PulseResponse.serializer()))
+        assertNotNull(cache.get(ViewerCacheKeys.pulse(otherFilter), PulseResponse.serializer()))
+        assertNotNull(cache.get(ViewerCacheKeys.pulse(otherSeparate), PulseResponse.serializer()))
+        assertNotNull(cache.get(ViewerCacheKeys.pulse(otherPage), PulseResponse.serializer()))
+        assertEquals(
+            4,
+            setOf(
+                ViewerCacheKeys.pulse(query),
+                ViewerCacheKeys.pulse(otherFilter),
+                ViewerCacheKeys.pulse(otherSeparate),
+                ViewerCacheKeys.pulse(otherPage),
+            ).size,
+        )
+    }
+
+    @Test
+    fun typedPerformanceForwardsAllFieldsAndCachesByQuery() = runTest {
+        val repo = repository()
+        val query = PerformanceQuery(
+            from = "2025/01/01",
+            until = "2025/12/31",
+            inRange = "2025",
+            step = "month",
+            stepN = 1,
+            trail = 3,
+            cumulative = false,
+            filter = EntityFilter.Album(listOf("Artist A", "Artist B"), "Disc"),
+            associated = true,
+            separate = true,
+        )
+
+        assertTrue(repo.performance(query) is ViewerResult.Success)
+        assertEquals(query, gateway.lastPerformanceQuery)
+        assertEquals(1, gateway.performanceCalls)
+        assertNotNull(cache.get(ViewerCacheKeys.performance(query), PerformanceResponse.serializer()))
+
+        repo.performance(query)
+        assertEquals(1, gateway.performanceCalls)
+    }
+
+    @Test
+    fun typedTopHistoryForwardsEntityAndQueryAndUsesDistinctKeys() = runTest {
+        val repo = repository()
+        val query = TopHistoryQuery(
+            from = "2024/01/01",
+            until = "2026/12/31",
+            inRange = "2026",
+            step = "week",
+            stepN = 2,
+            trail = 2,
+            cumulative = true,
+            separate = true,
+            page = 2,
+            perpage = 50,
+        )
+
+        repo.topArtists(query)
+        repo.topTracks(query)
+        repo.topAlbums(query)
+        assertEquals(
+            listOf(
+                TopHistoryEntity.ARTISTS to query,
+                TopHistoryEntity.TRACKS to query,
+                TopHistoryEntity.ALBUMS to query,
+            ),
+            gateway.topCalls,
+        )
+
+        repo.topArtists(query.copy(page = 3))
+        repo.topTracks(query.copy(separate = false))
+        assertEquals(5, gateway.topCalls.size)
+
+        assertNotNull(cache.get(ViewerCacheKeys.top(TopHistoryEntity.ARTISTS, query), TopArtistsResponse.serializer()))
+        assertNotNull(cache.get(ViewerCacheKeys.top(TopHistoryEntity.TRACKS, query), TopTracksResponse.serializer()))
+        assertNotNull(cache.get(ViewerCacheKeys.top(TopHistoryEntity.ALBUMS, query), TopAlbumsResponse.serializer()))
+        assertTrue(
+            ViewerCacheKeys.top(TopHistoryEntity.ARTISTS, query) !=
+                ViewerCacheKeys.top(TopHistoryEntity.ARTISTS, query.copy(page = 3)),
+        )
+        assertTrue(
+            ViewerCacheKeys.top(TopHistoryEntity.TRACKS, query) !=
+                ViewerCacheKeys.top(TopHistoryEntity.TRACKS, query.copy(separate = false)),
+        )
+    }
+
+    @Test
+    fun typedSearchForwardsMaxAndCachesDistinctKeys() = runTest {
+        val repo = repository()
+
+        assertTrue(repo.search("Ado", 8) is ViewerResult.Success)
+        assertEquals(listOf("Ado" to 8), gateway.searchCalls)
+        assertTrue(repo.search("Ado", 8) is ViewerResult.Success)
+        assertEquals(1, gateway.searchCalls.size)
+
+        assertTrue(repo.search("Ado", 5) is ViewerResult.Success)
+        assertTrue(repo.search("Giga", 8) is ViewerResult.Success)
+        assertEquals(3, gateway.searchCalls.size)
+
+        val query = "Ado"
+        assertNotNull(cache.get(ViewerCacheKeys.search(query, 8), SearchResponse.serializer()))
+        assertNotNull(cache.get(ViewerCacheKeys.search(query, 5), SearchResponse.serializer()))
+        assertTrue(ViewerCacheKeys.search(query, 8) != ViewerCacheKeys.search(query, 5))
+    }
+
+    @Test
+    fun typedScrobblesAndCountForwardFiltersAndUseDistinctKeys() = runTest {
+        val repo = repository()
+        val scrobblesQuery = ScrobblesQuery(
+            page = 2,
+            perpage = 10,
+            inRange = "2026/W01",
+            filter = EntityFilter.Track(listOf("Ado", "Giga"), "Song"),
+            associated = true,
+            reverse = true,
+        )
+
+        assertTrue(repo.scrobbles(scrobblesQuery) is ViewerResult.Success)
+        assertEquals(scrobblesQuery, gateway.lastScrobblesQuery)
+        assertNotNull(
+            cache.get(ViewerCacheKeys.scrobbles(scrobblesQuery), ScrobblesResponse.serializer()),
+        )
+        assertTrue(
+            ViewerCacheKeys.scrobbles(scrobblesQuery) !=
+                ViewerCacheKeys.scrobbles(scrobblesQuery.copy(reverse = false)),
+        )
+
+        val countQuery = ScrobblesQuery(
+            inRange = "2026",
+            filter = EntityFilter.Artist("Ado"),
+            associated = false,
+        )
+        assertTrue(repo.numScrobbles(countQuery) is ViewerResult.Success)
+        assertEquals(countQuery, gateway.lastNumScrobblesQuery)
+        assertNotNull(
+            cache.get(ViewerCacheKeys.numScrobbles(countQuery), NumScrobblesResponse.serializer()),
+        )
+    }
+
+    @Test
+    fun typedChartsForwardQueryFiltersAndUseDistinctKeys() = runTest {
+        val repo = repository()
+        val artistsQuery = ChartQuery(inRange = "2026", separate = true)
+        val albumsQuery = ChartQuery(
+            inRange = "2026",
+            separate = false,
+            filter = EntityFilter.Artist("Ado", associated = true),
+        )
+        val tracksQuery = ChartQuery(
+            inRange = "2026",
+            filter = EntityFilter.Album(listOf("Ado"), "Disc"),
+        )
+
+        repo.chartArtists(artistsQuery)
+        repo.chartAlbums(albumsQuery)
+        repo.chartTracks(tracksQuery)
+
+        assertEquals(artistsQuery, gateway.lastChartArtistsQuery)
+        assertEquals(albumsQuery, gateway.lastChartAlbumsQuery)
+        assertEquals(tracksQuery, gateway.lastChartTracksQuery)
+        assertNotNull(
+            cache.get(ViewerCacheKeys.chartArtists(artistsQuery), ChartsArtistsResponse.serializer()),
+        )
+        assertNotNull(
+            cache.get(ViewerCacheKeys.chartAlbums(albumsQuery), ChartsAlbumsResponse.serializer()),
+        )
+        assertNotNull(
+            cache.get(ViewerCacheKeys.chartTracks(tracksQuery), ChartsTracksResponse.serializer()),
+        )
+        assertTrue(
+            ViewerCacheKeys.chartArtists(artistsQuery) !=
+                ViewerCacheKeys.chartArtists(artistsQuery.copy(separate = false)),
+        )
+        assertTrue(
+            ViewerCacheKeys.chartAlbums(albumsQuery) !=
+                ViewerCacheKeys.chartAlbums(albumsQuery.copy(filter = EntityFilter.Artist("Other"))),
+        )
+    }
+
     private class FakeGateway : ViewerGateway {
         var pulseResult: MalojaResult<PulseResponse> =
             MalojaResult.Success(PulseResponse())
@@ -397,9 +615,20 @@ class ViewerRepositoryTest {
             { _, _ -> MalojaResult.Success(ScrobblesResponse()) }
 
         var pulseCalls = 0
+        var pulseQueryCalls = 0
+        var performanceCalls = 0
         var scrobbleCalls = 0
         var lastArtist: String? = null
         var lastTitle: String? = null
+        var lastPulseQuery: PulseQuery? = null
+        var lastPerformanceQuery: PerformanceQuery? = null
+        val topCalls = mutableListOf<Pair<TopHistoryEntity, TopHistoryQuery>>()
+        val searchCalls = mutableListOf<Pair<String, Int>>()
+        var lastScrobblesQuery: ScrobblesQuery? = null
+        var lastNumScrobblesQuery: ScrobblesQuery? = null
+        var lastChartArtistsQuery: ChartQuery? = null
+        var lastChartAlbumsQuery: ChartQuery? = null
+        var lastChartTracksQuery: ChartQuery? = null
 
         override suspend fun pulse(inRange: String?, step: String?): MalojaResult<PulseResponse> {
             pulseCalls += 1
@@ -447,5 +676,62 @@ class ViewerRepositoryTest {
             type: dev.elogisss.majoscrobbler.maloja.ImageType,
             id: Long,
         ): ImageResolution = ImageResolution.Placeholder
+
+        override suspend fun pulse(query: PulseQuery): MalojaResult<PulseResponse> {
+            pulseQueryCalls += 1
+            lastPulseQuery = query
+            return MalojaResult.Success(PulseResponse())
+        }
+
+        override suspend fun performance(query: PerformanceQuery): MalojaResult<PerformanceResponse> {
+            performanceCalls += 1
+            lastPerformanceQuery = query
+            return MalojaResult.Success(PerformanceResponse())
+        }
+
+        override suspend fun topArtists(query: TopHistoryQuery): MalojaResult<TopArtistsResponse> {
+            topCalls += TopHistoryEntity.ARTISTS to query
+            return MalojaResult.Success(TopArtistsResponse())
+        }
+
+        override suspend fun topTracks(query: TopHistoryQuery): MalojaResult<TopTracksResponse> {
+            topCalls += TopHistoryEntity.TRACKS to query
+            return MalojaResult.Success(TopTracksResponse())
+        }
+
+        override suspend fun topAlbums(query: TopHistoryQuery): MalojaResult<TopAlbumsResponse> {
+            topCalls += TopHistoryEntity.ALBUMS to query
+            return MalojaResult.Success(TopAlbumsResponse())
+        }
+
+        override suspend fun search(query: String, max: Int): MalojaResult<SearchResponse> {
+            searchCalls += query to max
+            return MalojaResult.Success(SearchResponse())
+        }
+
+        override suspend fun scrobbles(query: ScrobblesQuery): MalojaResult<ScrobblesResponse> {
+            lastScrobblesQuery = query
+            return MalojaResult.Success(ScrobblesResponse())
+        }
+
+        override suspend fun numScrobbles(query: ScrobblesQuery): MalojaResult<NumScrobblesResponse> {
+            lastNumScrobblesQuery = query
+            return MalojaResult.Success(NumScrobblesResponse())
+        }
+
+        override suspend fun chartArtists(query: ChartQuery): MalojaResult<ChartsArtistsResponse> {
+            lastChartArtistsQuery = query
+            return MalojaResult.Success(ChartsArtistsResponse())
+        }
+
+        override suspend fun chartAlbums(query: ChartQuery): MalojaResult<ChartsAlbumsResponse> {
+            lastChartAlbumsQuery = query
+            return MalojaResult.Success(ChartsAlbumsResponse())
+        }
+
+        override suspend fun chartTracks(query: ChartQuery): MalojaResult<ChartsTracksResponse> {
+            lastChartTracksQuery = query
+            return MalojaResult.Success(ChartsTracksResponse())
+        }
     }
 }

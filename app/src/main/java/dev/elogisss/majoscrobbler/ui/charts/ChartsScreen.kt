@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -193,6 +194,7 @@ fun ChartsScreen(
                                             value = period,
                                             label = stringResource(
                                                 when (period) {
+                                                    ChartPeriod.TODAY -> R.string.charts_period_today
                                                     ChartPeriod.WEEK -> R.string.charts_period_week
                                                     ChartPeriod.MONTH -> R.string.charts_period_month
                                                     ChartPeriod.YEAR -> R.string.charts_period_year
@@ -200,6 +202,7 @@ fun ChartsScreen(
                                                 },
                                             ),
                                             icon = when (period) {
+                                                ChartPeriod.TODAY -> Icons.Filled.Today
                                                 ChartPeriod.WEEK -> Icons.Filled.ViewWeek
                                                 ChartPeriod.MONTH -> Icons.Filled.CalendarMonth
                                                 ChartPeriod.YEAR -> Icons.Filled.DateRange
