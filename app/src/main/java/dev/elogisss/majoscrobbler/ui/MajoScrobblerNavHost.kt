@@ -128,6 +128,8 @@ import dev.elogisss.majoscrobbler.ui.pending.PendingScreen
 import dev.elogisss.majoscrobbler.ui.rules.RulesScreen
 import dev.elogisss.majoscrobbler.ui.settings.SettingsScreen
 import dev.elogisss.majoscrobbler.ui.settings.SettingsSection
+import dev.elogisss.majoscrobbler.ui.top.TopHistoryRoutes
+import dev.elogisss.majoscrobbler.ui.top.TopHistoryScreen
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -590,6 +592,30 @@ private fun AppNavGraph(
                     }
                 },
                 onOpenCharts = { navigateTab(NavRoutes.CHARTS) },
+                onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+            )
+        }
+        composable(
+            route = TopHistoryRoutes.ROUTE,
+            arguments = TopHistoryRoutes.arguments,
+        ) {
+            TopHistoryScreen(
+                onBack = { navController.popBackStack() },
+                onOpenArtist = { artist ->
+                    navController.navigate(DetailRoutes.artist(artist)) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenTrack = { artists, title ->
+                    navController.navigate(DetailRoutes.track(artists, title)) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenAlbum = { artists, title ->
+                    navController.navigate(DetailRoutes.album(artists, title)) {
+                        launchSingleTop = true
+                    }
+                },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
             )
         }

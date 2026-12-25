@@ -514,4 +514,27 @@
     <string name="appearance_section_ambient_size">Tamaño y opacidad</string>
     <string name="appearance_section_ambient_motion">Movimiento del fondo</string>
     <string name="appearance_section_ambient_snow">Copos de nieve</string>
+    <string name="top_history_title">Históricos #1</string>
+    <string name="top_history_range_label">Rango</string>
+    <string name="top_history_step_label">Paso</string>
+    <string name="top_history_mode_label">Modo</string>
+    <string name="top_history_step_daily">Diario</string>
+    <string name="top_history_step_weekly">Semanal</string>
+    <string name="top_history_step_fortnightly">Quincenal</string>
+    <string name="top_history_step_monthly">Mensual</string>
+    <string name="top_history_step_quarterly">Trimestral</string>
+    <string name="top_history_step_yearly">Anual</string>
+    <string name="top_history_mode_standard">Estándar</string>
+    <string name="top_history_mode_trailing">Serie</string>
+    <string name="top_history_mode_long_trailing">Serie larga</string>
+    <string name="top_history_mode_inert">Inerte</string>
+    <string name="top_history_mode_cumulative">Acumulado</string>
+    <string name="top_history_combined">Juntos</string>
+    <string name="top_history_separate">Separados</string>
+    <string name="top_history_section_artists">Números 1 de artistas</string>
+    <string name="top_history_section_tracks">Números 1 de canciones</string>
+    <string name="top_history_section_albums">Números 1 de álbumes</string>
+    <string name="top_history_updating">Actualizando…</string>
+    <string name="top_history_empty_title">Sin históricos</string>
+    <string name="top_history_empty_message">Maloja no devolvió ningún periodo para estos filtros.</string>
 </resources>
