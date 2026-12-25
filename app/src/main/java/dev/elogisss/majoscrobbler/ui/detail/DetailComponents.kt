@@ -2,7 +2,6 @@ package dev.elogisss.majoscrobbler.ui.detail
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -362,9 +363,12 @@ fun DetailSectionHeader(
     ) {
         SectionLabel(text = title, modifier = Modifier.weight(1f))
         if (onClick != null) {
+            val openDescription = stringResource(R.string.detail_section_open_named, title)
             TextButton(
                 onClick = onClick,
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .semantics { contentDescription = openDescription },
             ) {
                 Text(
                     text = stringResource(R.string.detail_section_open),
@@ -566,9 +570,6 @@ fun TopTracksRows(
                     )
                 },
                 extra = {
-                    if (artists.isNotEmpty()) {
-                        TrackArtistsRow(artists = artists, onOpenArtist = onOpenArtist)
-                    }
                     LinearWavyProgressIndicator(
                         progress = {
                             (track.scrobbles.toFloat() / maxScrobbles.toFloat()).coerceIn(0f, 1f)
@@ -580,6 +581,9 @@ fun TopTracksRows(
                     )
                 },
             )
+            if (artists.isNotEmpty()) {
+                TrackArtistsRow(artists = artists, onOpenArtist = onOpenArtist)
+            }
         }
     }
 }
@@ -590,30 +594,24 @@ private fun TrackArtistsRow(
     artists: List<String>,
     onOpenArtist: (String) -> Unit,
 ) {
-    val openArtistLabel = stringResource(R.string.detail_open_artist)
     FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        artists.forEachIndexed { index, artist ->
-            if (index > 0) {
+        artists.forEach { artist ->
+            TextButton(
+                onClick = { onOpenArtist(artist) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(
-                    text = "·",
+                    text = artist,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .clickable(onClickLabel = openArtistLabel) { onOpenArtist(artist) }
-                    .padding(vertical = 4.dp),
-            )
         }
     }
 }
