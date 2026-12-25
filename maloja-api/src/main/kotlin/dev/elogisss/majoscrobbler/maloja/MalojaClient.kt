@@ -48,6 +48,13 @@ public class MalojaClient(
     public suspend fun serverInfo(): MalojaResult<ServerInfo> =
         getEndpoint("serverinfo", ServerInfo.serializer())
 
+    /** Busca artistas, tracks y álbumes (`GET /search`). */
+    public suspend fun search(query: String, max: Int = 5): MalojaResult<SearchResponse> =
+        getEndpoint("search", SearchResponse.serializer()) {
+            addQueryParameter("query", query)
+            addQueryParameter("max", max.toString())
+        }
+
     /**
      * Lista scrobbles (`GET /scrobbles`) con paginación, rango temporal y filtros de entidad.
      *
@@ -100,9 +107,11 @@ public class MalojaClient(
         from: String? = null,
         until: String? = null,
         inRange: String? = null,
+        separate: Boolean? = null,
     ): MalojaResult<ChartsArtistsResponse> =
         getEndpoint("charts/artists", ChartsArtistsResponse.serializer()) {
             addTimeRange(from, until, inRange)
+            addFlag("separate", separate)
         }
 
     /**
@@ -134,10 +143,12 @@ public class MalojaClient(
         until: String? = null,
         inRange: String? = null,
         artist: String? = null,
+        associated: Boolean? = null,
     ): MalojaResult<ChartsAlbumsResponse> =
         getEndpoint("charts/albums", ChartsAlbumsResponse.serializer()) {
             addTimeRange(from, until, inRange)
             addText("artist", artist)
+            addFlag("associated", associated)
         }
 
     /**
@@ -172,6 +183,103 @@ public class MalojaClient(
             trail?.let { addQueryParameter("trail", it.toString()) }
             addFlag("cumulative", cumulative)
             addFlag("reverse", reverse)
+            page?.let { addQueryParameter("page", it.toString()) }
+            perpage?.let { addQueryParameter("perpage", it.toString()) }
+        }
+
+    /**
+     * Obtiene la evolución del ranking de una entidad (`GET /performance`).
+     *
+     * Acepta los mismos filtros, rango y paso temporal que [pulse].
+     */
+    public suspend fun performance(
+        from: String? = null,
+        until: String? = null,
+        inRange: String? = null,
+        artist: String? = null,
+        associated: Boolean? = null,
+        trackArtists: List<String> = emptyList(),
+        title: String? = null,
+        albumArtists: List<String> = emptyList(),
+        albumTitle: String? = null,
+        step: String? = null,
+        stepN: Int? = null,
+        trail: Int? = null,
+        cumulative: Boolean? = null,
+    ): MalojaResult<PerformanceResponse> =
+        getEndpoint("performance", PerformanceResponse.serializer()) {
+            addTimeRange(from, until, inRange)
+            addEntityFilters(artist, associated, trackArtists, title, albumArtists, albumTitle)
+            addText("step", step)
+            stepN?.let { addQueryParameter("stepn", it.toString()) }
+            trail?.let { addQueryParameter("trail", it.toString()) }
+            addFlag("cumulative", cumulative)
+        }
+
+    /** Obtiene el histórico de artistas #1 (`GET /top/artists`). */
+    public suspend fun topArtists(
+        from: String? = null,
+        until: String? = null,
+        inRange: String? = null,
+        step: String? = null,
+        stepN: Int? = null,
+        trail: Int? = null,
+        cumulative: Boolean? = null,
+        separate: Boolean? = null,
+        page: Int? = null,
+        perpage: Int? = null,
+    ): MalojaResult<TopArtistsResponse> =
+        getEndpoint("top/artists", TopArtistsResponse.serializer()) {
+            addTimeRange(from, until, inRange)
+            addText("step", step)
+            stepN?.let { addQueryParameter("stepn", it.toString()) }
+            trail?.let { addQueryParameter("trail", it.toString()) }
+            addFlag("cumulative", cumulative)
+            addFlag("separate", separate)
+            page?.let { addQueryParameter("page", it.toString()) }
+            perpage?.let { addQueryParameter("perpage", it.toString()) }
+        }
+
+    /** Obtiene el histórico de tracks #1 (`GET /top/tracks`). */
+    public suspend fun topTracks(
+        from: String? = null,
+        until: String? = null,
+        inRange: String? = null,
+        step: String? = null,
+        stepN: Int? = null,
+        trail: Int? = null,
+        cumulative: Boolean? = null,
+        page: Int? = null,
+        perpage: Int? = null,
+    ): MalojaResult<TopTracksResponse> =
+        getEndpoint("top/tracks", TopTracksResponse.serializer()) {
+            addTimeRange(from, until, inRange)
+            addText("step", step)
+            stepN?.let { addQueryParameter("stepn", it.toString()) }
+            trail?.let { addQueryParameter("trail", it.toString()) }
+            addFlag("cumulative", cumulative)
+            page?.let { addQueryParameter("page", it.toString()) }
+            perpage?.let { addQueryParameter("perpage", it.toString()) }
+        }
+
+    /** Obtiene el histórico de álbumes #1 (`GET /top/albums`). */
+    public suspend fun topAlbums(
+        from: String? = null,
+        until: String? = null,
+        inRange: String? = null,
+        step: String? = null,
+        stepN: Int? = null,
+        trail: Int? = null,
+        cumulative: Boolean? = null,
+        page: Int? = null,
+        perpage: Int? = null,
+    ): MalojaResult<TopAlbumsResponse> =
+        getEndpoint("top/albums", TopAlbumsResponse.serializer()) {
+            addTimeRange(from, until, inRange)
+            addText("step", step)
+            stepN?.let { addQueryParameter("stepn", it.toString()) }
+            trail?.let { addQueryParameter("trail", it.toString()) }
+            addFlag("cumulative", cumulative)
             page?.let { addQueryParameter("page", it.toString()) }
             perpage?.let { addQueryParameter("perpage", it.toString()) }
         }

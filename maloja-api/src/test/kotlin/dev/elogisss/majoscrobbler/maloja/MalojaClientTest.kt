@@ -823,4 +823,173 @@ class MalojaClientTest {
             assertTrue(sources.all { !it.jsonPrimitive.isString })
         }
     }
+
+    @Test
+    fun searchParsesEntitiesAndSendsQueryAndMax() = runTest {
+        enqueueJson("search.json")
+
+        val result = client().search(query = "Demo", max = 3)
+
+        assertTrue(result is MalojaResult.Success)
+        val response = (result as MalojaResult.Success).value
+        val artist = response.artists.single()
+        assertEquals("Demo Artist", artist.artist)
+        assertEquals("/artist?artist=Demo+Artist", artist.link)
+        assertEquals("/img/artists/1", artist.image)
+        val track = response.tracks.single()
+        assertEquals("Demo Track", track.track.title)
+        assertEquals(listOf("Demo Artist"), track.track.artists)
+        assertEquals("Demo Album", track.track.album?.albumtitle)
+        assertEquals("Demo Artist", track.track.album?.displayArtist)
+        assertEquals("/track?artist=Demo+Artist&title=Demo+Track", track.link)
+        assertNull(track.image)
+        val album = response.albums.single()
+        assertEquals("Demo Album", album.album.albumtitle)
+        assertEquals("Demo Artist", album.album.displayArtist)
+        assertEquals("/album?albumartist=Demo+Artist&albumtitle=Demo+Album", album.link)
+        assertEquals("/img/albums/1", album.image)
+        val request = server.takeRequest()
+        val url = checkNotNull(request.requestUrl)
+        assertEquals("/apis/mlj_1/search", url.encodedPath)
+        assertEquals("Demo", url.queryParameter("query"))
+        assertEquals("3", url.queryParameter("max"))
+    }
+
+    @Test
+    fun performanceParsesRangesAndSendsFiltersAndDelimiters() = runTest {
+        enqueueJson("performance.json")
+
+        val result = client().performance(
+            inRange = "2001",
+            artist = "Demo Artist",
+            associated = true,
+            trackArtists = listOf("Demo Artist"),
+            title = "Demo Track",
+            step = "month",
+            stepN = 1,
+            trail = 1,
+            cumulative = true,
+        )
+
+        assertTrue(result is MalojaResult.Success)
+        val points = (result as MalojaResult.Success).value.list
+        assertEquals(2, points.size)
+        assertEquals("January 2001", points[0].range.description)
+        assertNull(points[0].rank)
+        assertEquals("February 2001", points[1].range.description)
+        assertEquals(2, points[1].rank)
+        val request = server.takeRequest()
+        val url = checkNotNull(request.requestUrl)
+        assertEquals("/apis/mlj_1/performance", url.encodedPath)
+        assertEquals("2001", url.queryParameter("in"))
+        assertEquals("month", url.queryParameter("step"))
+        assertEquals("1", url.queryParameter("stepn"))
+        assertEquals("1", url.queryParameter("trail"))
+        assertEquals("yes", url.queryParameter("cumulative"))
+        assertEquals("Demo Artist", url.queryParameter("artist"))
+        assertEquals("yes", url.queryParameter("associated"))
+        assertEquals(listOf("Demo Artist"), url.queryParameterValues("trackartist"))
+        assertEquals("Demo Track", url.queryParameter("title"))
+    }
+
+    @Test
+    fun topHistoryEndpointsParseRangesAndSendPagination() = runTest {
+        enqueueJson("top_artists.json")
+        enqueueJson("top_tracks.json")
+        enqueueJson("top_albums.json")
+
+        val artistsResult = client().topArtists(
+            inRange = "2001",
+            step = "month",
+            stepN = 2,
+            trail = 1,
+            cumulative = true,
+            separate = true,
+            page = 0,
+            perpage = 100,
+        )
+        assertTrue(artistsResult is MalojaResult.Success)
+        val artistPoints = (artistsResult as MalojaResult.Success).value.list
+        assertEquals(2, artistPoints.size)
+        assertEquals("January 2001", artistPoints[0].range.description)
+        assertEquals("Demo Artist", artistPoints[0].artist)
+        assertEquals(2, artistPoints[0].scrobbles)
+        assertEquals(2, artistPoints[0].realScrobbles)
+        assertEquals(listOf("Demo Associate"), artistPoints[0].associatedArtists)
+        assertNull(artistPoints[1].artist)
+        assertEquals(0, artistPoints[1].scrobbles)
+
+        val tracksResult = client().topTracks(
+            inRange = "2001",
+            step = "month",
+            stepN = 2,
+            trail = 1,
+            cumulative = true,
+            page = 0,
+            perpage = 100,
+        )
+        assertTrue(tracksResult is MalojaResult.Success)
+        val trackPoint = (tracksResult as MalojaResult.Success).value.list.single()
+        assertEquals("January 2001", trackPoint.range.description)
+        assertEquals("Demo Track", trackPoint.track?.title)
+        assertEquals("Demo Album", trackPoint.track?.album?.albumtitle)
+        assertEquals(2, trackPoint.scrobbles)
+
+        val albumsResult = client().topAlbums(
+            inRange = "2001",
+            step = "month",
+            stepN = 2,
+            trail = 1,
+            cumulative = true,
+            page = 0,
+            perpage = 100,
+        )
+        assertTrue(albumsResult is MalojaResult.Success)
+        val albumPoint = (albumsResult as MalojaResult.Success).value.list.single()
+        assertEquals("January 2001", albumPoint.range.description)
+        assertEquals("Demo Album", albumPoint.album?.albumtitle)
+        assertEquals("Demo Artist", albumPoint.album?.displayArtist)
+        assertEquals(2, albumPoint.scrobbles)
+
+        val expectedPaths = listOf(
+            "/apis/mlj_1/top/artists" to true,
+            "/apis/mlj_1/top/tracks" to false,
+            "/apis/mlj_1/top/albums" to false,
+        )
+        expectedPaths.forEach { (path, expectSeparate) ->
+            val request = server.takeRequest()
+            val url = checkNotNull(request.requestUrl)
+            assertEquals(path, url.encodedPath)
+            assertEquals("2001", url.queryParameter("in"))
+            assertEquals("month", url.queryParameter("step"))
+            assertEquals("2", url.queryParameter("stepn"))
+            assertEquals("1", url.queryParameter("trail"))
+            assertEquals("yes", url.queryParameter("cumulative"))
+            assertEquals("0", url.queryParameter("page"))
+            assertEquals("100", url.queryParameter("perpage"))
+            if (expectSeparate) {
+                assertEquals("yes", url.queryParameter("separate"))
+            } else {
+                assertNull(url.queryParameter("separate"))
+            }
+        }
+    }
+
+    @Test
+    fun chartArtistsSendsSeparateFlagAndChartAlbumsSendsAssociated() = runTest {
+        enqueueJson("charts_artists.json")
+        enqueueJson("charts_albums.json")
+
+        val artistsResult = client().chartArtists(inRange = "2001", separate = true)
+        val albumsResult = client().chartAlbums(inRange = "2001", associated = true)
+
+        assertTrue(artistsResult is MalojaResult.Success)
+        assertTrue(albumsResult is MalojaResult.Success)
+        val artistsRequest = server.takeRequest()
+        assertEquals("/apis/mlj_1/charts/artists", artistsRequest.requestUrl?.encodedPath)
+        assertEquals("yes", artistsRequest.requestUrl?.queryParameter("separate"))
+        val albumsRequest = server.takeRequest()
+        assertEquals("/apis/mlj_1/charts/albums", albumsRequest.requestUrl?.encodedPath)
+        assertEquals("yes", albumsRequest.requestUrl?.queryParameter("associated"))
+    }
 }

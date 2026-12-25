@@ -1,0 +1,25 @@
+{
+  "status": "ok",
+  "list": [
+    {
+      "range": {
+        "fromstring": "2001/1",
+        "tostr": "2001/1",
+        "fromstamp": 978307200,
+        "tostamp": 980985599,
+        "description": "January 2001"
+      },
+      "rank": null
+    },
+    {
+      "range": {
+        "fromstring": "2001/2",
+        "tostr": "2001/2",
+        "fromstamp": 980985600,
+        "tostamp": 983404799,
+        "description": "February 2001"
+      },
+      "rank": 2
+    }
+  ]
+}

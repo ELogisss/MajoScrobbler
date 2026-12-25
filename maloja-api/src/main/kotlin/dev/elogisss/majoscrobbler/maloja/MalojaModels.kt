@@ -50,6 +50,8 @@ public data class DbStatus(
 public data class Album(
     public val artists: List<String> = emptyList(),
     public val albumtitle: String = "",
+    @SerialName("display_artist")
+    public val displayArtist: String? = null,
 )
 
 /** Track tal como lo devuelve la API nativa. */
@@ -59,6 +61,39 @@ public data class Track(
     public val title: String = "",
     public val album: Album? = null,
     public val length: Int? = null,
+)
+
+/** Artista devuelto por `GET /search`. */
+@Serializable
+public data class SearchArtist(
+    public val artist: String = "",
+    public val link: String = "",
+    public val image: String? = null,
+)
+
+/** Track devuelto por `GET /search`. */
+@Serializable
+public data class SearchTrack(
+    public val track: Track = Track(),
+    public val link: String = "",
+    public val image: String? = null,
+)
+
+/** Álbum devuelto por `GET /search`. */
+@Serializable
+public data class SearchAlbum(
+    public val album: Album = Album(),
+    public val link: String = "",
+    public val image: String? = null,
+)
+
+/** Respuesta de `GET /search`. */
+@Serializable
+public data class SearchResponse(
+    public val status: String = "ok",
+    public val artists: List<SearchArtist> = emptyList(),
+    public val tracks: List<SearchTrack> = emptyList(),
+    public val albums: List<SearchAlbum> = emptyList(),
 )
 
 /** Scrobble individual devuelto por `GET /scrobbles`. */
@@ -179,6 +214,69 @@ public data class PulsePoint(
 public data class PulseResponse(
     public val status: String = "ok",
     public val list: List<PulsePoint> = emptyList(),
+)
+
+/** Punto devuelto por `GET /performance`. */
+@Serializable
+public data class PerformancePoint(
+    public val range: RangeInfo = RangeInfo(),
+    public val rank: Int? = null,
+)
+
+/** Respuesta de `GET /performance`. */
+@Serializable
+public data class PerformanceResponse(
+    public val status: String = "ok",
+    public val list: List<PerformancePoint> = emptyList(),
+)
+
+/** Punto devuelto por `GET /top/artists`. */
+@Serializable
+public data class TopArtistsPoint(
+    public val range: RangeInfo = RangeInfo(),
+    public val artist: String? = null,
+    public val scrobbles: Int = 0,
+    @SerialName("real_scrobbles")
+    public val realScrobbles: Int = 0,
+    @SerialName("associated_artists")
+    public val associatedArtists: List<String> = emptyList(),
+)
+
+/** Respuesta de `GET /top/artists`. */
+@Serializable
+public data class TopArtistsResponse(
+    public val status: String = "ok",
+    public val list: List<TopArtistsPoint> = emptyList(),
+)
+
+/** Punto devuelto por `GET /top/tracks`. */
+@Serializable
+public data class TopTracksPoint(
+    public val range: RangeInfo = RangeInfo(),
+    public val track: Track? = null,
+    public val scrobbles: Int = 0,
+)
+
+/** Respuesta de `GET /top/tracks`. */
+@Serializable
+public data class TopTracksResponse(
+    public val status: String = "ok",
+    public val list: List<TopTracksPoint> = emptyList(),
+)
+
+/** Punto devuelto por `GET /top/albums`. */
+@Serializable
+public data class TopAlbumsPoint(
+    public val range: RangeInfo = RangeInfo(),
+    public val album: Album? = null,
+    public val scrobbles: Int = 0,
+)
+
+/** Respuesta de `GET /top/albums`. */
+@Serializable
+public data class TopAlbumsResponse(
+    public val status: String = "ok",
+    public val list: List<TopAlbumsPoint> = emptyList(),
 )
 
 /** Medallas de una entidad; el contenido de cada lista se conserva sin tipar. */
