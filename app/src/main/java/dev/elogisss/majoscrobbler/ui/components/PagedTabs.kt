@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -30,7 +31,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
-import kotlinx.coroutines.flow.first
 
 /** Margen lateral y ancho del degradado que oculta los cortes de las páginas al deslizar. */
 private val PagedTabsHorizontalMargin = 24.dp
@@ -45,9 +45,10 @@ private val PagedTabsHorizontalMargin = 24.dp
  * Toques: cada toque reinicia la animación aunque el pager ya esté cerca del destino, partiendo
  * de su posición fraccionaria actual (sin saltos) y cancelando la animación anterior.
  *
- * Selección desde gesto: el estado solo se actualiza al asentar un arrastre con el dedo
- * (`DragInteraction`), nunca por una animación programática. Si el dedo interrumpe una animación
- * y vuelve a la página ya seleccionada, se sincroniza igualmente al terminar el gesto.
+ * Selección desde gesto: al terminar cualquier scroll (incluido un fling rápido) se lee la
+ * página asentada y se sincroniza con `onSelect`; así el pager y la pestaña activa no se
+ * desincronizan aunque el dedo suelte antes de que arranque el fling. Las animaciones
+ * programáticas ya actualizaron la selección antes de empezar y no disparan otro `onSelect`.
  *
  * Háptica: pulsar una pestaña ya vibra por la indicación del botón; aquí solo se añade una
  * vibración ligera cuando el cambio viene de arrastrar con el dedo.
@@ -83,30 +84,31 @@ fun PagedTabs(
         )
     }
 
-    LaunchedEffect(pagerState, tabs.size) {
-        var selectedAtDragStart = currentSelected
+    var userDrag by remember { mutableStateOf(false) }
+    LaunchedEffect(pagerState) {
         pagerState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
-                is DragInteraction.Start -> selectedAtDragStart = currentSelected
-                is DragInteraction.Stop, is DragInteraction.Cancel -> {
-                    val selectedAtDragEnd = currentSelected
-                    val selectionChangedDuringDrag = selectedAtDragEnd != selectedAtDragStart
-                    // Espera a que termine el fling/asentamiento del arrastre antes de leer la
-                    // página final; si mientras tanto se tocó otra pestaña, manda el toque.
-                    snapshotFlow { pagerState.isScrollInProgress }.first { !it }
-                    val settledPage = pagerState.settledPage
-                    if (
-                        !selectionChangedDuringDrag &&
-                        currentSelected == selectedAtDragEnd &&
-                        settledPage in tabs.indices &&
-                        settledPage != currentSelected
-                    ) {
-                        haptics.light()
-                        onSelect(settledPage)
-                    }
-                }
+                is DragInteraction.Start -> userDrag = true
+                is DragInteraction.Cancel -> userDrag = false
+                is DragInteraction.Stop -> Unit
             }
         }
+    }
+
+    LaunchedEffect(pagerState, tabs.size) {
+        // Observa el par (settledPage, isScrollInProgress): al soltar un fling rápido
+        // isScrollInProgress puede pasar a false antes de que settledPage se actualice; esperar
+        // solo a isScrollInProgress perdía el cambio y desincronizaba pestaña y pager.
+        snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
+            .collect { (settledPage, scrolling) ->
+                if (scrolling) return@collect
+                val fromDrag = userDrag
+                userDrag = false
+                if (settledPage in tabs.indices && settledPage != currentSelected) {
+                    if (fromDrag) haptics.light()
+                    onSelect(settledPage)
+                }
+            }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {

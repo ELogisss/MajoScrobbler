@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.width
 import dev.elogisss.majoscrobbler.ui.theme.MajoScrobblerTheme
@@ -80,6 +81,38 @@ class PagedTabsTest {
         // PagedTabs reserva 24dp laterales por dentro para que el deslizamiento no corte texto.
         assertEquals(rootBounds.left.value + 24f, pageBounds.left.value, 0.5f)
         assertEquals(rootBounds.width.value - 48f, pageBounds.width.value, 0.5f)
+    }
+
+    @Test
+    fun fastHorizontalSwipeSyncsSelectionAfterFling() {
+        composeRule.mainClock.autoAdvance = true
+        var selected by mutableIntStateOf(0)
+        composeRule.setContent {
+            MajoScrobblerTheme {
+                PagedTabs(
+                    tabs = listOf("Tab 0", "Tab 1", "Tab 2"),
+                    selectedIndex = selected,
+                    onSelect = { selected = it },
+                    statePrefix = "fast",
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("page-$page"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("page-0").performTouchInput {
+            swipeLeft(durationMillis = 50)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, selected)
+        composeRule.onNodeWithTag("page-1").assertIsDisplayed()
     }
 
     @Test
