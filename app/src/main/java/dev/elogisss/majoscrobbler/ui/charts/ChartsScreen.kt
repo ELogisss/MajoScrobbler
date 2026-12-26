@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +87,7 @@ import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.TopHistoryEntity
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
  * Expressive plan (Charts):
@@ -147,6 +150,7 @@ fun ChartsScreen(
     val rowCount = visibleRows.size
     val sectionSpacing = 14.dp
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     val hasMore = state.hasMore
     LaunchedEffect(listState, rowCount > 0, hasMore, section.loading) {
         if (rowCount == 0 || !hasMore || section.loading) return@LaunchedEffect
@@ -162,7 +166,12 @@ fun ChartsScreen(
             }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
+        color = Color.Transparent,
+    ) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
             PathPullToRefreshBox(
                 isRefreshing = state.refreshing && refreshController.fromPull,
@@ -248,7 +257,10 @@ fun ChartsScreen(
                                 onQueryChange = viewModel::onSearchQueryChange,
                                 filter = state.filter,
                                 onClearFilter = viewModel::clearFilter,
-                                onSelectSuggestion = viewModel::applyFilter,
+                                onSelectSuggestion = { filter ->
+                                    viewModel.applyFilter(filter)
+                                    coroutineScope.launch { listState.scrollToItem(0) }
+                                },
                                 searchSection = state.searchSection,
                                 placeholder = stringResource(R.string.charts_filter_placeholder),
                                 includeTrackSuggestions = false,

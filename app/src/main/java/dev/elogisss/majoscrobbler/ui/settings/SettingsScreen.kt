@@ -55,7 +55,7 @@ import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -66,8 +66,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,6 +110,8 @@ import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
+import dev.elogisss.majoscrobbler.ui.admin.AlbumlessTracksScreen
+import dev.elogisss.majoscrobbler.ui.admin.ManualScrobbleScreen
 import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
@@ -119,6 +121,7 @@ import dev.elogisss.majoscrobbler.ui.appearance.OptionSelectorContent
 import dev.elogisss.majoscrobbler.ui.apps.AppSelector
 import dev.elogisss.majoscrobbler.ui.apps.rememberInstalledApps
 import dev.elogisss.majoscrobbler.ui.components.CompactButtonRow
+import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.OptionCard
@@ -153,6 +156,7 @@ import dev.elogisss.majoscrobbler.viewer.ChartEntity
 import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -168,6 +172,8 @@ internal enum class SettingsSection(val titleRes: Int) {
     ABOUT(R.string.settings_about_title),
     RULES(R.string.rules_title),
     PENDING(R.string.pending_title),
+    MANUAL_SCROBBLE(R.string.manual_scrobble_title),
+    ALBUMLESS_TRACKS(R.string.albumless_tracks_title),
 }
 
 private val settingsSectionOrder = listOf(
@@ -176,6 +182,8 @@ private val settingsSectionOrder = listOf(
     SettingsSection.APPS,
     SettingsSection.RULES,
     SettingsSection.PENDING,
+    SettingsSection.MANUAL_SCROBBLE,
+    SettingsSection.ALBUMLESS_TRACKS,
     SettingsSection.APPEARANCE,
     SettingsSection.SCREENS,
     SettingsSection.DATA,
@@ -236,6 +244,7 @@ fun SettingsScreen(
     onOpenOnboarding: (() -> Unit)? = null,
     onOpenManualScrobble: (() -> Unit)? = null,
     onOpenAlbumlessTracks: (() -> Unit)? = null,
+    onOpenTrack: (List<String>, String) -> Unit = { _, _ -> },
     sectionName: String = SettingsSection.MAIN.name,
     onSectionNameChange: ((String) -> Unit)? = null,
     viewModel: SettingsViewModel = viewModel(),
@@ -274,8 +283,8 @@ fun SettingsScreen(
     val dataTab = runCatching { DataTab.valueOf(dataTabName) }
         .getOrDefault(DataTab.CACHE)
     val mainScrollState = rememberScrollState()
-    var pendingHttpAdminLogin by remember { mutableStateOf(false) }
-    var showClearQueueDialog by remember { mutableStateOf(false) }
+    var pendingHttpAdminLogin by rememberSaveable { mutableStateOf(false) }
+    var showClearQueueDialog by rememberSaveable { mutableStateOf(false) }
     val overlayProgress = remember {
         Animatable(if (section != SettingsSection.MAIN) 1f else 0f)
     }
@@ -293,14 +302,16 @@ fun SettingsScreen(
                 }
                 updateSection(SettingsSection.MAIN.name)
             } catch (e: CancellationException) {
-                if (overlaySection != null) {
-                    if (animationsEnabled) {
-                        overlayProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = settingsOverlayMotionSpec(),
-                        )
-                    } else {
-                        overlayProgress.snapTo(1f)
+                withContext(NonCancellable) {
+                    if (overlaySection != null) {
+                        if (animationsEnabled) {
+                            overlayProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = settingsOverlayMotionSpec(),
+                            )
+                        } else {
+                            overlayProgress.snapTo(1f)
+                        }
                     }
                 }
             }
@@ -355,6 +366,12 @@ fun SettingsScreen(
     }
     val openPendingInSettings: (() -> Unit)? = onOpenPending?.let {
         { openSection(SettingsSection.PENDING) }
+    }
+    val openManualScrobbleInSettings: (() -> Unit)? = onOpenManualScrobble?.let {
+        { openSection(SettingsSection.MANUAL_SCROBBLE) }
+    }
+    val openAlbumlessTracksInSettings: (() -> Unit)? = onOpenAlbumlessTracks?.let {
+        { openSection(SettingsSection.ALBUMLESS_TRACKS) }
     }
     val minimalMotion = !animationsEnabled || appearance.effectiveMotionStyle() == MotionStyle.STANDARD
     val motionScheme = MaterialTheme.motionScheme
@@ -465,8 +482,8 @@ fun SettingsScreen(
                 onOpenPending = openPendingInSettings,
                 onOpenRules = openRulesInSettings,
                 onOpenOnboarding = onOpenOnboarding,
-                onOpenManualScrobble = onOpenManualScrobble,
-                onOpenAlbumlessTracks = onOpenAlbumlessTracks,
+                onOpenManualScrobble = openManualScrobbleInSettings,
+                onOpenAlbumlessTracks = openAlbumlessTracksInSettings,
             )
 
             SettingsSection.SCROBBLING -> ScrobblingSettingsContent(
@@ -486,9 +503,20 @@ fun SettingsScreen(
 
             SettingsSection.ABOUT -> AboutSettingsContent(versionName = versionName)
 
-            SettingsSection.RULES -> RulesScreen(onBack = panelBack)
+            SettingsSection.RULES -> RulesScreen(
+                onBack = panelBack,
+                minimalMotion = minimalMotion,
+                animationsEnabled = animationsEnabled,
+            )
 
             SettingsSection.PENDING -> PendingScreen(onBack = panelBack)
+
+            SettingsSection.MANUAL_SCROBBLE -> ManualScrobbleScreen(onBack = panelBack)
+
+            SettingsSection.ALBUMLESS_TRACKS -> AlbumlessTracksScreen(
+                onBack = panelBack,
+                onOpenTrack = onOpenTrack,
+            )
 
             SettingsSection.CONNECTION,
             SettingsSection.APPEARANCE,
@@ -527,8 +555,8 @@ fun SettingsScreen(
                             onOpenPending = openPendingInSettings,
                             onOpenRules = openRulesInSettings,
                             onOpenOnboarding = onOpenOnboarding,
-                            onOpenManualScrobble = onOpenManualScrobble,
-                            onOpenAlbumlessTracks = onOpenAlbumlessTracks,
+                            onOpenManualScrobble = openManualScrobbleInSettings,
+                            onOpenAlbumlessTracks = openAlbumlessTracksInSettings,
                             selectedSection = detailSection,
                         )
                     }
@@ -555,6 +583,8 @@ fun SettingsScreen(
                             detailStateHolder.SaveableStateProvider(target.name) {
                                 val panelOwnsScroll = target == SettingsSection.RULES ||
                                     target == SettingsSection.PENDING ||
+                                    target == SettingsSection.MANUAL_SCROBBLE ||
+                                    target == SettingsSection.ALBUMLESS_TRACKS ||
                                     isPagedSection(target)
                                 when {
                                     isPagedSection(target) -> renderPagedSection(
@@ -646,8 +676,8 @@ fun SettingsScreen(
                             onOpenPending = openPendingInSettings,
                             onOpenRules = openRulesInSettings,
                             onOpenOnboarding = onOpenOnboarding,
-                            onOpenManualScrobble = onOpenManualScrobble,
-                            onOpenAlbumlessTracks = onOpenAlbumlessTracks,
+                            onOpenManualScrobble = openManualScrobbleInSettings,
+                            onOpenAlbumlessTracks = openAlbumlessTracksInSettings,
                         )
                     }
 
@@ -667,6 +697,8 @@ fun SettingsScreen(
                             overlayStateHolder.SaveableStateProvider(overlayTarget.name) {
                                 val panelOwnsScroll = overlayTarget == SettingsSection.RULES ||
                                     overlayTarget == SettingsSection.PENDING ||
+                                    overlayTarget == SettingsSection.MANUAL_SCROBBLE ||
+                                    overlayTarget == SettingsSection.ALBUMLESS_TRACKS ||
                                     isPagedSection(overlayTarget)
                                 when {
                                     isPagedSection(overlayTarget) -> renderPagedSection(
@@ -694,77 +726,47 @@ fun SettingsScreen(
     }
 
     if (state.pendingServerChange) {
-        AlertDialog(
+        ConfirmDialog(
             onDismissRequest = viewModel::dismissServerChange,
-            title = { Text(stringResource(R.string.settings_server_change_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_server_change_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmServerChange) {
-                    Text(
-                        text = stringResource(R.string.settings_server_change_confirm_continue),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissServerChange) {
-                    Text(stringResource(R.string.settings_server_change_confirm_cancel))
-                }
-            },
+            title = stringResource(R.string.settings_server_change_confirm_title),
+            message = stringResource(R.string.settings_server_change_confirm_message),
+            confirmLabel = stringResource(R.string.settings_server_change_confirm_continue),
+            dismissLabel = stringResource(R.string.settings_server_change_confirm_cancel),
+            onConfirm = viewModel::confirmServerChange,
+            icon = Icons.Filled.Warning,
+            destructive = true,
         )
     }
     if (pendingHttpAdminLogin) {
-        AlertDialog(
+        ConfirmDialog(
             onDismissRequest = { pendingHttpAdminLogin = false },
-            title = { Text(stringResource(R.string.settings_admin_http_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_admin_http_confirm_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingHttpAdminLogin = false
-                        viewModel.loginAdmin()
-                    },
-                ) {
-                    Text(stringResource(R.string.settings_admin_http_confirm_send))
-                }
+            title = stringResource(R.string.settings_admin_http_confirm_title),
+            message = stringResource(R.string.settings_admin_http_confirm_message),
+            confirmLabel = stringResource(R.string.settings_admin_http_confirm_send),
+            dismissLabel = stringResource(R.string.settings_admin_http_confirm_cancel),
+            onConfirm = {
+                pendingHttpAdminLogin = false
+                viewModel.loginAdmin()
             },
-            dismissButton = {
-                TextButton(onClick = { pendingHttpAdminLogin = false }) {
-                    Text(stringResource(R.string.settings_admin_http_confirm_cancel))
-                }
-            },
+            icon = Icons.Filled.Warning,
         )
     }
     if (showClearQueueDialog) {
-        AlertDialog(
+        ConfirmDialog(
             onDismissRequest = { showClearQueueDialog = false },
-            title = { Text(stringResource(R.string.settings_data_queue_confirm_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.settings_data_queue_confirm_message,
-                        state.queueCount,
-                    ),
-                )
+            title = stringResource(R.string.settings_data_queue_confirm_title),
+            message = stringResource(
+                R.string.settings_data_queue_confirm_message,
+                state.queueCount,
+            ),
+            confirmLabel = stringResource(R.string.settings_data_queue_confirm_continue),
+            dismissLabel = stringResource(R.string.settings_admin_http_confirm_cancel),
+            onConfirm = {
+                showClearQueueDialog = false
+                viewModel.clearPendingQueue()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearQueueDialog = false
-                        viewModel.clearPendingQueue()
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_data_queue_confirm_continue),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearQueueDialog = false }) {
-                    Text(stringResource(R.string.settings_admin_http_confirm_cancel))
-                }
-            },
+            icon = Icons.Filled.Delete,
+            destructive = true,
         )
     }
 }
@@ -1253,55 +1255,44 @@ private fun ServerSettingsContent(
     }
 
     if (state.showProfileDialog) {
-        AlertDialog(
+        ConfirmDialog(
             onDismissRequest = viewModel::dismissProfileDialog,
-            title = {
-                Text(
-                    stringResource(
-                        if (state.editingProfileId == null) {
-                            R.string.settings_profiles_new_title
-                        } else {
-                            R.string.settings_profiles_edit_title
-                        },
-                    ),
+            title = stringResource(
+                if (state.editingProfileId == null) {
+                    R.string.settings_profiles_new_title
+                } else {
+                    R.string.settings_profiles_edit_title
+                },
+            ),
+            confirmLabel = stringResource(R.string.settings_profiles_save),
+            dismissLabel = stringResource(R.string.settings_profiles_cancel),
+            onConfirm = viewModel::saveProfileDialog,
+            onDismiss = viewModel::dismissProfileDialog,
+            icon = Icons.Filled.Edit,
+            content = {
+                OutlinedTextField(
+                    value = state.profileNameInput,
+                    onValueChange = viewModel::onProfileNameChange,
+                    label = { Text(stringResource(R.string.settings_profiles_name)) },
+                    isError = state.profileDialogError,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (state.editingProfileId == null) {
                     OutlinedTextField(
-                        value = state.profileNameInput,
-                        onValueChange = viewModel::onProfileNameChange,
-                        label = { Text(stringResource(R.string.settings_profiles_name)) },
+                        value = state.profileUrlInput,
+                        onValueChange = viewModel::onProfileUrlChange,
+                        label = { Text(stringResource(R.string.settings_profiles_url)) },
+                        placeholder = { Text(stringResource(R.string.settings_server_url_hint)) },
                         isError = state.profileDialogError,
+                        supportingText = if (state.profileDialogError) {
+                            { Text(stringResource(R.string.settings_profiles_invalid)) }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (state.editingProfileId == null) {
-                        OutlinedTextField(
-                            value = state.profileUrlInput,
-                            onValueChange = viewModel::onProfileUrlChange,
-                            label = { Text(stringResource(R.string.settings_profiles_url)) },
-                            placeholder = { Text(stringResource(R.string.settings_server_url_hint)) },
-                            isError = state.profileDialogError,
-                            supportingText = if (state.profileDialogError) {
-                                { Text(stringResource(R.string.settings_profiles_invalid)) }
-                            } else {
-                                null
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::saveProfileDialog) {
-                    Text(stringResource(R.string.settings_profiles_save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissProfileDialog) {
-                    Text(stringResource(R.string.settings_profiles_cancel))
                 }
             },
         )
@@ -1309,28 +1300,15 @@ private fun ServerSettingsContent(
 
     state.pendingDeleteProfileId?.let { deleteId ->
         val profileName = state.profiles.firstOrNull { it.id == deleteId }?.name ?: deleteId
-        AlertDialog(
+        ConfirmDialog(
             onDismissRequest = viewModel::dismissDeleteProfile,
-            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-            title = { Text(stringResource(R.string.settings_profiles_delete_title)) },
-            text = {
-                Text(stringResource(R.string.settings_profiles_delete_message, profileName))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = viewModel::confirmDeleteProfile,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Text(stringResource(R.string.settings_profiles_delete_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissDeleteProfile) {
-                    Text(stringResource(R.string.settings_profiles_cancel))
-                }
-            },
+            title = stringResource(R.string.settings_profiles_delete_title),
+            message = stringResource(R.string.settings_profiles_delete_message, profileName),
+            confirmLabel = stringResource(R.string.settings_profiles_delete_confirm),
+            dismissLabel = stringResource(R.string.settings_profiles_cancel),
+            onConfirm = viewModel::confirmDeleteProfile,
+            icon = Icons.Filled.Delete,
+            destructive = true,
         )
     }
 }

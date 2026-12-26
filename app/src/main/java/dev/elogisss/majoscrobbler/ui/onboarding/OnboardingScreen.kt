@@ -27,7 +27,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -66,6 +66,7 @@ import dev.elogisss.majoscrobbler.detection.ScrobbleDetectionService
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
+import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
@@ -282,31 +283,22 @@ fun OnboardingScreen(
     }
 
     if (state.pendingServerChange) {
-        AlertDialog(
+        ConfirmDialog(
             onDismissRequest = {
                 finishAfterSave = false
                 viewModel.dismissServerChange()
             },
-            title = { Text(stringResource(R.string.settings_server_change_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_server_change_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmServerChange) {
-                    Text(
-                        text = stringResource(R.string.settings_server_change_confirm_continue),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+            title = stringResource(R.string.settings_server_change_confirm_title),
+            message = stringResource(R.string.settings_server_change_confirm_message),
+            confirmLabel = stringResource(R.string.settings_server_change_confirm_continue),
+            dismissLabel = stringResource(R.string.settings_server_change_confirm_cancel),
+            onConfirm = viewModel::confirmServerChange,
+            onDismiss = {
+                finishAfterSave = false
+                viewModel.dismissServerChange()
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        finishAfterSave = false
-                        viewModel.dismissServerChange()
-                    },
-                ) {
-                    Text(stringResource(R.string.settings_server_change_confirm_cancel))
-                }
-            },
+            icon = Icons.Filled.Warning,
+            destructive = true,
         )
     }
 }

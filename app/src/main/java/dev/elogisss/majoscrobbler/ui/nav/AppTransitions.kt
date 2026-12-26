@@ -12,20 +12,53 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material3.MotionScheme
 import dev.elogisss.majoscrobbler.ui.detail.DetailRoutes
+import dev.elogisss.majoscrobbler.ui.insights.InsightsRoutes
+import dev.elogisss.majoscrobbler.ui.top.TopHistoryRoutes
 
 /** Rutas de ficha (artista, canción, álbum). */
 internal fun isDetailRoute(route: String?): Boolean =
     route == DetailRoutes.ARTIST || route == DetailRoutes.TRACK || route == DetailRoutes.ALBUM
 
 /**
- * Retraso de entrada cuando se pasa de una ficha a otra: la saliente termina su fundido antes
- * de que la nueva empiece a aparecer, para que las dos pantallas transparentes no se solapen.
+ * True para las rutas cuya pantalla pinta sobre fondo transparente (el fondo ambiental de la
+ * raíz se ve detrás). Dos rutas transparentes no deben fundirse a la vez.
+ */
+internal fun routeHasTransparentBackground(route: String?): Boolean = when (route) {
+    null -> false
+    NavRoutes.HOME,
+    NavRoutes.ONBOARDING,
+    NavRoutes.CHARTS,
+    NavRoutes.HISTORY,
+    NavRoutes.SETTINGS,
+    NavRoutes.PENDING,
+    NavRoutes.RULES,
+    NavRoutes.SEARCH,
+    NavRoutes.MANUAL_SCROBBLE,
+    NavRoutes.ALBUMLESS_TRACKS,
+    DetailRoutes.ARTIST,
+    DetailRoutes.TRACK,
+    DetailRoutes.ALBUM,
+    TopHistoryRoutes.ROUTE,
+    InsightsRoutes.PULSE,
+    InsightsRoutes.PERFORMANCE,
+    -> true
+    else -> false
+}
+
+/**
+ * Retraso de entrada cuando se pasa entre dos rutas transparentes: la saliente termina su
+ * fundido antes de que la nueva empiece a aparecer, para que no se solapen.
  */
 internal fun detailEnterDelayMillis(
     fromRoute: String?,
     toRoute: String?,
     animationsEnabled: Boolean,
-): Int = if (animationsEnabled && isDetailRoute(fromRoute) && isDetailRoute(toRoute)) {
+    minimalMotion: Boolean = false,
+): Int = if (
+    animationsEnabled &&
+    routeHasTransparentBackground(fromRoute) &&
+    routeHasTransparentBackground(toRoute)
+) {
     NAV_FADE_DURATION_MS
 } else {
     0

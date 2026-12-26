@@ -1,6 +1,7 @@
 package dev.elogisss.majoscrobbler.ui.detail
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,12 +14,15 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -31,6 +35,8 @@ import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
+import dev.elogisss.majoscrobbler.ui.components.AppSnackbarEffect
+import dev.elogisss.majoscrobbler.ui.components.AppSnackbarHost
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
@@ -84,6 +90,14 @@ fun ArtistDetailScreen(
         refreshController.start(pull)
         viewModel.refresh()
     }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val adminMessage = state.adminMessage
+    val adminMessageText = if (adminMessage == null) null else adminMessage.toText()
+    AppSnackbarEffect(
+        message = adminMessageText,
+        hostState = snackbarHostState,
+        onShown = viewModel::clearAdminMessage,
+    )
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
     }
@@ -92,6 +106,7 @@ fun ArtistDetailScreen(
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
+        Box(modifier = Modifier.fillMaxSize()) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
         PathPullToRefreshBox(
             isRefreshing = section.loading && refreshController.fromPull,
@@ -278,12 +293,10 @@ fun ArtistDetailScreen(
                         ),
                         adminAvailable = state.adminAvailable,
                         busy = state.adminBusy,
-                        message = state.adminMessage,
                         onRename = viewModel::renameEntity,
                         onMerge = { values ->
                             viewModel.mergeEntity(values.firstOrNull().orEmpty())
                         },
-                        onDismissMessage = viewModel::clearAdminMessage,
                         onOpenSettings = onOpenSettings,
                     )
                 }
@@ -292,6 +305,11 @@ fun ArtistDetailScreen(
             }
         }
         }
-    
-        }}
+        }
+        AppSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+        }
+        }
 }

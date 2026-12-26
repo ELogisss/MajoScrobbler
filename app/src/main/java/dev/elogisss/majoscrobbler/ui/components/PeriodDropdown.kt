@@ -1,5 +1,6 @@
 package dev.elogisss.majoscrobbler.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,12 +10,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CheckableDropdownMenuItem
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -81,6 +85,11 @@ fun <T> PeriodDropdown(
         ButtonDefaults.iconSizeFor(containerHeight)
     }
     val boxModifier = if (compact) modifier else modifier.fillMaxWidth()
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "periodArrowRotation",
+    )
 
     Box(modifier = boxModifier) {
         FilledTonalButton(
@@ -118,35 +127,50 @@ fun <T> PeriodDropdown(
             Icon(
                 imageVector = Icons.Filled.ArrowDropDown,
                 contentDescription = null,
-                modifier = Modifier.size(trailingIconSize),
+                modifier = Modifier
+                    .size(trailingIconSize)
+                    .rotate(arrowRotation),
             )
         }
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            options.forEach { option ->
-                val isSelected = option.value == current.value
-                DropdownMenuItem(
-                    text = { Text(option.label) },
-                    leadingIcon = {
-                        Icon(imageVector = option.icon, contentDescription = null)
-                    },
-                    trailingIcon = if (isSelected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = selectedDescription,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(option.value)
-                    },
-                )
+            DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
+                options.forEachIndexed { index, option ->
+                    val isSelected = option.value == current.value
+                    CheckableDropdownMenuItem(
+                        checked = isSelected,
+                        onCheckedChange = {
+                            expanded = false
+                            onSelect(option.value)
+                        },
+                        text = { Text(option.label) },
+                        shapes = MenuDefaults.itemShape(
+                            index = index,
+                            count = options.size,
+                        ),
+                        leadingIcon = {
+                            Icon(imageVector = option.icon, contentDescription = null)
+                        },
+                        trailingContent = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = selectedDescription,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        colors = MenuDefaults.selectableItemColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedTrailingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    )
+                }
             }
         }
     }

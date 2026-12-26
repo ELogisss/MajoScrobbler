@@ -1,5 +1,6 @@
 package dev.elogisss.majoscrobbler.ui.admin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -26,7 +28,6 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
@@ -49,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -56,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +69,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -74,10 +79,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.maloja.SearchTrack
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.AppSnackbarEffect
+import dev.elogisss.majoscrobbler.ui.components.AppSnackbarHost
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.SearchField
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
@@ -111,7 +119,7 @@ import java.util.Locale
 )
 @Composable
 fun ManualScrobbleScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     viewModel: ManualScrobbleViewModel = viewModel(),
 ) {
@@ -119,6 +127,7 @@ fun ManualScrobbleScreen(
     val bottomInset = LocalBottomBarInset.current
     val buttonHeight = ButtonDefaults.MinHeight
     val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
     val configuration = LocalConfiguration.current
     val locale = remember(configuration) {
         configuration.locales[0]?.takeIf { it.toLanguageTag().startsWith("es") }
@@ -128,13 +137,25 @@ fun ManualScrobbleScreen(
     val dateTime = remember(state.customDateTime) {
         parseManualDateTime(state.customDateTime) ?: LocalDateTime.now()
     }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val messageText = state.message?.let { manualScrobbleMessageText(it) }
-    LaunchedEffect(messageText) {
-        if (messageText != null) {
-            snackbarHostState.showSnackbar(messageText)
-            viewModel.clearMessage()
+    AppSnackbarEffect(
+        message = messageText,
+        hostState = snackbarHostState,
+        onShown = viewModel::clearMessage,
+    )
+    BackHandler(enabled = state.searchQuery.isNotBlank()) {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        viewModel.onSearchQueryChange("")
+    }
+    val searchHasOutcome = state.searchSection?.let { it.data != null || it.error != null } == true
+    LaunchedEffect(searchHasOutcome) {
+        if (searchHasOutcome) {
+            listState.animateScrollToItem(5)
         }
     }
 
@@ -147,6 +168,7 @@ fun ManualScrobbleScreen(
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 24.dp,
@@ -352,6 +374,7 @@ fun ManualScrobbleScreen(
                                                 stringResource(R.string.manual_scrobble_submit),
                                             )
                                         },
+                                        enabled = !state.busy,
                                         onClick = {
                                             viewModel.scrobble()
                                             menuState.dismiss()
@@ -399,6 +422,7 @@ fun ManualScrobbleScreen(
                                                 stringResource(R.string.manual_scrobble_repeat),
                                             )
                                         },
+                                        enabled = state.lastDraft != null && !state.busy,
                                         onClick = {
                                             viewModel.repeatLast()
                                             menuState.dismiss()
@@ -413,21 +437,15 @@ fun ManualScrobbleScreen(
                         SectionLabel(stringResource(R.string.manual_scrobble_section_search))
                     }
                     item(key = "search_field") {
-                        OutlinedTextField(
-                            value = state.searchQuery,
-                            onValueChange = viewModel::onSearchQueryChange,
+                        SearchField(
+                            query = state.searchQuery,
+                            onQueryChange = viewModel::onSearchQueryChange,
+                            placeholder = stringResource(
+                                R.string.manual_scrobble_search_placeholder,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            placeholder = {
-                                Text(
-                                    stringResource(R.string.manual_scrobble_search_placeholder),
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Filled.Search,
-                                    contentDescription = null,
-                                )
+                            onSearch = {
+                                viewModel.onSearchQueryChange(state.searchQuery)
                             },
                         )
                     }
@@ -466,26 +484,33 @@ fun ManualScrobbleScreen(
                                     }
                                 } else {
                                     item(key = "search_results") {
-                                        SearchTrackGroup(
-                                            tracks = tracks,
-                                            busy = state.busy,
-                                            onScrobble = viewModel::scrobbleSearchTrack,
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .animateItem(
+                                                    fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                                    placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                                    fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                                ),
+                                        ) {
+                                            SearchTrackGroup(
+                                                tracks = tracks,
+                                                busy = state.busy,
+                                                onScrobble = { track ->
+                                                    focusManager.clearFocus()
+                                                    keyboard?.hide()
+                                                    viewModel.scrobbleSearchTrack(track)
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-                SnackbarHost(
+                AppSnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            bottom = 16.dp + bottomInset,
-                        ),
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
         }
@@ -511,12 +536,16 @@ fun ManualScrobbleScreen(
                         }
                         showDatePicker = false
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(stringResource(R.string.manual_scrobble_pick_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
+                TextButton(
+                    onClick = { showDatePicker = false },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text(stringResource(R.string.manual_scrobble_pick_cancel))
                 }
             },
@@ -531,8 +560,9 @@ fun ManualScrobbleScreen(
             initialMinute = dateTime.minute,
             is24Hour = true,
         )
-        AlertDialog(
+        TimePickerDialog(
             onDismissRequest = { showTimePicker = false },
+            title = { Text(stringResource(R.string.manual_scrobble_custom_time_label)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -541,19 +571,22 @@ fun ManualScrobbleScreen(
                         )
                         showTimePicker = false
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(stringResource(R.string.manual_scrobble_pick_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) {
+                TextButton(
+                    onClick = { showTimePicker = false },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text(stringResource(R.string.manual_scrobble_pick_cancel))
                 }
             },
-            text = {
-                TimePicker(state = timePickerState)
-            },
-        )
+        ) {
+            TimePicker(state = timePickerState)
+        }
     }
 }
 

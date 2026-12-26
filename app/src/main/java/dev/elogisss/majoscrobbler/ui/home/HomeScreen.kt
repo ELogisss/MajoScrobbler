@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -525,72 +526,76 @@ internal fun ScrobbleCountsCard(
     onOpenHistory: (ChartPeriod) -> Unit,
 ) {
     TonalCard {
-        ButtonGroup(
-            modifier = Modifier.fillMaxWidth(),
-            overflowIndicator = { state ->
-                ButtonGroupDefaults.OverflowIndicator(state)
-            },
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val periods = ChartPeriod.entries
-            val groupScope = this
-            periods.forEachIndexed { index, period ->
-                customItem(
-                    buttonGroupContent = {
-                        val shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            periods.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        }
-                        ToggleButton(
-                            checked = false,
-                            onCheckedChange = { onOpenHistory(period) },
-                            shapes = shapes,
-                            modifier = with(groupScope) {
-                                Modifier.weight(1f)
-                            }.heightIn(min = ButtonDefaults.MinHeight),
-                            contentPadding = PaddingValues(
-                                horizontal = 0.dp,
-                                vertical = 4.dp,
-                            ),
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = stringResource(period.labelRes()),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        letterSpacing = 0.sp,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                                Text(
-                                    text = counts[period]?.toString() ?: "—",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            ButtonGroup(
+                modifier = Modifier.fillMaxWidth(),
+                overflowIndicator = { state ->
+                    ButtonGroupDefaults.OverflowIndicator(state)
+                },
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val periods = ChartPeriod.entries
+                val groupScope = this
+                periods.forEachIndexed { index, period ->
+                    customItem(
+                        buttonGroupContent = {
+                            val toggleShapes = when (index) {
+                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                periods.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                             }
-                        }
-                    },
-                    menuContent = { state ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(stringResource(period.labelRes())) },
-                            onClick = {
-                                onOpenHistory(period)
-                                state.dismiss()
-                            },
-                        )
-                    },
+                            FilledTonalButton(
+                                onClick = { onOpenHistory(period) },
+                                shapes = ButtonShapes(
+                                    shape = toggleShapes.shape,
+                                    pressedShape = toggleShapes.pressedShape,
+                                ),
+                                modifier = with(groupScope) {
+                                    Modifier.weight(1f)
+                                }.heightIn(min = ButtonDefaults.MinHeight),
+                                contentPadding = PaddingValues(
+                                    horizontal = 0.dp,
+                                    vertical = 4.dp,
+                                ),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = stringResource(period.labelRes()),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            letterSpacing = 0.sp,
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                    Text(
+                                        text = counts[period]?.toString() ?: "—",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        },
+                        menuContent = { state ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(period.labelRes())) },
+                                onClick = {
+                                    onOpenHistory(period)
+                                    state.dismiss()
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+            if (loading && counts.isEmpty()) {
+                LoadingIndicator(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(24.dp),
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
-        }
-        if (loading && counts.isEmpty()) {
-            LoadingIndicator(
-                modifier = Modifier.size(24.dp),
-                color = MaterialTheme.colorScheme.primary,
-            )
         }
     }
 }

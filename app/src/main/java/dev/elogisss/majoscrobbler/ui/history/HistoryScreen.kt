@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -42,6 +41,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +63,7 @@ import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
 import dev.elogisss.majoscrobbler.ui.components.FilterSearchField
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
@@ -121,7 +124,7 @@ fun HistoryScreen(
     val visibleScrobbles = state.visibleScrobbles
     val haptics = rememberAppHaptics()
     val bottomInset = LocalBottomBarInset.current
-    var pendingDelete by remember { mutableStateOf<Scrobble?>(null) }
+    var pendingDeleteKey by rememberSaveable { mutableStateOf<String?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
     }
@@ -135,6 +138,7 @@ fun HistoryScreen(
     }
 
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     val hasRows = visibleScrobbles.isNotEmpty()
     LaunchedEffect(listState, hasRows) {
         if (!hasRows) return@LaunchedEffect
@@ -284,7 +288,10 @@ fun HistoryScreen(
                                 onQueryChange = viewModel::onSearchQueryChange,
                                 filter = state.filter,
                                 onClearFilter = viewModel::clearFilter,
-                                onSelectSuggestion = viewModel::applyFilter,
+                                onSelectSuggestion = { filter ->
+                                    viewModel.applyFilter(filter)
+                                    coroutineScope.launch { listState.scrollToItem(0) }
+                                },
                                 searchSection = state.searchSection,
                                 placeholder = stringResource(R.string.history_search_label),
                                 onRetry = { viewModel.onSearchQueryChange(state.searchQuery) },
@@ -430,7 +437,7 @@ fun HistoryScreen(
                                     onClick = {
                                         onOpenTrack(scrobble.track.artists, scrobble.track.title)
                                     },
-                                    onDelete = { pendingDelete = scrobble },
+                                    onDelete = { pendingDeleteKey = scrobble.stableKey() },
                                 )
                             }
                             item(key = "footer") {
@@ -448,40 +455,29 @@ fun HistoryScreen(
         }
     }
 
+    val pendingDelete = pendingDeleteKey?.let { key ->
+        state.scrobbles.firstOrNull { it.stableKey() == key }
+            ?: visibleScrobbles.firstOrNull { it.stableKey() == key }
+    }
     pendingDelete?.let { scrobble ->
         val title = scrobble.track.title.ifBlank { "—" }
         val artists = scrobble.track.artists.joinToString(", ").ifBlank { "—" }
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-            title = { Text(stringResource(R.string.history_delete_confirm_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.history_delete_confirm_message,
-                        title,
-                        artists,
-                    ),
-                )
+        ConfirmDialog(
+            onDismissRequest = { pendingDeleteKey = null },
+            title = stringResource(R.string.history_delete_confirm_title),
+            message = stringResource(
+                R.string.history_delete_confirm_message,
+                title,
+                artists,
+            ),
+            confirmLabel = stringResource(R.string.history_delete_confirm),
+            dismissLabel = stringResource(R.string.history_delete_cancel),
+            onConfirm = {
+                pendingDeleteKey = null
+                viewModel.deleteScrobble(scrobble)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDelete = null
-                        viewModel.deleteScrobble(scrobble)
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Text(stringResource(R.string.history_delete_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
-                    Text(stringResource(R.string.history_delete_cancel))
-                }
-            },
+            icon = Icons.Filled.Delete,
+            destructive = true,
         )
     }
 }

@@ -1,26 +1,56 @@
 package dev.elogisss.majoscrobbler.ui.components
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -108,44 +138,119 @@ fun entityFilterDescription(filter: EntityFilter): String = when (filter) {
     )
 }
 
-/** Chip de filtro activo con X para quitar; se muestra dentro del buscador. */
+/** Chip de filtro activo: sin onClear es solo informativo; con onClear solo la X borra. */
 @Composable
 fun ActiveFilterChip(
     filter: EntityFilter,
     modifier: Modifier = Modifier,
     onClear: (() -> Unit)? = null,
 ) {
-    InputChip(
-        selected = false,
-        onClick = { onClear?.invoke() },
-        label = {
+    Surface(
+        modifier = modifier.widthIn(max = 280.dp),
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.height(32.dp),
+        ) {
             Text(
                 text = entityFilterDescription(filter),
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(start = 12.dp, end = if (onClear == null) 12.dp else 0.dp),
             )
-        },
-        trailingIcon = if (onClear != null) {
-            {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.history_filter_clear),
-                )
+            if (onClear != null) {
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.history_filter_clear),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
-        } else {
-            null
-        },
-        modifier = modifier.widthIn(max = 280.dp),
-    )
+        }
+    }
+}
+
+/** Campo de búsqueda común para Historial, Charts, Búsqueda global y Scrobble manual. */
+@Composable
+fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    filter: EntityFilter? = null,
+    onClearFilter: (() -> Unit)? = null,
+    label: String? = null,
+    onSearch: (() -> Unit)? = null,
+) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    if (filter != null) {
+        OutlinedTextField(
+            value = "",
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            leadingIcon = {
+                ActiveFilterChip(filter = filter, onClear = onClearFilter)
+            },
+            modifier = modifier.fillMaxWidth(),
+        )
+    } else {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text(placeholder) },
+            label = label?.let { { Text(it) } },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                )
+            },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.history_filter_clear),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    focusManager.clearFocus()
+                    keyboard?.hide()
+                    onSearch?.invoke()
+                },
+            ),
+            modifier = modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /**
  * Buscador de entidad compartido por Historial y Charts:
- * - Con filtro activo, el filtro se muestra como InputChip dentro del campo.
+ * - Con filtro activo, el filtro se muestra como chip dentro del campo.
  * - Sin filtro, escribe para pedir sugerencias al endpoint `/search` y elige una para
  *   aplicar el mismo filtro de entidad que abriría una ficha.
+ * - Las sugerencias se animan con motionScheme, Atrás las cierra primero y la X limpia el texto.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FilterSearchField(
     query: String,
@@ -159,48 +264,59 @@ fun FilterSearchField(
     includeTrackSuggestions: Boolean = true,
     onRetry: (() -> Unit)? = null,
 ) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val bringIntoView = remember { BringIntoViewRequester() }
+    var suggestionsDismissed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        suggestionsDismissed = false
+    }
+    val suggestionsVisible = filter == null && query.isNotBlank() && !suggestionsDismissed
+    BackHandler(enabled = suggestionsVisible) {
+        suggestionsDismissed = true
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
+    LaunchedEffect(
+        suggestionsVisible,
+        query,
+        searchSection?.loading,
+        searchSection?.data,
+        searchSection?.error,
+    ) {
+        if (suggestionsVisible) {
+            withFrameNanos { }
+            bringIntoView.bringIntoView()
+        }
+    }
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoView),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (filter != null) {
-            OutlinedTextField(
-                value = "",
-                onValueChange = {},
-                readOnly = true,
-                singleLine = true,
-                leadingIcon = {
-                    ActiveFilterChip(filter = filter, onClear = onClearFilter)
-                },
+        SearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            placeholder = placeholder,
+            filter = filter,
+            onClearFilter = onClearFilter,
+            onSearch = onRetry,
+            modifier = Modifier.onFocusChanged { focusState ->
+                if (focusState.isFocused) suggestionsDismissed = false
+            },
+        )
+        AnimatedVisibility(
+            visible = suggestionsVisible,
+            enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
+        ) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                placeholder = { Text(placeholder) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                    )
-                },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.history_filter_clear),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (query.isNotBlank()) {
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 val section = searchSection
                 when {
                     section != null && section.loading && section.data == null -> {
@@ -234,6 +350,9 @@ fun FilterSearchField(
                                         title = suggestion.title,
                                         summary = suggestion.subtitle,
                                         onClick = {
+                                            suggestionsDismissed = true
+                                            focusManager.clearFocus()
+                                            keyboard?.hide()
                                             onSelectSuggestion(suggestion.filter)
                                         },
                                     )
@@ -243,12 +362,31 @@ fun FilterSearchField(
                     }
 
                     section != null && section.error != null && onRetry != null -> {
-                        Text(
-                            text = stringResource(R.string.state_error_network_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(start = 16.dp),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.state_error_network_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f).padding(start = 16.dp),
+                            )
+                            FilledTonalButton(
+                                onClick = onRetry,
+                                modifier = Modifier.height(ButtonDefaults.MinHeight),
+                                shapes = ButtonDefaults.shapes(),
+                                contentPadding = ButtonDefaults.contentPaddingFor(
+                                    ButtonDefaults.MinHeight,
+                                ),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.retry),
+                                    style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
+                                )
+                            }
+                        }
                     }
                 }
             }

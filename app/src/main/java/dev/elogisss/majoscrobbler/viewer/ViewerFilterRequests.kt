@@ -53,6 +53,8 @@ class ViewerFilterRequests {
     fun consumeHistory(): HistoryFilterRequest? = consume(mutableHistory)
 
     fun requestClear() {
+        mutableCharts.value = null
+        mutableHistory.value = null
         mutableClear.tryEmit(Unit)
     }
 

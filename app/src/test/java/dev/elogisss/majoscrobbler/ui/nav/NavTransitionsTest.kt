@@ -2,6 +2,8 @@ package dev.elogisss.majoscrobbler.ui.nav
 
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.ui.detail.DetailRoutes
+import dev.elogisss.majoscrobbler.ui.insights.InsightsRoutes
+import dev.elogisss.majoscrobbler.ui.top.TopHistoryRoutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -181,21 +183,35 @@ class NavTransitionsTest {
     }
 
     @Test
-    fun detailEnterIsDelayedOnlyBetweenDetailRoutesWithAnimations() {
-        assertEquals(
-            NAV_FADE_DURATION_MS,
-            detailEnterDelayMillis(
-                fromRoute = DetailRoutes.ARTIST,
-                toRoute = DetailRoutes.TRACK,
-                animationsEnabled = true,
-            ),
+    fun transparentEnterIsDelayedBetweenAnyTransparentRoutesWithAnimations() {
+        val transparentPairs = listOf(
+            NavRoutes.HOME to DetailRoutes.ARTIST,
+            NavRoutes.SEARCH to DetailRoutes.TRACK,
+            TopHistoryRoutes.ROUTE to DetailRoutes.ALBUM,
+            InsightsRoutes.PULSE to DetailRoutes.ARTIST,
+            NavRoutes.ALBUMLESS_TRACKS to DetailRoutes.TRACK,
+            DetailRoutes.ARTIST to DetailRoutes.TRACK,
+            DetailRoutes.TRACK to DetailRoutes.ALBUM,
+            DetailRoutes.ALBUM to NavRoutes.HOME,
         )
+        transparentPairs.forEach { (from, to) ->
+            assertEquals(
+                "$from -> $to",
+                NAV_FADE_DURATION_MS,
+                detailEnterDelayMillis(
+                    fromRoute = from,
+                    toRoute = to,
+                    animationsEnabled = true,
+                ),
+            )
+        }
         assertEquals(
             NAV_FADE_DURATION_MS,
             detailEnterDelayMillis(
-                fromRoute = DetailRoutes.TRACK,
-                toRoute = DetailRoutes.ALBUM,
+                fromRoute = NavRoutes.HOME,
+                toRoute = DetailRoutes.ARTIST,
                 animationsEnabled = true,
+                minimalMotion = true,
             ),
         )
         assertEquals(
@@ -206,14 +222,12 @@ class NavTransitionsTest {
                 animationsEnabled = false,
             ),
         )
-        assertEquals(
-            0,
-            detailEnterDelayMillis(
-                fromRoute = NavRoutes.HOME,
-                toRoute = DetailRoutes.ARTIST,
-                animationsEnabled = true,
-            ),
-        )
+        assertTrue(routeHasTransparentBackground(NavRoutes.HOME))
+        assertTrue(routeHasTransparentBackground(NavRoutes.SEARCH))
+        assertTrue(routeHasTransparentBackground(TopHistoryRoutes.ROUTE))
+        assertTrue(routeHasTransparentBackground(InsightsRoutes.PERFORMANCE))
+        assertTrue(routeHasTransparentBackground(NavRoutes.ALBUMLESS_TRACKS))
+        assertTrue(routeHasTransparentBackground(DetailRoutes.ARTIST))
     }
 
     @Test

@@ -54,7 +54,7 @@ import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AlbumlessTracksScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onOpenTrack: (List<String>, String) -> Unit = { _, _ -> },
     onOpenSettings: (() -> Unit)? = null,
     viewModel: AlbumlessTracksViewModel = viewModel(),

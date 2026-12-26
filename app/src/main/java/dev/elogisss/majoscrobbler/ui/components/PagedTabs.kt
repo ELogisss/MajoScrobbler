@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
+import dev.elogisss.majoscrobbler.ui.nav.tabScrollAnimationSpec
 
 /** Margen lateral y ancho del degradado que oculta los cortes de las páginas al deslizar. */
 private val PagedTabsHorizontalMargin = 24.dp
@@ -88,7 +89,7 @@ fun PagedTabs(
         // currentPageOffsetFraction puede no ser cero y animateScrollToPage asienta la página.
         pagerState.animateScrollToPage(
             page = safeSelected,
-            animationSpec = motionScheme.defaultSpatialSpec(),
+            animationSpec = tabScrollAnimationSpec(),
         )
     }
 
