@@ -174,7 +174,7 @@ fun AlbumDetailScreen(
                         topweeks = data.topweeks,
                         medals = data.medals,
                         onScrobblesClick = {
-                            onOpenHistoryFiltered(HistoryFilterRequest(filter = filter))
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
                         onPositionClick = {
                             onOpenChartsFiltered(ChartsFilterRequest(entity = ChartEntity.ALBUMS))
@@ -183,7 +183,12 @@ fun AlbumDetailScreen(
                             onOpenInsights(InsightsKind.PERFORMANCE, filter, ReportStep.WEEKLY)
                         },
                     )
-                    DetailSectionHeader(stringResource(R.string.detail_top_tracks_title))
+                    DetailSectionHeader(
+                        title = stringResource(R.string.detail_top_tracks_title),
+                        onClick = {
+                            onOpenChartsFiltered(detailTopTracksChartsRequest(filter))
+                        },
+                    )
                     DetailSectionViewer(
                         section = state.extras.topTracks,
                         emptyTitle = stringResource(R.string.detail_top_tracks_title),
@@ -224,7 +229,7 @@ fun AlbumDetailScreen(
                         section = state.extras.lastScrobbles,
                         onOpenTrack = onOpenTrack,
                         onOpenHistory = {
-                            onOpenHistoryFiltered(HistoryFilterRequest(filter = filter))
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
                         onRetry = viewModel::refresh,
                     )

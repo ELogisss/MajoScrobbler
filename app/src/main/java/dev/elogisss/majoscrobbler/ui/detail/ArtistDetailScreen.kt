@@ -188,7 +188,7 @@ fun ArtistDetailScreen(
                         topweeks = data.topweeks,
                         medals = data.medals,
                         onScrobblesClick = {
-                            onOpenHistoryFiltered(HistoryFilterRequest(filter = filter))
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
                         onPositionClick = {
                             onOpenChartsFiltered(ChartsFilterRequest(entity = ChartEntity.ARTISTS))
@@ -211,7 +211,12 @@ fun ArtistDetailScreen(
                             },
                         )
                     }
-                    DetailSectionHeader(stringResource(R.string.detail_albums_title))
+                    DetailSectionHeader(
+                        title = stringResource(R.string.detail_albums_title),
+                        onClick = {
+                            onOpenChartsFiltered(detailAlbumsChartsRequest(filter))
+                        },
+                    )
                     DetailSectionViewer(
                         section = state.extras.albums,
                         emptyTitle = stringResource(R.string.detail_albums_title),
@@ -226,7 +231,12 @@ fun ArtistDetailScreen(
                             onRetryAlbumImage = viewModel::retryAlbumImage,
                         )
                     }
-                    DetailSectionHeader(stringResource(R.string.detail_top_tracks_title))
+                    DetailSectionHeader(
+                        title = stringResource(R.string.detail_top_tracks_title),
+                        onClick = {
+                            onOpenChartsFiltered(detailTopTracksChartsRequest(filter))
+                        },
+                    )
                     DetailSectionViewer(
                         section = state.extras.topTracks,
                         emptyTitle = stringResource(R.string.detail_top_tracks_title),
@@ -267,7 +277,7 @@ fun ArtistDetailScreen(
                         section = state.extras.lastScrobbles,
                         onOpenTrack = onOpenTrack,
                         onOpenHistory = {
-                            onOpenHistoryFiltered(HistoryFilterRequest(filter = filter))
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
                         onRetry = { startRefresh(false) },
                     )

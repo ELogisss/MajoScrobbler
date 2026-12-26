@@ -20,6 +20,7 @@ import dev.elogisss.majoscrobbler.security.AdminEntityService
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.withCached
 import dev.elogisss.majoscrobbler.ui.viewer.withResult
+import dev.elogisss.majoscrobbler.viewer.CachedValue
 import dev.elogisss.majoscrobbler.viewer.ChartQuery
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
@@ -68,6 +69,76 @@ data class DetailUiState<T>(
     val extras: DetailExtrasState = DetailExtrasState(),
 )
 
+/** Fuente de las secciones extra de una ficha, inyectable en tests. */
+internal interface DetailExtrasRepository {
+    suspend fun chartAlbums(
+        query: ChartQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ChartsAlbumsResponse>) -> Unit,
+    ): ViewerResult<ChartsAlbumsResponse>
+
+    suspend fun chartTracks(
+        query: ChartQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ChartsTracksResponse>) -> Unit,
+    ): ViewerResult<ChartsTracksResponse>
+
+    suspend fun pulse(
+        query: PulseQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<PulseResponse>) -> Unit,
+    ): ViewerResult<PulseResponse>
+
+    suspend fun performance(
+        query: PerformanceQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<PerformanceResponse>) -> Unit,
+    ): ViewerResult<PerformanceResponse>
+
+    suspend fun scrobbles(
+        query: ScrobblesQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ScrobblesResponse>) -> Unit,
+    ): ViewerResult<ScrobblesResponse>
+}
+
+private class ViewerDetailExtrasRepository(
+    private val repository: ViewerRepository,
+) : DetailExtrasRepository {
+    override suspend fun chartAlbums(
+        query: ChartQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ChartsAlbumsResponse>) -> Unit,
+    ): ViewerResult<ChartsAlbumsResponse> =
+        repository.chartAlbums(query, forceRefresh, onCached)
+
+    override suspend fun chartTracks(
+        query: ChartQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ChartsTracksResponse>) -> Unit,
+    ): ViewerResult<ChartsTracksResponse> =
+        repository.chartTracks(query, forceRefresh, onCached)
+
+    override suspend fun pulse(
+        query: PulseQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<PulseResponse>) -> Unit,
+    ): ViewerResult<PulseResponse> = repository.pulse(query, forceRefresh, onCached)
+
+    override suspend fun performance(
+        query: PerformanceQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<PerformanceResponse>) -> Unit,
+    ): ViewerResult<PerformanceResponse> =
+        repository.performance(query, forceRefresh, onCached)
+
+    override suspend fun scrobbles(
+        query: ScrobblesQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ScrobblesResponse>) -> Unit,
+    ): ViewerResult<ScrobblesResponse> = repository.scrobbles(query, forceRefresh, onCached)
+}
+
 /**
  * Carga en paralelo las secciones extra de una ficha y aísla sus errores por sección.
  *
@@ -76,9 +147,9 @@ data class DetailUiState<T>(
  * generaciones impiden que respuestas antiguas pisen el estado tras un refresco o cambio de
  * periodo. Las imágenes de portada se resuelven después de cada lista y se reintentan por id.
  */
-private class DetailExtrasLoader(
+internal class DetailExtrasLoader(
     private val scope: CoroutineScope,
-    private val repository: ViewerRepository,
+    private val repository: DetailExtrasRepository,
     private val imageRepository: ViewerImageRepository,
     private val isArtist: Boolean,
     private val supportsAlbums: Boolean,
@@ -408,14 +479,26 @@ private fun ImageResolution.toImageState(): DetailImageState = when (this) {
 
 private fun AdminEntityService.available(): Boolean = isAvailable()
 
-class ArtistDetailViewModel(
+class ArtistDetailViewModel internal constructor(
     application: Application,
     savedStateHandle: SavedStateHandle,
+    private val repository: ViewerRepository,
+    private val imageRepository: ViewerImageRepository,
+    private val entityAdmin: AdminEntityService,
+    extrasRepository: DetailExtrasRepository = ViewerDetailExtrasRepository(repository),
+    private val today: () -> LocalDate = { LocalDate.now() },
+    private val cacheInvalidator: suspend () -> Unit = {
+        (application as MajoScrobblerApp).container.viewerCache.invalidateData()
+    },
 ) : AndroidViewModel(application) {
-    private val container = (application as MajoScrobblerApp).container
-    private val repository = container.viewerRepository
-    private val imageRepository = container.viewerImageRepository
-    private val entityAdmin = container.adminEntityService
+    constructor(application: Application, savedStateHandle: SavedStateHandle) : this(
+        application = application,
+        savedStateHandle = savedStateHandle,
+        repository = (application as MajoScrobblerApp).container.viewerRepository,
+        imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
+        entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
+    )
+
     private var artist: String = savedStateHandle.get<String>("artist").orEmpty()
 
     private val _uiState = MutableStateFlow(DetailUiState<ArtistInfo>())
@@ -423,7 +506,7 @@ class ArtistDetailViewModel(
 
     private val extrasLoader = DetailExtrasLoader(
         scope = viewModelScope,
-        repository = repository,
+        repository = extrasRepository,
         imageRepository = imageRepository,
         isArtist = true,
         supportsAlbums = true,
@@ -431,6 +514,7 @@ class ArtistDetailViewModel(
         filter = { EntityFilter.Artist(artist) },
         read = { _uiState.value.extras },
         write = { transform -> _uiState.update { it.copy(extras = transform(it.extras)) } },
+        today = today,
     )
 
     private var imageJob: Job? = null
@@ -484,7 +568,7 @@ class ArtistDetailViewModel(
             _uiState.update { it.copy(adminBusy = true, adminMessage = null) }
             val outcome = entityAdmin.editArtist(id, name).toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
                 artist = name
                 currentImageId = null
                 load(forceRefresh = true)
@@ -527,7 +611,7 @@ class ArtistDetailViewModel(
                 .mergeArtists(targetId = targetId, sourceIds = listOf(sourceId))
                 .toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
             }
             _uiState.update {
                 it.copy(
@@ -588,14 +672,26 @@ class ArtistDetailViewModel(
     }
 }
 
-class TrackDetailViewModel(
+class TrackDetailViewModel internal constructor(
     application: Application,
     savedStateHandle: SavedStateHandle,
+    private val repository: ViewerRepository,
+    private val imageRepository: ViewerImageRepository,
+    private val entityAdmin: AdminEntityService,
+    extrasRepository: DetailExtrasRepository = ViewerDetailExtrasRepository(repository),
+    private val today: () -> LocalDate = { LocalDate.now() },
+    private val cacheInvalidator: suspend () -> Unit = {
+        (application as MajoScrobblerApp).container.viewerCache.invalidateData()
+    },
 ) : AndroidViewModel(application) {
-    private val container = (application as MajoScrobblerApp).container
-    private val repository = container.viewerRepository
-    private val imageRepository = container.viewerImageRepository
-    private val entityAdmin = container.adminEntityService
+    constructor(application: Application, savedStateHandle: SavedStateHandle) : this(
+        application = application,
+        savedStateHandle = savedStateHandle,
+        repository = (application as MajoScrobblerApp).container.viewerRepository,
+        imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
+        entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
+    )
+
     private var artists: List<String> =
         DetailRoutes.parseArtists(savedStateHandle.get<String>("artists").orEmpty())
     private var title: String = savedStateHandle.get<String>("title").orEmpty()
@@ -612,7 +708,7 @@ class TrackDetailViewModel(
 
     private val extrasLoader = DetailExtrasLoader(
         scope = viewModelScope,
-        repository = repository,
+        repository = extrasRepository,
         imageRepository = imageRepository,
         isArtist = false,
         supportsAlbums = false,
@@ -620,6 +716,7 @@ class TrackDetailViewModel(
         filter = { EntityFilter.Track(artists = artists, title = title) },
         read = { _uiState.value.extras },
         write = { transform -> _uiState.update { it.copy(extras = transform(it.extras)) } },
+        today = today,
     )
 
     private var imageJob: Job? = null
@@ -665,7 +762,7 @@ class TrackDetailViewModel(
             _uiState.update { it.copy(adminBusy = true, adminMessage = null) }
             val outcome = entityAdmin.editTrack(id, updated).toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
                 title = updated
                 currentImageId = null
                 load(forceRefresh = true)
@@ -713,7 +810,7 @@ class TrackDetailViewModel(
                 .mergeTracks(targetId = targetId, sourceIds = listOf(sourceId))
                 .toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
             }
             _uiState.update {
                 it.copy(
@@ -775,14 +872,26 @@ class TrackDetailViewModel(
     }
 }
 
-class AlbumDetailViewModel(
+class AlbumDetailViewModel internal constructor(
     application: Application,
     savedStateHandle: SavedStateHandle,
+    private val repository: ViewerRepository,
+    private val imageRepository: ViewerImageRepository,
+    private val entityAdmin: AdminEntityService,
+    extrasRepository: DetailExtrasRepository = ViewerDetailExtrasRepository(repository),
+    private val today: () -> LocalDate = { LocalDate.now() },
+    private val cacheInvalidator: suspend () -> Unit = {
+        (application as MajoScrobblerApp).container.viewerCache.invalidateData()
+    },
 ) : AndroidViewModel(application) {
-    private val container = (application as MajoScrobblerApp).container
-    private val repository = container.viewerRepository
-    private val imageRepository = container.viewerImageRepository
-    private val entityAdmin = container.adminEntityService
+    constructor(application: Application, savedStateHandle: SavedStateHandle) : this(
+        application = application,
+        savedStateHandle = savedStateHandle,
+        repository = (application as MajoScrobblerApp).container.viewerRepository,
+        imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
+        entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
+    )
+
     private var albumArtists: List<String> =
         DetailRoutes.parseArtists(savedStateHandle.get<String>("albumArtists").orEmpty())
     private var albumTitle: String = savedStateHandle.get<String>("albumTitle").orEmpty()
@@ -799,7 +908,7 @@ class AlbumDetailViewModel(
 
     private val extrasLoader = DetailExtrasLoader(
         scope = viewModelScope,
-        repository = repository,
+        repository = extrasRepository,
         imageRepository = imageRepository,
         isArtist = false,
         supportsAlbums = false,
@@ -807,6 +916,7 @@ class AlbumDetailViewModel(
         filter = { EntityFilter.Album(artists = albumArtists, title = albumTitle) },
         read = { _uiState.value.extras },
         write = { transform -> _uiState.update { it.copy(extras = transform(it.extras)) } },
+        today = today,
     )
 
     private var imageJob: Job? = null
@@ -856,7 +966,7 @@ class AlbumDetailViewModel(
             _uiState.update { it.copy(adminBusy = true, adminMessage = null) }
             val outcome = entityAdmin.editAlbum(id, updated).toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
                 albumTitle = updated
                 currentImageId = null
                 load(forceRefresh = true)
@@ -904,7 +1014,7 @@ class AlbumDetailViewModel(
                 .mergeAlbums(targetId = targetId, sourceIds = listOf(sourceId))
                 .toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
             }
             _uiState.update {
                 it.copy(

@@ -3,8 +3,12 @@ package dev.elogisss.majoscrobbler.ui.detail
 import dev.elogisss.majoscrobbler.maloja.PerformancePoint
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.RangeInfo
+import dev.elogisss.majoscrobbler.viewer.ChartEntity
 import dev.elogisss.majoscrobbler.viewer.ChartQuery
+import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
+import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
+import dev.elogisss.majoscrobbler.viewer.HistoryRange
 import dev.elogisss.majoscrobbler.viewer.PerformanceQuery
 import dev.elogisss.majoscrobbler.viewer.PulseQuery
 import dev.elogisss.majoscrobbler.viewer.ReportStep
@@ -143,6 +147,32 @@ class DetailExtrasLogicTest {
         assertEquals("year", yearQueries.pulse.step)
         assertEquals(4, DetailInsightsPeriod.entries.size)
         assertTrue(DetailInsightsPeriod.entries.all { it.labelRes != 0 })
+    }
+
+    @Test
+    fun detailSectionLinksCarryEntityFilterAndAllTimeHistoryRange() {
+        val artist = EntityFilter.Artist("Sigur Rós")
+        val album = EntityFilter.Album(listOf("Artist A"), "Album Name")
+        val track = EntityFilter.Track(listOf("Artist A"), "Track Name")
+
+        assertEquals(
+            ChartsFilterRequest(ChartEntity.ALBUMS, artist),
+            detailAlbumsChartsRequest(artist),
+        )
+        assertEquals(
+            ChartsFilterRequest(ChartEntity.TRACKS, artist),
+            detailTopTracksChartsRequest(artist),
+        )
+        assertEquals(
+            ChartsFilterRequest(ChartEntity.TRACKS, album),
+            detailTopTracksChartsRequest(album),
+        )
+        for (filter in listOf(artist, album, track)) {
+            assertEquals(
+                HistoryFilterRequest(range = HistoryRange.allTime(), filter = filter),
+                detailHistoryFilterRequest(filter),
+            )
+        }
     }
 
     @Test

@@ -603,6 +603,33 @@ class HistoryViewModelTest {
     }
 
     @Test
+    fun allTimeFilterRequestResetsStaleHistoryRange() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val requests = MutableStateFlow<HistoryFilterRequest?>(null)
+        val viewModel = ViewModelFixture().create(
+            filterRequests = requests,
+            consumeFilterRequest = { requests.value = null },
+            today = fixedToday,
+        )
+        advanceUntilIdle()
+        viewModel.selectPeriod(HistoryPeriod.DAY)
+        advanceUntilIdle()
+        assertEquals(HistoryPeriod.DAY, viewModel.uiState.value.range.period)
+
+        requests.value = HistoryFilterRequest(
+            range = HistoryRange.allTime(),
+            filter = EntityFilter.Artist("X"),
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(HistoryRange.allTime(), state.range)
+        assertEquals(EntityFilter.Artist("X"), state.filter)
+        assertNull(gateway.requests.last().inRange)
+        assertNull(gateway.countRequests.last().inRange)
+    }
+
+    @Test
     fun artistFilterSupportsAssociatedToggleAndClearsFilter() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val requests = MutableStateFlow<HistoryFilterRequest?>(null)

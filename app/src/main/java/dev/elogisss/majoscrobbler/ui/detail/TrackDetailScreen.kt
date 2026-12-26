@@ -193,7 +193,7 @@ fun TrackDetailScreen(
                         topweeks = data.topweeks,
                         medals = data.medals,
                         onScrobblesClick = {
-                            onOpenHistoryFiltered(HistoryFilterRequest(filter = filter))
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
                         onPositionClick = {
                             onOpenChartsFiltered(ChartsFilterRequest(entity = ChartEntity.TRACKS))
@@ -227,7 +227,7 @@ fun TrackDetailScreen(
                         section = state.extras.lastScrobbles,
                         onOpenTrack = onOpenTrack,
                         onOpenHistory = {
-                            onOpenHistoryFiltered(HistoryFilterRequest(filter = filter))
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
                         onRetry = viewModel::refresh,
                     )

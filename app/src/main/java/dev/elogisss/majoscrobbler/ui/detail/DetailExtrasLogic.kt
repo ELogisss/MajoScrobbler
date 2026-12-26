@@ -5,8 +5,12 @@ import dev.elogisss.majoscrobbler.maloja.PerformancePoint
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.ui.insights.InsightsRow
 import dev.elogisss.majoscrobbler.ui.insights.performanceRows
+import dev.elogisss.majoscrobbler.viewer.ChartEntity
 import dev.elogisss.majoscrobbler.viewer.ChartQuery
+import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
+import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
+import dev.elogisss.majoscrobbler.viewer.HistoryRange
 import dev.elogisss.majoscrobbler.viewer.PerformanceQuery
 import dev.elogisss.majoscrobbler.viewer.PulseQuery
 import dev.elogisss.majoscrobbler.viewer.ReportStep
@@ -89,3 +93,20 @@ fun latestWidgetPoints(points: List<PulsePoint>, limit: Int = 12): List<PulsePoi
 /** Filas de Performance de los últimos 12 periodos con la fórmula compartida de Insights. */
 fun performanceWidgetRows(points: List<PerformancePoint>): List<InsightsRow> =
     performanceRows(points.takeLast(12))
+
+/** Petición de Charts filtrado para la lista completa de álbumes de un artista. */
+fun detailAlbumsChartsRequest(filter: EntityFilter): ChartsFilterRequest =
+    ChartsFilterRequest(entity = ChartEntity.ALBUMS, filter = filter)
+
+/** Petición de Charts filtrado para la lista completa de Top Tracks de artista o álbum. */
+fun detailTopTracksChartsRequest(filter: EntityFilter): ChartsFilterRequest =
+    ChartsFilterRequest(entity = ChartEntity.TRACKS, filter = filter)
+
+/**
+ * Petición de Historial filtrado para las cifras y scrobbles recientes de una ficha.
+ *
+ * Fija `range = allTime()` para abrir todo el historial de la entidad, como la web, en lugar de
+ * heredar el último periodo que tuviera seleccionado el Historial.
+ */
+fun detailHistoryFilterRequest(filter: EntityFilter): HistoryFilterRequest =
+    HistoryFilterRequest(range = HistoryRange.allTime(), filter = filter)
