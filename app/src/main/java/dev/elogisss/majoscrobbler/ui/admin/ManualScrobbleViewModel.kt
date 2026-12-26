@@ -151,6 +151,10 @@ class ManualScrobbleViewModel internal constructor(
         }
     }
 
+    fun removeArtistAt(index: Int) {
+        _uiState.update { it.copy(artists = removeChipAt(it.artists, index)) }
+    }
+
     fun removeLastArtist() {
         _uiState.update { it.copy(artists = removeLastChip(it.artists)) }
     }
@@ -176,6 +180,10 @@ class ManualScrobbleViewModel internal constructor(
                 state.copy(albumArtists = updated, albumArtistInput = "")
             }
         }
+    }
+
+    fun removeAlbumArtistAt(index: Int) {
+        _uiState.update { it.copy(albumArtists = removeChipAt(it.albumArtists, index)) }
     }
 
     fun removeLastAlbumArtist() {

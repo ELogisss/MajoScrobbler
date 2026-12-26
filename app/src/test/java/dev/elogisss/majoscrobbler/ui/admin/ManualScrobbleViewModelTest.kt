@@ -139,6 +139,32 @@ class ManualScrobbleViewModelTest {
     }
 
     @Test
+    fun indexedRemovalDeletesSpecificArtistAndAlbumArtistChip() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = viewModel()
+        listOf("Ado", "Tokyo", "Yoasobi").forEach {
+            viewModel.onArtistInputChange(it)
+            viewModel.addArtist()
+        }
+        listOf("AA", "BB", "CC").forEach {
+            viewModel.onAlbumArtistInputChange(it)
+            viewModel.addAlbumArtist()
+        }
+
+        viewModel.removeArtistAt(0)
+        assertEquals(listOf("Tokyo", "Yoasobi"), viewModel.uiState.value.artists)
+        viewModel.removeArtistAt(1)
+        assertEquals(listOf("Tokyo"), viewModel.uiState.value.artists)
+
+        viewModel.removeAlbumArtistAt(1)
+        assertEquals(listOf("AA", "CC"), viewModel.uiState.value.albumArtists)
+        viewModel.removeAlbumArtistAt(0)
+        assertEquals(listOf("CC"), viewModel.uiState.value.albumArtists)
+        viewModel.removeAlbumArtistAt(0)
+        assertEquals(emptyList<String>(), viewModel.uiState.value.albumArtists)
+    }
+
+    @Test
     fun repeatLastRestoresFormFields() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = viewModel(submit = { ManualScrobbleSubmitResult.Success("ok") })

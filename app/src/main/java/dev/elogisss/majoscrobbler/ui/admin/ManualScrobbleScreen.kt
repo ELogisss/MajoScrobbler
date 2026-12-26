@@ -125,7 +125,7 @@ fun ManualScrobbleScreen(
                                 input = state.artistInput,
                                 onInputChange = viewModel::onArtistInputChange,
                                 onAdd = viewModel::addArtist,
-                                onRemove = viewModel::removeLastArtist,
+                                onRemove = viewModel::removeArtistAt,
                             )
                             OutlinedTextField(
                                 value = state.title,
@@ -140,7 +140,7 @@ fun ManualScrobbleScreen(
                                 input = state.albumArtistInput,
                                 onInputChange = viewModel::onAlbumArtistInputChange,
                                 onAdd = viewModel::addAlbumArtist,
-                                onRemove = viewModel::removeLastAlbumArtist,
+                                onRemove = viewModel::removeAlbumArtistAt,
                             )
                             OutlinedTextField(
                                 value = state.album,
@@ -343,7 +343,7 @@ private fun ChipField(
     input: String,
     onInputChange: (String) -> Unit,
     onAdd: () -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (Int) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (chips.isNotEmpty()) {
@@ -352,10 +352,10 @@ private fun ChipField(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                chips.forEach { chip ->
+                chips.forEachIndexed { index, chip ->
                     InputChip(
                         selected = false,
-                        onClick = onRemove,
+                        onClick = { onRemove(index) },
                         label = { Text(chip) },
                         trailingIcon = {
                             Icon(

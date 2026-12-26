@@ -20,6 +20,16 @@ class ManualScrobbleLogicTest {
     }
 
     @Test
+    fun removeChipAtRemovesFirstMiddleAndLastOnly() {
+        val chips = listOf("Ado", "Tokyo", "Yoasobi")
+        assertEquals(listOf("Tokyo", "Yoasobi"), removeChipAt(chips, 0))
+        assertEquals(listOf("Ado", "Yoasobi"), removeChipAt(chips, 1))
+        assertEquals(listOf("Ado", "Tokyo"), removeChipAt(chips, 2))
+        assertEquals(chips, removeChipAt(chips, 3))
+        assertEquals(chips, removeChipAt(chips, -1))
+    }
+
+    @Test
     fun parseManualTimeAcceptsValidFormatAndRejectsInvalid() {
         val zone = ZoneId.of("UTC")
         val expected = LocalDateTime.of(2026, 12, 25, 13, 45).atZone(zone).toEpochSecond()

@@ -24,6 +24,12 @@ fun addChip(list: List<String>, input: String): List<String> {
     return if (values.isEmpty()) list else list + values
 }
 
+/** Quita el chip en [index]; si no existe, devuelve la lista intacta. */
+fun removeChipAt(list: List<String>, index: Int): List<String> {
+    if (index !in list.indices) return list
+    return list.filterIndexed { current, _ -> current != index }
+}
+
 /** Quita el último chip de la lista. */
 fun removeLastChip(list: List<String>): List<String> = list.dropLast(1)
 
