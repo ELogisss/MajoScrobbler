@@ -204,6 +204,7 @@ fun ChartsScreen(
                                     ),
                                     selectedIndex = state.entity.ordinal,
                                     onSelect = { index -> viewModel.selectEntity(ChartEntity.entries[index]) },
+                                    compact = true,
                                 )
                                 if (state.entity == ChartEntity.ARTISTS) {
                                     OptionToggleGroup(

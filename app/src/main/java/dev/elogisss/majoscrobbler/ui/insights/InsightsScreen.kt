@@ -154,6 +154,8 @@ fun InsightsScreen(
                                     refreshing = state.refreshing &&
                                         refreshController.headerRefreshing,
                                     refreshEnabled = !guarded,
+                                    titleStyle = MaterialTheme.typography.titleMedium,
+                                    titleMaxLines = 1,
                                     actions = if (showInsightsKindSwitch(state.filter)) {
                                         {
                                             HeaderIconAction(

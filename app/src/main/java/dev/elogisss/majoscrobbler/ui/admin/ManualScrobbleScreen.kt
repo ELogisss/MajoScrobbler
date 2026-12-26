@@ -214,6 +214,7 @@ fun ManualScrobbleScreen(
                                         title = stringResource(
                                             R.string.manual_scrobble_custom_time,
                                         ),
+                                        titleMaxLines = 3,
                                         switchChecked = state.useCustomTime,
                                         onSwitchChange = viewModel::setUseCustomTime,
                                     ),
@@ -222,6 +223,7 @@ fun ManualScrobbleScreen(
                                         title = stringResource(
                                             R.string.manual_scrobble_album_artists_fallback,
                                         ),
+                                        titleMaxLines = 3,
                                         switchChecked = state.useTrackArtistsFallback,
                                         onSwitchChange = viewModel::setUseTrackArtistsFallback,
                                     ),
@@ -241,7 +243,7 @@ fun ManualScrobbleScreen(
                                             .height(buttonHeight),
                                         shapes = ButtonDefaults.shapes(),
                                         contentPadding = ButtonDefaults.contentPaddingFor(
-                                            buttonHeight,
+                                            ButtonDefaults.ExtraSmallContainerHeight,
                                         ),
                                     ) {
                                         Icon(
@@ -273,7 +275,7 @@ fun ManualScrobbleScreen(
                                             .height(buttonHeight),
                                         shapes = ButtonDefaults.shapes(),
                                         contentPadding = ButtonDefaults.contentPaddingFor(
-                                            buttonHeight,
+                                            ButtonDefaults.ExtraSmallContainerHeight,
                                         ),
                                     ) {
                                         Icon(

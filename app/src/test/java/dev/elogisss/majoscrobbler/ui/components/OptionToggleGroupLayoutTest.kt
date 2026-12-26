@@ -3,6 +3,10 @@ package dev.elogisss.majoscrobbler.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -90,6 +94,53 @@ class OptionToggleGroupLayoutTest {
                         "El texto $label no debe cortarse: lineW=${result.getLineRight(0) - result.getLineLeft(0)} w=${result.size.width} didH=${result.didOverflowHeight}",
                         result.getLineRight(0) - result.getLineLeft(0) <= result.size.width + 1.5f &&
                             !result.didOverflowHeight,
+                    )
+                }
+        }
+        assertTrue(bounds.last().right.value <= 280.5f)
+    }
+
+    @Test
+    fun chartsEntitiesStayInOneRowAt360And130Percent() {
+        val labels = listOf("Artistas", "Álbumes", "Canciones")
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1.3f),
+            ) {
+                MajoScrobblerTheme {
+                    Box(modifier = Modifier.width(280.dp)) {
+                        OptionToggleGroup(
+                            labels = labels,
+                            selectedIndex = 0,
+                            onSelect = {},
+                            icons = listOf(
+                                Icons.Filled.Person,
+                                Icons.Filled.Album,
+                                Icons.Filled.MusicNote,
+                            ),
+                            compact = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val bounds = labels.map { label ->
+            composeRule.onNodeWithText(label, useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+        }
+        bounds.drop(1).forEach { bound ->
+            assertEquals(bounds.first().top.value, bound.top.value, 1f)
+        }
+        labels.forEach { label ->
+            composeRule.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                    val results = mutableListOf<TextLayoutResult>()
+                    action(results)
+                    val result = results.first()
+                    assertTrue(
+                        "El texto $label no debe cortarse: lineW=${result.getLineRight(0) - result.getLineLeft(0)} w=${result.size.width}",
+                        result.getLineRight(0) - result.getLineLeft(0) <= result.size.width + 1.5f,
                     )
                 }
         }

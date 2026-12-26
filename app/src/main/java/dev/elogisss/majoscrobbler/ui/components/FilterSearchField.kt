@@ -135,7 +135,7 @@ fun ActiveFilterChip(
         } else {
             null
         },
-        modifier = modifier.widthIn(max = 220.dp),
+        modifier = modifier.widthIn(max = 280.dp),
     )
 }
 
