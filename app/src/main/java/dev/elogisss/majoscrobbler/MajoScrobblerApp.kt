@@ -34,6 +34,7 @@ import dev.elogisss.majoscrobbler.settings.SettingsRepository
 import dev.elogisss.majoscrobbler.sync.SyncScheduler
 import dev.elogisss.majoscrobbler.sync.WorkManagerSyncScheduler
 import dev.elogisss.majoscrobbler.viewer.ViewerCache
+import dev.elogisss.majoscrobbler.viewer.ViewerFilterRequests
 import dev.elogisss.majoscrobbler.viewer.ViewerGatewayProvider
 import dev.elogisss.majoscrobbler.viewer.ViewerImageRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
@@ -195,6 +196,7 @@ class AppContainer(context: Context) {
         cache = viewerCache,
         gatewayProvider = { viewerGatewayProvider.currentGateway() },
     )
+    val viewerFilterRequests = ViewerFilterRequests()
     val viewerImageRepository = ViewerImageRepository(
         cache = viewerCache,
         gatewayProvider = { viewerGatewayProvider.currentGateway() },

@@ -7,21 +7,39 @@ import androidx.lifecycle.viewModelScope
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
 import dev.elogisss.majoscrobbler.maloja.AlbumInfo
 import dev.elogisss.majoscrobbler.maloja.ArtistInfo
+import dev.elogisss.majoscrobbler.maloja.ChartAlbum
+import dev.elogisss.majoscrobbler.maloja.ChartTrack
+import dev.elogisss.majoscrobbler.maloja.ChartsAlbumsResponse
+import dev.elogisss.majoscrobbler.maloja.ChartsTracksResponse
 import dev.elogisss.majoscrobbler.maloja.ImageType
+import dev.elogisss.majoscrobbler.maloja.PerformanceResponse
+import dev.elogisss.majoscrobbler.maloja.PulseResponse
+import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.TrackInfo
 import dev.elogisss.majoscrobbler.security.AdminEntityService
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.withCached
 import dev.elogisss.majoscrobbler.ui.viewer.withResult
+import dev.elogisss.majoscrobbler.viewer.CachedValue
+import dev.elogisss.majoscrobbler.viewer.ChartQuery
+import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
+import dev.elogisss.majoscrobbler.viewer.PerformanceQuery
+import dev.elogisss.majoscrobbler.viewer.PulseQuery
+import dev.elogisss.majoscrobbler.viewer.ScrobblesQuery
+import dev.elogisss.majoscrobbler.viewer.ViewerImageRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerResult
+import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface DetailImageState {
     data object Loading : DetailImageState
@@ -30,6 +48,17 @@ sealed interface DetailImageState {
     data object Error : DetailImageState
 }
 
+data class DetailExtrasState(
+    val albums: ViewerSection<ChartsAlbumsResponse> = ViewerSection(loading = true),
+    val topTracks: ViewerSection<ChartsTracksResponse> = ViewerSection(loading = true),
+    val pulse: ViewerSection<PulseResponse> = ViewerSection(loading = true),
+    val performance: ViewerSection<PerformanceResponse> = ViewerSection(loading = true),
+    val lastScrobbles: ViewerSection<ScrobblesResponse> = ViewerSection(loading = true),
+    val insightsPeriod: DetailInsightsPeriod = DetailInsightsPeriod.WEEK,
+    val albumImages: Map<Long, ImageResolution> = emptyMap(),
+    val topTrackImages: Map<Long, ImageResolution> = emptyMap(),
+)
+
 data class DetailUiState<T>(
     val section: ViewerSection<T> = ViewerSection(loading = true),
     val image: DetailImageState = DetailImageState.Loading,
@@ -37,7 +66,410 @@ data class DetailUiState<T>(
     val adminBusy: Boolean = false,
     val adminMessage: EntityAdminMessage? = null,
     val mergeSucceeded: Boolean = false,
+    val extras: DetailExtrasState = DetailExtrasState(),
 )
+
+/** Fuente de las secciones extra de una ficha, inyectable en tests. */
+internal interface DetailExtrasRepository {
+    suspend fun chartAlbums(
+        query: ChartQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ChartsAlbumsResponse>) -> Unit,
+    ): ViewerResult<ChartsAlbumsResponse>
+
+    suspend fun chartTracks(
+        query: ChartQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ChartsTracksResponse>) -> Unit,
+    ): ViewerResult<ChartsTracksResponse>
+
+    suspend fun pulse(
+        query: PulseQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<PulseResponse>) -> Unit,
+    ): ViewerResult<PulseResponse>
+
+    suspend fun performance(
+        query: PerformanceQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<PerformanceResponse>) -> Unit,
+    ): ViewerResult<PerformanceResponse>
+
+    suspend fun scrobbles(
+        query: ScrobblesQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ScrobblesResponse>) -> Unit,
+    ): ViewerResult<ScrobblesResponse>
+}
+
+private class ViewerDetailExtrasRepository(
+    private val repository: ViewerRepository,
+) : DetailExtrasRepository {
+    override suspend fun chartAlbums(
+        query: ChartQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ChartsAlbumsResponse>) -> Unit,
+    ): ViewerResult<ChartsAlbumsResponse> =
+        repository.chartAlbums(query, forceRefresh, onCached)
+
+    override suspend fun chartTracks(
+        query: ChartQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ChartsTracksResponse>) -> Unit,
+    ): ViewerResult<ChartsTracksResponse> =
+        repository.chartTracks(query, forceRefresh, onCached)
+
+    override suspend fun pulse(
+        query: PulseQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<PulseResponse>) -> Unit,
+    ): ViewerResult<PulseResponse> = repository.pulse(query, forceRefresh, onCached)
+
+    override suspend fun performance(
+        query: PerformanceQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<PerformanceResponse>) -> Unit,
+    ): ViewerResult<PerformanceResponse> =
+        repository.performance(query, forceRefresh, onCached)
+
+    override suspend fun scrobbles(
+        query: ScrobblesQuery,
+        forceRefresh: Boolean,
+        onCached: suspend (CachedValue<ScrobblesResponse>) -> Unit,
+    ): ViewerResult<ScrobblesResponse> = repository.scrobbles(query, forceRefresh, onCached)
+}
+
+/**
+ * Carga en paralelo las secciones extra de una ficha y aísla sus errores por sección.
+ *
+ * Mantiene dos trabajos independientes: uno para álbumes/canciones/recientes y otro para
+ * Pulse/Performance, de modo que cambiar el periodo solo cancela y recarga Insights. Las
+ * generaciones impiden que respuestas antiguas pisen el estado tras un refresco o cambio de
+ * periodo. Las imágenes de portada se resuelven después de cada lista y se reintentan por id.
+ */
+internal class DetailExtrasLoader(
+    private val scope: CoroutineScope,
+    private val repository: DetailExtrasRepository,
+    private val imageRepository: ViewerImageRepository,
+    private val isArtist: Boolean,
+    private val supportsAlbums: Boolean,
+    private val supportsTracks: Boolean,
+    private val filter: () -> EntityFilter,
+    private val read: () -> DetailExtrasState,
+    private val write: ((DetailExtrasState) -> DetailExtrasState) -> Unit,
+    private val today: () -> LocalDate = { LocalDate.now() },
+) {
+    private var extrasJob: Job? = null
+    private var insightsJob: Job? = null
+    private var albumImageJob: Job? = null
+    private var trackImageJob: Job? = null
+    private var extrasGeneration = 0L
+    private var insightsGeneration = 0L
+    private var albumIds: Set<Long> = emptySet()
+    private var trackIds: Set<Long> = emptySet()
+
+    private fun loadingExtras(state: DetailExtrasState): DetailExtrasState = state.copy(
+        albums = if (supportsAlbums) {
+            state.albums.copy(loading = true, error = null)
+        } else {
+            ViewerSection(loading = false)
+        },
+        topTracks = if (supportsTracks) {
+            state.topTracks.copy(loading = true, error = null)
+        } else {
+            ViewerSection(loading = false)
+        },
+        pulse = state.pulse.copy(loading = true, error = null),
+        performance = state.performance.copy(loading = true, error = null),
+        lastScrobbles = state.lastScrobbles.copy(loading = true, error = null),
+    )
+
+    fun prepareRefresh() {
+        extrasJob?.cancel()
+        insightsJob?.cancel()
+        albumImageJob?.cancel()
+        trackImageJob?.cancel()
+        extrasGeneration += 1
+        insightsGeneration += 1
+        write { loadingExtras(it) }
+    }
+
+    fun load(forceRefresh: Boolean) {
+        extrasJob?.cancel()
+        insightsJob?.cancel()
+        albumImageJob?.cancel()
+        trackImageJob?.cancel()
+        val extrasGen = ++extrasGeneration
+        val insightsGen = ++insightsGeneration
+        val queries = detailExtrasQueries(
+            isArtist = isArtist,
+            filter = filter(),
+            period = read().insightsPeriod,
+            today = today(),
+        )
+        write { loadingExtras(it) }
+        extrasJob = scope.launch {
+            coroutineScope {
+                queries.topAlbums?.let { query ->
+                    launch { loadAlbums(query, forceRefresh, extrasGen) }
+                }
+                queries.topTracks?.let { query ->
+                    launch { loadTopTracks(query, forceRefresh, extrasGen) }
+                }
+                launch { loadLastScrobbles(queries.lastScrobbles, forceRefresh, extrasGen) }
+            }
+        }
+        launchInsights(queries, forceRefresh, insightsGen)
+    }
+
+    fun selectPeriod(period: DetailInsightsPeriod) {
+        if (read().insightsPeriod == period) return
+        insightsJob?.cancel()
+        val gen = ++insightsGeneration
+        write { state ->
+            state.copy(
+                insightsPeriod = period,
+                pulse = state.pulse.copy(loading = true, error = null),
+                performance = state.performance.copy(loading = true, error = null),
+            )
+        }
+        val queries = detailExtrasQueries(
+            isArtist = isArtist,
+            filter = filter(),
+            period = period,
+            today = today(),
+        )
+        launchInsights(queries, forceRefresh = true, gen = gen)
+    }
+
+    fun retryAlbumImage(id: Long) {
+        if (id <= 0L) return
+        val gen = extrasGeneration
+        write { state -> state.copy(albumImages = state.albumImages - id) }
+        scope.launch {
+            val image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                imageRepository.resolve(ImageType.ALBUM, id)
+            } ?: ImageResolution.Error
+            if (gen != extrasGeneration || id !in albumIds) return@launch
+            write { state -> state.copy(albumImages = state.albumImages + (id to image)) }
+        }
+    }
+
+    fun retryTrackImage(id: Long) {
+        if (id <= 0L) return
+        val gen = extrasGeneration
+        write { state ->
+            state.copy(topTrackImages = state.topTrackImages - id)
+        }
+        scope.launch {
+            val image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                imageRepository.resolve(ImageType.TRACK, id)
+            } ?: ImageResolution.Error
+            if (gen != extrasGeneration || id !in trackIds) return@launch
+            write { state -> state.copy(topTrackImages = state.topTrackImages + (id to image)) }
+        }
+    }
+
+    private fun launchInsights(
+        queries: DetailExtrasQueries,
+        forceRefresh: Boolean,
+        gen: Long,
+    ) {
+        insightsJob = scope.launch {
+            coroutineScope {
+                launch { loadPulse(queries.pulse, forceRefresh, gen) }
+                launch { loadPerformance(queries.performance, forceRefresh, gen) }
+            }
+        }
+    }
+
+    private suspend fun loadAlbums(query: ChartQuery, forceRefresh: Boolean, gen: Long) {
+        val result = repository.chartAlbums(
+            query = query,
+            forceRefresh = forceRefresh,
+            onCached = { cached ->
+                if (gen != extrasGeneration) return@chartAlbums
+                write { state ->
+                    state.copy(
+                        albums = state.albums.withCached(
+                            value = cached.data,
+                            fetchedAt = cached.fetchedAt,
+                            loading = true,
+                        ),
+                    )
+                }
+                resolveAlbumImages(cached.data.list, gen)
+            },
+        )
+        if (gen != extrasGeneration) return
+        write { state -> state.copy(albums = state.albums.withResult(result)) }
+        val rows = when (result) {
+            is ViewerResult.Success -> result.data.list
+            is ViewerResult.Failure -> result.cachedData?.list ?: read().albums.data?.list
+        }
+        if (rows != null) resolveAlbumImages(rows, gen)
+    }
+
+    private suspend fun loadTopTracks(query: ChartQuery, forceRefresh: Boolean, gen: Long) {
+        val result = repository.chartTracks(
+            query = query,
+            forceRefresh = forceRefresh,
+            onCached = { cached ->
+                if (gen != extrasGeneration) return@chartTracks
+                write { state ->
+                    state.copy(
+                        topTracks = state.topTracks.withCached(
+                            value = cached.data,
+                            fetchedAt = cached.fetchedAt,
+                            loading = true,
+                        ),
+                    )
+                }
+                resolveTrackImages(cached.data.list, gen)
+            },
+        )
+        if (gen != extrasGeneration) return
+        write { state -> state.copy(topTracks = state.topTracks.withResult(result)) }
+        val rows = when (result) {
+            is ViewerResult.Success -> result.data.list
+            is ViewerResult.Failure -> result.cachedData?.list ?: read().topTracks.data?.list
+        }
+        if (rows != null) resolveTrackImages(rows, gen)
+    }
+
+    private suspend fun loadPulse(query: PulseQuery, forceRefresh: Boolean, gen: Long) {
+        val result = repository.pulse(
+            query = query,
+            forceRefresh = forceRefresh,
+            onCached = { cached ->
+                if (gen != insightsGeneration) return@pulse
+                write { state ->
+                    state.copy(
+                        pulse = state.pulse.withCached(
+                            value = cached.data,
+                            fetchedAt = cached.fetchedAt,
+                            loading = true,
+                        ),
+                    )
+                }
+            },
+        )
+        if (gen != insightsGeneration) return
+        write { state -> state.copy(pulse = state.pulse.withResult(result)) }
+    }
+
+    private suspend fun loadPerformance(query: PerformanceQuery, forceRefresh: Boolean, gen: Long) {
+        val result = repository.performance(
+            query = query,
+            forceRefresh = forceRefresh,
+            onCached = { cached ->
+                if (gen != insightsGeneration) return@performance
+                write { state ->
+                    state.copy(
+                        performance = state.performance.withCached(
+                            value = cached.data,
+                            fetchedAt = cached.fetchedAt,
+                            loading = true,
+                        ),
+                    )
+                }
+            },
+        )
+        if (gen != insightsGeneration) return
+        write { state -> state.copy(performance = state.performance.withResult(result)) }
+    }
+
+    private suspend fun loadLastScrobbles(query: ScrobblesQuery, forceRefresh: Boolean, gen: Long) {
+        val result = repository.scrobbles(
+            query = query,
+            forceRefresh = forceRefresh,
+            onCached = { cached ->
+                if (gen != extrasGeneration) return@scrobbles
+                write { state ->
+                    state.copy(
+                        lastScrobbles = state.lastScrobbles.withCached(
+                            value = cached.data,
+                            fetchedAt = cached.fetchedAt,
+                            loading = true,
+                        ),
+                    )
+                }
+            },
+        )
+        if (gen != extrasGeneration) return
+        write { state -> state.copy(lastScrobbles = state.lastScrobbles.withResult(result)) }
+    }
+
+    private fun resolveAlbumImages(rows: List<ChartAlbum>, gen: Long) {
+        if (gen != extrasGeneration) return
+        val ids = rows.take(10)
+            .mapNotNull { it.albumId?.takeIf { id -> id > 0L } }
+            .distinct()
+        albumIds = ids.toSet()
+        albumImageJob?.cancel()
+        write { state ->
+            state.copy(albumImages = state.albumImages.filterKeys { it in albumIds })
+        }
+        if (ids.isEmpty()) return
+        val existing = read().albumImages
+        val pending = ids.filter { existing[it] !is ImageResolution.Url }
+        if (pending.isEmpty()) return
+        albumImageJob = scope.launch {
+            coroutineScope {
+                pending.forEach { id ->
+                    launch {
+                        val image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                            imageRepository.resolve(ImageType.ALBUM, id)
+                        } ?: ImageResolution.Error
+                        if (gen != extrasGeneration) return@launch
+                        write { state ->
+                            if (id !in albumIds) {
+                                state
+                            } else {
+                                state.copy(albumImages = state.albumImages + (id to image))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun resolveTrackImages(rows: List<ChartTrack>, gen: Long) {
+        if (gen != extrasGeneration) return
+        val ids = rows.take(10)
+            .mapNotNull { it.trackId?.takeIf { id -> id > 0L } }
+            .distinct()
+        trackIds = ids.toSet()
+        trackImageJob?.cancel()
+        write { state ->
+            state.copy(topTrackImages = state.topTrackImages.filterKeys { it in trackIds })
+        }
+        if (ids.isEmpty()) return
+        val existing = read().topTrackImages
+        val pending = ids.filter { existing[it] !is ImageResolution.Url }
+        if (pending.isEmpty()) return
+        trackImageJob = scope.launch {
+            coroutineScope {
+                pending.forEach { id ->
+                    launch {
+                        val image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                            imageRepository.resolve(ImageType.TRACK, id)
+                        } ?: ImageResolution.Error
+                        if (gen != extrasGeneration) return@launch
+                        write { state ->
+                            if (id !in trackIds) {
+                                state
+                            } else {
+                                state.copy(topTrackImages = state.topTrackImages + (id to image))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 private fun ImageResolution.toImageState(): DetailImageState = when (this) {
     is ImageResolution.Url -> DetailImageState.Url(url)
@@ -47,18 +479,43 @@ private fun ImageResolution.toImageState(): DetailImageState = when (this) {
 
 private fun AdminEntityService.available(): Boolean = isAvailable()
 
-class ArtistDetailViewModel(
+class ArtistDetailViewModel internal constructor(
     application: Application,
     savedStateHandle: SavedStateHandle,
+    private val repository: ViewerRepository,
+    private val imageRepository: ViewerImageRepository,
+    private val entityAdmin: AdminEntityService,
+    extrasRepository: DetailExtrasRepository = ViewerDetailExtrasRepository(repository),
+    private val today: () -> LocalDate = { LocalDate.now() },
+    private val cacheInvalidator: suspend () -> Unit = {
+        (application as MajoScrobblerApp).container.viewerCache.invalidateData()
+    },
 ) : AndroidViewModel(application) {
-    private val container = (application as MajoScrobblerApp).container
-    private val repository = container.viewerRepository
-    private val imageRepository = container.viewerImageRepository
-    private val entityAdmin = container.adminEntityService
+    constructor(application: Application, savedStateHandle: SavedStateHandle) : this(
+        application = application,
+        savedStateHandle = savedStateHandle,
+        repository = (application as MajoScrobblerApp).container.viewerRepository,
+        imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
+        entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
+    )
+
     private var artist: String = savedStateHandle.get<String>("artist").orEmpty()
 
     private val _uiState = MutableStateFlow(DetailUiState<ArtistInfo>())
     val uiState: StateFlow<DetailUiState<ArtistInfo>> = _uiState.asStateFlow()
+
+    private val extrasLoader = DetailExtrasLoader(
+        scope = viewModelScope,
+        repository = extrasRepository,
+        imageRepository = imageRepository,
+        isArtist = true,
+        supportsAlbums = true,
+        supportsTracks = true,
+        filter = { EntityFilter.Artist(artist) },
+        read = { _uiState.value.extras },
+        write = { transform -> _uiState.update { it.copy(extras = transform(it.extras)) } },
+        today = today,
+    )
 
     private var imageJob: Job? = null
     private var currentImageId: Long? = null
@@ -81,6 +538,18 @@ class ArtistDetailViewModel(
         load(forceRefresh = true)
     }
 
+    fun selectInsightsPeriod(period: DetailInsightsPeriod) {
+        extrasLoader.selectPeriod(period)
+    }
+
+    fun retryAlbumImage(id: Long) {
+        extrasLoader.retryAlbumImage(id)
+    }
+
+    fun retryTrackImage(id: Long) {
+        extrasLoader.retryTrackImage(id)
+    }
+
     fun retryImage() {
         val id = currentImageId
         currentImageId = null
@@ -99,7 +568,7 @@ class ArtistDetailViewModel(
             _uiState.update { it.copy(adminBusy = true, adminMessage = null) }
             val outcome = entityAdmin.editArtist(id, name).toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
                 artist = name
                 currentImageId = null
                 load(forceRefresh = true)
@@ -142,7 +611,7 @@ class ArtistDetailViewModel(
                 .mergeArtists(targetId = targetId, sourceIds = listOf(sourceId))
                 .toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
             }
             _uiState.update {
                 it.copy(
@@ -156,6 +625,7 @@ class ArtistDetailViewModel(
     }
 
     private fun load(forceRefresh: Boolean) {
+        extrasLoader.prepareRefresh()
         viewModelScope.launch {
             _uiState.update { it.copy(section = it.section.copy(loading = true, error = null)) }
             val result = repository.artistDetail(
@@ -175,7 +645,10 @@ class ArtistDetailViewModel(
                 is ViewerResult.Success -> result.data
                 is ViewerResult.Failure -> result.cachedData ?: _uiState.value.section.data
             }
-            if (data != null) resolveImage(data.id)
+            if (data != null) {
+                resolveImage(data.id)
+                extrasLoader.load(forceRefresh = forceRefresh)
+            }
         }
     }
 
@@ -199,20 +672,52 @@ class ArtistDetailViewModel(
     }
 }
 
-class TrackDetailViewModel(
+class TrackDetailViewModel internal constructor(
     application: Application,
     savedStateHandle: SavedStateHandle,
+    private val repository: ViewerRepository,
+    private val imageRepository: ViewerImageRepository,
+    private val entityAdmin: AdminEntityService,
+    extrasRepository: DetailExtrasRepository = ViewerDetailExtrasRepository(repository),
+    private val today: () -> LocalDate = { LocalDate.now() },
+    private val cacheInvalidator: suspend () -> Unit = {
+        (application as MajoScrobblerApp).container.viewerCache.invalidateData()
+    },
 ) : AndroidViewModel(application) {
-    private val container = (application as MajoScrobblerApp).container
-    private val repository = container.viewerRepository
-    private val imageRepository = container.viewerImageRepository
-    private val entityAdmin = container.adminEntityService
+    constructor(application: Application, savedStateHandle: SavedStateHandle) : this(
+        application = application,
+        savedStateHandle = savedStateHandle,
+        repository = (application as MajoScrobblerApp).container.viewerRepository,
+        imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
+        entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
+    )
+
     private var artists: List<String> =
         DetailRoutes.parseArtists(savedStateHandle.get<String>("artists").orEmpty())
     private var title: String = savedStateHandle.get<String>("title").orEmpty()
 
-    private val _uiState = MutableStateFlow(DetailUiState<TrackInfo>())
+    private val _uiState = MutableStateFlow(
+        DetailUiState<TrackInfo>(
+            extras = DetailExtrasState(
+                albums = ViewerSection(loading = false),
+                topTracks = ViewerSection(loading = false),
+            ),
+        ),
+    )
     val uiState: StateFlow<DetailUiState<TrackInfo>> = _uiState.asStateFlow()
+
+    private val extrasLoader = DetailExtrasLoader(
+        scope = viewModelScope,
+        repository = extrasRepository,
+        imageRepository = imageRepository,
+        isArtist = false,
+        supportsAlbums = false,
+        supportsTracks = false,
+        filter = { EntityFilter.Track(artists = artists, title = title) },
+        read = { _uiState.value.extras },
+        write = { transform -> _uiState.update { it.copy(extras = transform(it.extras)) } },
+        today = today,
+    )
 
     private var imageJob: Job? = null
     private var currentImageId: Long? = null
@@ -235,6 +740,10 @@ class TrackDetailViewModel(
         load(forceRefresh = true)
     }
 
+    fun selectInsightsPeriod(period: DetailInsightsPeriod) {
+        extrasLoader.selectPeriod(period)
+    }
+
     fun retryImage() {
         val id = currentImageId
         currentImageId = null
@@ -253,7 +762,7 @@ class TrackDetailViewModel(
             _uiState.update { it.copy(adminBusy = true, adminMessage = null) }
             val outcome = entityAdmin.editTrack(id, updated).toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
                 title = updated
                 currentImageId = null
                 load(forceRefresh = true)
@@ -301,7 +810,7 @@ class TrackDetailViewModel(
                 .mergeTracks(targetId = targetId, sourceIds = listOf(sourceId))
                 .toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
             }
             _uiState.update {
                 it.copy(
@@ -315,6 +824,7 @@ class TrackDetailViewModel(
     }
 
     private fun load(forceRefresh: Boolean) {
+        extrasLoader.prepareRefresh()
         viewModelScope.launch {
             _uiState.update { it.copy(section = it.section.copy(loading = true, error = null)) }
             val result = repository.trackDetail(
@@ -335,7 +845,10 @@ class TrackDetailViewModel(
                 is ViewerResult.Success -> result.data
                 is ViewerResult.Failure -> result.cachedData ?: _uiState.value.section.data
             }
-            if (data != null) resolveImage(data.id)
+            if (data != null) {
+                resolveImage(data.id)
+                extrasLoader.load(forceRefresh = forceRefresh)
+            }
         }
     }
 
@@ -359,20 +872,52 @@ class TrackDetailViewModel(
     }
 }
 
-class AlbumDetailViewModel(
+class AlbumDetailViewModel internal constructor(
     application: Application,
     savedStateHandle: SavedStateHandle,
+    private val repository: ViewerRepository,
+    private val imageRepository: ViewerImageRepository,
+    private val entityAdmin: AdminEntityService,
+    extrasRepository: DetailExtrasRepository = ViewerDetailExtrasRepository(repository),
+    private val today: () -> LocalDate = { LocalDate.now() },
+    private val cacheInvalidator: suspend () -> Unit = {
+        (application as MajoScrobblerApp).container.viewerCache.invalidateData()
+    },
 ) : AndroidViewModel(application) {
-    private val container = (application as MajoScrobblerApp).container
-    private val repository = container.viewerRepository
-    private val imageRepository = container.viewerImageRepository
-    private val entityAdmin = container.adminEntityService
+    constructor(application: Application, savedStateHandle: SavedStateHandle) : this(
+        application = application,
+        savedStateHandle = savedStateHandle,
+        repository = (application as MajoScrobblerApp).container.viewerRepository,
+        imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
+        entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
+    )
+
     private var albumArtists: List<String> =
         DetailRoutes.parseArtists(savedStateHandle.get<String>("albumArtists").orEmpty())
     private var albumTitle: String = savedStateHandle.get<String>("albumTitle").orEmpty()
 
-    private val _uiState = MutableStateFlow(DetailUiState<AlbumInfo>())
+    private val _uiState = MutableStateFlow(
+        DetailUiState<AlbumInfo>(
+            extras = DetailExtrasState(
+                albums = ViewerSection(loading = false),
+                topTracks = ViewerSection(loading = true),
+            ),
+        ),
+    )
     val uiState: StateFlow<DetailUiState<AlbumInfo>> = _uiState.asStateFlow()
+
+    private val extrasLoader = DetailExtrasLoader(
+        scope = viewModelScope,
+        repository = extrasRepository,
+        imageRepository = imageRepository,
+        isArtist = false,
+        supportsAlbums = false,
+        supportsTracks = true,
+        filter = { EntityFilter.Album(artists = albumArtists, title = albumTitle) },
+        read = { _uiState.value.extras },
+        write = { transform -> _uiState.update { it.copy(extras = transform(it.extras)) } },
+        today = today,
+    )
 
     private var imageJob: Job? = null
     private var currentImageId: Long? = null
@@ -395,6 +940,14 @@ class AlbumDetailViewModel(
         load(forceRefresh = true)
     }
 
+    fun selectInsightsPeriod(period: DetailInsightsPeriod) {
+        extrasLoader.selectPeriod(period)
+    }
+
+    fun retryTrackImage(id: Long) {
+        extrasLoader.retryTrackImage(id)
+    }
+
     fun retryImage() {
         val id = currentImageId
         currentImageId = null
@@ -413,7 +966,7 @@ class AlbumDetailViewModel(
             _uiState.update { it.copy(adminBusy = true, adminMessage = null) }
             val outcome = entityAdmin.editAlbum(id, updated).toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
                 albumTitle = updated
                 currentImageId = null
                 load(forceRefresh = true)
@@ -461,7 +1014,7 @@ class AlbumDetailViewModel(
                 .mergeAlbums(targetId = targetId, sourceIds = listOf(sourceId))
                 .toEntityAdminOutcome()
             if (outcome is EntityAdminOutcome.Success) {
-                container.viewerCache.invalidateData()
+                cacheInvalidator()
             }
             _uiState.update {
                 it.copy(
@@ -475,6 +1028,7 @@ class AlbumDetailViewModel(
     }
 
     private fun load(forceRefresh: Boolean) {
+        extrasLoader.prepareRefresh()
         viewModelScope.launch {
             _uiState.update { it.copy(section = it.section.copy(loading = true, error = null)) }
             val result = repository.albumDetail(
@@ -495,7 +1049,10 @@ class AlbumDetailViewModel(
                 is ViewerResult.Success -> result.data
                 is ViewerResult.Failure -> result.cachedData ?: _uiState.value.section.data
             }
-            if (data != null) resolveImage(data.id)
+            if (data != null) {
+                resolveImage(data.id)
+                extrasLoader.load(forceRefresh = forceRefresh)
+            }
         }
     }
 

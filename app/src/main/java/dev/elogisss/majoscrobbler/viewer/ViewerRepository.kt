@@ -8,8 +8,14 @@ import dev.elogisss.majoscrobbler.maloja.ChartsTracksResponse
 import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.MalojaApiError
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
+import dev.elogisss.majoscrobbler.maloja.NumScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.PerformanceResponse
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.SearchResponse
+import dev.elogisss.majoscrobbler.maloja.TopAlbumsResponse
+import dev.elogisss.majoscrobbler.maloja.TopArtistsResponse
+import dev.elogisss.majoscrobbler.maloja.TopTracksResponse
 import dev.elogisss.majoscrobbler.maloja.TrackInfo
 import java.net.URLEncoder
 import kotlinx.serialization.KSerializer
@@ -47,6 +53,65 @@ sealed interface ViewerResult<out T> {
 }
 
 object ViewerCacheKeys {
+    fun pulse(query: PulseQuery): String = QueryKeyBuilder("pulse").apply {
+        appendTimeRange(query.from, query.until, query.inRange)
+        appendStep(query.step, query.stepN, query.trail, query.cumulative)
+        appendFilter(query.filter, query.associated)
+        param("separate", query.separate?.asFlag())
+        param("page", query.page?.toString())
+        param("perpage", query.perpage?.toString())
+    }.toString()
+
+    fun performance(query: PerformanceQuery): String = QueryKeyBuilder("performance").apply {
+        appendTimeRange(query.from, query.until, query.inRange)
+        appendStep(query.step, query.stepN, query.trail, query.cumulative)
+        appendFilter(query.filter, query.associated)
+        param("separate", query.separate?.asFlag())
+    }.toString()
+
+    fun top(entity: TopHistoryEntity, query: TopHistoryQuery): String =
+        QueryKeyBuilder("top/${entity.name.lowercase()}").apply {
+            appendTimeRange(query.from, query.until, query.inRange)
+            appendStep(query.step, query.stepN, query.trail, query.cumulative)
+            param("separate", query.separate?.asFlag())
+            param("page", query.page.toString())
+            param("perpage", query.perpage.toString())
+        }.toString()
+
+    fun search(query: String, max: Int): String = QueryKeyBuilder("search").apply {
+        param("query", encode(query))
+        param("max", max.toString())
+    }.toString()
+
+    fun scrobbles(query: ScrobblesQuery): String = QueryKeyBuilder("scrobbles").apply {
+        param("page", query.page.toString())
+        param("perpage", query.perpage.toString())
+        param("in", query.inRange)
+        appendFilter(query.filter, query.associated)
+        param("reverse", query.reverse?.asFlag())
+    }.toString()
+
+    fun numScrobbles(query: ScrobblesQuery): String = QueryKeyBuilder("numscrobbles").apply {
+        param("page", query.page.toString())
+        param("perpage", query.perpage.toString())
+        param("in", query.inRange)
+        appendFilter(query.filter, query.associated)
+        param("reverse", query.reverse?.asFlag())
+    }.toString()
+
+    fun chartArtists(query: ChartQuery): String = chartKey("charts/artists", query)
+
+    fun chartAlbums(query: ChartQuery): String = chartKey("charts/albums", query)
+
+    fun chartTracks(query: ChartQuery): String = chartKey("charts/tracks", query)
+
+    private fun chartKey(base: String, query: ChartQuery): String =
+        QueryKeyBuilder(base).apply {
+            param("in", query.inRange)
+            param("separate", query.separate?.asFlag())
+            appendFilter(query.filter, fallbackAssociated = null)
+        }.toString()
+
     fun pulse(inRange: String, step: String): String = "pulse?in=$inRange&step=$step"
     fun chartArtists(inRange: String): String = "charts/artists?in=$inRange"
     fun chartAlbums(inRange: String): String = "charts/albums?in=$inRange"
@@ -77,6 +142,48 @@ object ViewerCacheKeys {
         artists.joinToString(",") { encode(it) }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    private fun Boolean.asFlag(): String = if (this) "yes" else "no"
+
+    private class QueryKeyBuilder(base: String) {
+        private val builder = StringBuilder(base)
+        private var hasParams = false
+
+        fun param(name: String, value: String?) {
+            if (value == null) return
+            builder.append(if (hasParams) '&' else '?').append(name).append('=').append(value)
+            hasParams = true
+        }
+
+        fun appendTimeRange(from: String?, until: String?, inRange: String?) {
+            param("from", from)
+            param("until", until)
+            param("in", inRange)
+        }
+
+        fun appendStep(step: String?, stepN: Int?, trail: Int?, cumulative: Boolean?) {
+            param("step", step)
+            param("stepn", stepN?.toString())
+            param("trail", trail?.toString())
+            param("cumulative", cumulative?.asFlag())
+        }
+
+        fun appendFilter(filter: EntityFilter?, fallbackAssociated: Boolean?) {
+            val params = filter.toParams(fallbackAssociated)
+            param("artist", params.artist?.let(::encode))
+            param("associated", params.associated?.asFlag())
+            if (params.trackArtists.isNotEmpty()) {
+                param("trackartist", encodeArtists(params.trackArtists))
+            }
+            param("title", params.title?.let(::encode))
+            if (params.albumArtists.isNotEmpty()) {
+                param("albumartist", encodeArtists(params.albumArtists))
+            }
+            param("albumtitle", params.albumTitle?.let(::encode))
+        }
+
+        override fun toString(): String = builder.toString()
+    }
 }
 
 /**
@@ -325,11 +432,144 @@ class ViewerRepository(
         onCached = onCached,
     ) { gateway -> gateway.albumInfo(artists, title) }
 
+    suspend fun pulse(
+        query: PulseQuery,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<PulseResponse>) -> Unit = {},
+    ): ViewerResult<PulseResponse> = load(
+        key = ViewerCacheKeys.pulse(query),
+        kind = CacheKind.INSIGHTS,
+        serializer = PulseResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.pulse(query) }
+
+    suspend fun performance(
+        query: PerformanceQuery,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<PerformanceResponse>) -> Unit = {},
+    ): ViewerResult<PerformanceResponse> = load(
+        key = ViewerCacheKeys.performance(query),
+        kind = CacheKind.INSIGHTS,
+        serializer = PerformanceResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.performance(query) }
+
+    suspend fun topArtists(
+        query: TopHistoryQuery,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<TopArtistsResponse>) -> Unit = {},
+    ): ViewerResult<TopArtistsResponse> = load(
+        key = ViewerCacheKeys.top(TopHistoryEntity.ARTISTS, query),
+        kind = CacheKind.TOP_HISTORY,
+        serializer = TopArtistsResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.topArtists(query) }
+
+    suspend fun topTracks(
+        query: TopHistoryQuery,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<TopTracksResponse>) -> Unit = {},
+    ): ViewerResult<TopTracksResponse> = load(
+        key = ViewerCacheKeys.top(TopHistoryEntity.TRACKS, query),
+        kind = CacheKind.TOP_HISTORY,
+        serializer = TopTracksResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.topTracks(query) }
+
+    suspend fun topAlbums(
+        query: TopHistoryQuery,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<TopAlbumsResponse>) -> Unit = {},
+    ): ViewerResult<TopAlbumsResponse> = load(
+        key = ViewerCacheKeys.top(TopHistoryEntity.ALBUMS, query),
+        kind = CacheKind.TOP_HISTORY,
+        serializer = TopAlbumsResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.topAlbums(query) }
+
+    suspend fun search(
+        query: String,
+        max: Int = 5,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<SearchResponse>) -> Unit = {},
+    ): ViewerResult<SearchResponse> = load(
+        key = ViewerCacheKeys.search(query, max),
+        kind = CacheKind.SEARCH,
+        serializer = SearchResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.search(query, max) }
+
+    suspend fun scrobbles(
+        query: ScrobblesQuery,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<ScrobblesResponse>) -> Unit = {},
+    ): ViewerResult<ScrobblesResponse> = load(
+        key = ViewerCacheKeys.scrobbles(query),
+        kind = CacheKind.HISTORY,
+        serializer = ScrobblesResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.scrobbles(query) }
+
+    suspend fun numScrobbles(
+        query: ScrobblesQuery,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<NumScrobblesResponse>) -> Unit = {},
+    ): ViewerResult<NumScrobblesResponse> = load(
+        key = ViewerCacheKeys.numScrobbles(query),
+        kind = CacheKind.SCROBBLES_COUNT,
+        serializer = NumScrobblesResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.numScrobbles(query) }
+
+    suspend fun chartArtists(
+        query: ChartQuery,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<ChartsArtistsResponse>) -> Unit = {},
+    ): ViewerResult<ChartsArtistsResponse> = load(
+        key = ViewerCacheKeys.chartArtists(query),
+        kind = CacheKind.CHARTS,
+        serializer = ChartsArtistsResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.chartArtists(query) }
+
+    suspend fun chartAlbums(
+        query: ChartQuery,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<ChartsAlbumsResponse>) -> Unit = {},
+    ): ViewerResult<ChartsAlbumsResponse> = load(
+        key = ViewerCacheKeys.chartAlbums(query),
+        kind = CacheKind.CHARTS,
+        serializer = ChartsAlbumsResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.chartAlbums(query) }
+
+    suspend fun chartTracks(
+        query: ChartQuery,
+        forceRefresh: Boolean = false,
+        onCached: suspend (CachedValue<ChartsTracksResponse>) -> Unit = {},
+    ): ViewerResult<ChartsTracksResponse> = load(
+        key = ViewerCacheKeys.chartTracks(query),
+        kind = CacheKind.CHARTS,
+        serializer = ChartsTracksResponse.serializer(),
+        forceRefresh = forceRefresh,
+        onCached = onCached,
+    ) { gateway -> gateway.chartTracks(query) }
+
     companion object {
         const val HOME_PULSE_RANGE = "thisyear"
         const val HOME_PULSE_STEP = "month"
         const val HOME_TOP_RANGE = "thisweek"
-        const val HOME_SCROBBLES_LIMIT = 5
+        const val HOME_SCROBBLES_LIMIT = 12
         const val HISTORY_PAGE_SIZE = 25
     }
 }

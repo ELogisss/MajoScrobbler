@@ -6,6 +6,7 @@ import dev.elogisss.majoscrobbler.maloja.ChartTrack
 
 /** Periodos seleccionables en Charts, con el valor que entiende Maloja. */
 enum class ChartPeriod(val apiRange: String) {
+    TODAY("today"),
     WEEK("thisweek"),
     MONTH("thismonth"),
     YEAR("thisyear"),

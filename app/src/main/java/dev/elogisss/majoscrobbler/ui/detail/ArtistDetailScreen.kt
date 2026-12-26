@@ -42,21 +42,30 @@ import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.insights.InsightsKind
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
+import dev.elogisss.majoscrobbler.viewer.ChartEntity
+import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
+import dev.elogisss.majoscrobbler.viewer.EntityFilter
+import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
+import dev.elogisss.majoscrobbler.viewer.ReportStep
 import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 
 /**
  * Expressive plan (Artista):
- * - Formas: retrato con MaterialShapes.Cookie9Sided, avatares asociados Cookie4Sided en ListGroup
- *   y botón con ButtonDefaults.shapes().
- * - Movimiento: fade de la imagen con defaultEffectsSpec y LoadingIndicator en carga.
- * - Componentes: PageHeader, SectionLabel, TonalCard, ListGroup/ListRow y estados del viewer.
- * - Énfasis: nombre en displaySmall y cifras en headlineLarge sobre tarjetas tonales.
- * - Ajustes: roles de color/tipografía del tema; offline conserva la última copia cacheada.
+ * - Formas: retrato y portadas de álbumes/canciones con MaterialShapes.Cookie9Sided, avatares
+ *   asociados Cookie4Sided en ListGroup y botón con ButtonDefaults.shapes().
+ * - Movimiento: fade de la imagen con defaultEffectsSpec, LoadingIndicator en carga y barras
+ *   onduladas animadas (quietas si el sistema quita animaciones).
+ * - Componentes: PageHeader, SectionLabel, TonalCard, ListGroup/ListRow, AlbumShowcaseRow,
+ *   TopTracksRows, InsightsPair con OptionToggleGroup, RecentScrobblesSection y estados del viewer.
+ * - Énfasis: nombre en displaySmall y cifras en headlineLarge sobre tarjetas tonales; Insights
+ *   enseña 12 periodos con conteos/rankings teñidos por rol.
+ * - Ajustes: roles del tema, fondo transparente, LocalBottomBarInset y offline con caché.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -65,6 +74,11 @@ fun ArtistDetailScreen(
     onOpenArtist: (String) -> Unit,
     onOpenCharts: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    onOpenTrack: (List<String>, String) -> Unit = { _, _ -> },
+    onOpenAlbum: (List<String>, String) -> Unit = { _, _ -> },
+    onOpenChartsFiltered: (ChartsFilterRequest) -> Unit = {},
+    onOpenHistoryFiltered: (HistoryFilterRequest) -> Unit = {},
+    onOpenInsights: (InsightsKind, EntityFilter?, ReportStep?) -> Unit = { _, _, _ -> },
     viewModel: ArtistDetailViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -149,6 +163,7 @@ fun ArtistDetailScreen(
                 }
 
                 data != null -> {
+                    val filter = EntityFilter.Artist(data.artist)
                     ViewerEntityImage(
                         image = state.image,
                         contentDescription = stringResource(R.string.detail_artist_image, data.artist),
@@ -172,6 +187,15 @@ fun ArtistDetailScreen(
                         position = data.position,
                         topweeks = data.topweeks,
                         medals = data.medals,
+                        onScrobblesClick = {
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
+                        },
+                        onPositionClick = {
+                            onOpenChartsFiltered(ChartsFilterRequest(entity = ChartEntity.ARTISTS))
+                        },
+                        onTopWeeksClick = {
+                            onOpenInsights(InsightsKind.PERFORMANCE, filter, ReportStep.WEEKLY)
+                        },
                     )
                     if (data.associated.isNotEmpty()) {
                         SectionLabel(stringResource(R.string.detail_associated_artists))
@@ -187,6 +211,76 @@ fun ArtistDetailScreen(
                             },
                         )
                     }
+                    DetailSectionHeader(
+                        title = stringResource(R.string.detail_albums_title),
+                        onClick = {
+                            onOpenChartsFiltered(detailAlbumsChartsRequest(filter))
+                        },
+                    )
+                    DetailSectionViewer(
+                        section = state.extras.albums,
+                        emptyTitle = stringResource(R.string.detail_albums_title),
+                        emptyMessage = stringResource(R.string.detail_albums_empty),
+                        onRetry = { startRefresh(false) },
+                        isEmpty = { it.list.isEmpty() },
+                    ) { albums ->
+                        AlbumShowcaseRow(
+                            albums = albums.list,
+                            onOpenAlbum = onOpenAlbum,
+                            images = state.extras.albumImages,
+                            onRetryAlbumImage = viewModel::retryAlbumImage,
+                        )
+                    }
+                    DetailSectionHeader(
+                        title = stringResource(R.string.detail_top_tracks_title),
+                        onClick = {
+                            onOpenChartsFiltered(detailTopTracksChartsRequest(filter))
+                        },
+                    )
+                    DetailSectionViewer(
+                        section = state.extras.topTracks,
+                        emptyTitle = stringResource(R.string.detail_top_tracks_title),
+                        emptyMessage = stringResource(R.string.detail_top_tracks_empty),
+                        onRetry = { startRefresh(false) },
+                        isEmpty = { it.list.isEmpty() },
+                    ) { tracks ->
+                        TopTracksRows(
+                            tracks = tracks.list,
+                            onOpenTrack = onOpenTrack,
+                            onOpenArtist = onOpenArtist,
+                            images = state.extras.topTrackImages,
+                            onRetryTrackImage = viewModel::retryTrackImage,
+                        )
+                    }
+                    InsightsPair(
+                        pulseSection = state.extras.pulse,
+                        performanceSection = state.extras.performance,
+                        period = state.extras.insightsPeriod,
+                        onSelectPeriod = viewModel::selectInsightsPeriod,
+                        onOpenPulse = {
+                            onOpenInsights(
+                                InsightsKind.PULSE,
+                                filter,
+                                state.extras.insightsPeriod.step,
+                            )
+                        },
+                        onOpenPerformance = {
+                            onOpenInsights(
+                                InsightsKind.PERFORMANCE,
+                                filter,
+                                state.extras.insightsPeriod.step,
+                            )
+                        },
+                        onRetry = { startRefresh(false) },
+                    )
+                    RecentScrobblesSection(
+                        section = state.extras.lastScrobbles,
+                        onOpenTrack = onOpenTrack,
+                        onOpenHistory = {
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
+                        },
+                        onRetry = { startRefresh(false) },
+                    )
                     Button(
                         onClick = onOpenCharts,
                         modifier = Modifier

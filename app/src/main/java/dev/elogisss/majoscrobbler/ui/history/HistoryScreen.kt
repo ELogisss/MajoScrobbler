@@ -15,20 +15,30 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +56,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -63,6 +74,7 @@ import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
@@ -73,20 +85,28 @@ import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
 import dev.elogisss.majoscrobbler.ui.viewer.formatScrobbleTime
+import dev.elogisss.majoscrobbler.viewer.EntityFilter
+import dev.elogisss.majoscrobbler.viewer.HistoryPeriod
+import dev.elogisss.majoscrobbler.viewer.HistoryRange
 import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /**
  * Expressive plan (Historial):
  * - Formas: BrandMark en el estado vacío, insignias ShapedIconBadge con forma distinta por fila
- *   (badgeShapeFor) y filas agrupadas con esquinas grandes solo en los extremos (listGroupShape).
+ *   (badgeShapeFor), filas agrupadas con esquinas grandes solo en los extremos (listGroupShape) y
+ *   botones de rango con IconButtonDefaults.shapes().
  * - Movimiento: pull-to-refresh, carga progresiva y borrado en curso con LoadingIndicator;
- *   háptico al borrar y al terminar el refresco.
- * - Componentes: PageHeader con refresco, una sola LazyColumn con cabecera, filtros, banners,
- *   etiqueta, filas y pie; búsqueda y ToggleButton conectado Artista/Título, ListRow con
- *   ShapedIconBadge, ButtonDefaults.shapes() y AlertDialog; sin botón de pendientes.
- * - Énfasis: BrandMark en vacío, título de canción, fecha labelSmall primaria y acciones
- *   destructivas en color de error; búsqueda con estado estable al escribir y hacer scroll.
+ *   barras onduladas (LinearWavyProgressIndicator) para búsqueda y conteo; animación de filas con
+ *   motionScheme; háptico al borrar y al terminar el refresco.
+ * - Componentes: PageHeader con refresco, una sola LazyColumn con cabecera, TonalCard de rango
+ *   (OptionToggleGroup de periodos, FilledTonalIconButton 48dp anterior/siguiente, conteo y filtro
+ *   activo con OptionToggleGroup Asociados/Exclusivos), búsqueda, banners, etiqueta, filas y pie;
+ *   ListRow con ShapedIconBadge, ButtonDefaults.shapes() y AlertDialog; sin botón de pendientes.
+ * - Énfasis: BrandMark en vacío, conteo en primary, título de canción, fecha labelSmall primaria y
+ *   acciones destructivas en color de error; búsqueda con estado estable al escribir y hacer scroll.
  * - Ajustes: roles de color, tipografía y formas del tema; BrandMark usa primary; LazyColumn
  *   respeta LocalBottomBarInset e imePadding para que el teclado no tape los resultados.
  */
@@ -95,9 +115,15 @@ import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 fun HistoryScreen(
     onOpenTrack: (List<String>, String) -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    onOpenSearch: (() -> Unit)? = null,
     viewModel: HistoryViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val searchAction: (@Composable () -> Unit)? = if (onOpenSearch != null) {
+        { SearchHeaderAction(onClick = onOpenSearch) }
+    } else {
+        null
+    }
     val visibleScrobbles = state.visibleScrobbles
     val haptics = rememberAppHaptics()
     val bottomInset = LocalBottomBarInset.current
@@ -164,7 +190,117 @@ fun HistoryScreen(
                             title = stringResource(R.string.history_title),
                             onRefresh = { startRefresh(false) },
                             refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
+                            actions = searchAction,
                         )
+                    }
+
+                    item(key = "range_filters") {
+                        Box(modifier = Modifier.padding(top = 14.dp)) {
+                            TonalCard {
+                                val periods = HistoryPeriod.entries
+                                OptionToggleGroup(
+                                    labels = periods.map { period ->
+                                        stringResource(
+                                            when (period) {
+                                                HistoryPeriod.DAY -> R.string.history_period_today
+                                                HistoryPeriod.WEEK -> R.string.history_period_week
+                                                HistoryPeriod.MONTH -> R.string.history_period_month
+                                                HistoryPeriod.YEAR -> R.string.history_period_year
+                                                HistoryPeriod.ALL -> R.string.history_period_all
+                                            },
+                                        )
+                                    },
+                                    icons = listOf(
+                                        Icons.Filled.Today,
+                                        Icons.Filled.ViewWeek,
+                                        Icons.Filled.CalendarMonth,
+                                        Icons.Filled.DateRange,
+                                        Icons.Filled.AllInclusive,
+                                    ),
+                                    selectedIndex = periods.indexOf(state.range.period),
+                                    onSelect = { index -> viewModel.selectPeriod(periods[index]) },
+                                    compact = true,
+                                )
+                                if (state.range.period != HistoryPeriod.ALL) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        FilledTonalIconButton(
+                                            onClick = viewModel::previousPeriod,
+                                            modifier = Modifier.size(48.dp),
+                                            shapes = IconButtonDefaults.shapes(),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.ChevronLeft,
+                                                contentDescription = stringResource(
+                                                    R.string.history_range_previous,
+                                                ),
+                                            )
+                                        }
+                                        Text(
+                                            text = historyRangeLabel(state.range),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(horizontal = 8.dp),
+                                        )
+                                        FilledTonalIconButton(
+                                            onClick = viewModel::nextPeriod,
+                                            modifier = Modifier.size(48.dp),
+                                            shapes = IconButtonDefaults.shapes(),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.ChevronRight,
+                                                contentDescription = stringResource(
+                                                    R.string.history_range_next,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = state.totalCount?.let { count ->
+                                        stringResource(R.string.history_scrobble_count, count)
+                                    } ?: stringResource(
+                                        if (state.filterLoading) {
+                                            R.string.history_scrobble_count_loading
+                                        } else {
+                                            R.string.history_scrobble_count_unavailable
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                if (state.filterLoading) {
+                                    LinearWavyProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                state.filter?.let { filter ->
+                                    FilterChipRow(
+                                        filter = filter,
+                                        onClear = viewModel::clearFilter,
+                                    )
+                                    if (filter is EntityFilter.Artist) {
+                                        OptionToggleGroup(
+                                            labels = listOf(
+                                                stringResource(R.string.history_filter_associated),
+                                                stringResource(R.string.history_filter_exclusive),
+                                            ),
+                                            selectedIndex = if (state.associated) 0 else 1,
+                                            onSelect = { index ->
+                                                viewModel.setAssociated(index == 0)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     item(key = "filters") {
@@ -459,6 +595,81 @@ private fun ScrobbleRow(
             null
         },
     )
+}
+
+@Composable
+private fun historyRangeLabel(range: HistoryRange): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val anchor = range.anchor
+    return when (range.period) {
+        HistoryPeriod.DAY -> anchor?.let {
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                .withLocale(locale)
+                .format(it)
+        }.orEmpty()
+
+        HistoryPeriod.WEEK -> anchor?.let {
+            val (year, week) = HistoryRange.weekNumber(it)
+            stringResource(R.string.history_range_week, week, year)
+        }.orEmpty()
+
+        HistoryPeriod.MONTH -> anchor?.let {
+            DateTimeFormatter.ofPattern("MMMM yyyy", locale).format(it)
+        }.orEmpty()
+
+        HistoryPeriod.YEAR -> anchor?.year?.toString().orEmpty()
+
+        HistoryPeriod.ALL -> stringResource(R.string.history_period_all)
+    }
+}
+
+@Composable
+private fun FilterChipRow(
+    filter: EntityFilter,
+    onClear: () -> Unit,
+) {
+    val description = when (filter) {
+        is EntityFilter.Artist -> stringResource(R.string.history_filter_artist, filter.name)
+        is EntityFilter.Track -> stringResource(
+            R.string.history_filter_track,
+            filter.artists.joinToString(", "),
+            filter.title,
+        )
+
+        is EntityFilter.Album -> stringResource(
+            R.string.history_filter_album,
+            filter.artists.joinToString(", "),
+            filter.title,
+        )
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.history_filter_clear),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+    }
 }
 
 @Composable

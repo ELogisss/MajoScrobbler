@@ -40,21 +40,30 @@ import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.insights.InsightsKind
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
+import dev.elogisss.majoscrobbler.viewer.ChartEntity
+import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
+import dev.elogisss.majoscrobbler.viewer.EntityFilter
+import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
+import dev.elogisss.majoscrobbler.viewer.ReportStep
 import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 
 /**
  * Expressive plan (Canción):
- * - Formas: portada Cookie9Sided, artistas/álbum en ListGroup con insignias de MaterialShapes
- *   (Cookie4Sided para avatares de artistas) y botón con ButtonDefaults.shapes().
- * - Movimiento: fade de imagen con defaultEffectsSpec y LoadingIndicator.
- * - Componentes: PageHeader, SectionLabel, TonalCard, ListGroup/ListRow y estados del viewer.
- * - Énfasis: título displaySmall y cifras headlineLarge sobre contenedores tonales.
- * - Ajustes: tokens del tema y caché/offline con indicador; un 500 mantiene la copia previa.
+ * - Formas: portada y carátulas recientes Cookie9Sided, insignias de MaterialShapes en ListGroup
+ *   y botón con ButtonDefaults.shapes().
+ * - Movimiento: fade de imagen con defaultEffectsSpec, LoadingIndicator y barras onduladas
+ *   animadas (quietas si el sistema quita animaciones).
+ * - Componentes: PageHeader, SectionLabel, TonalCard, ListGroup/ListRow, InsightsPair con
+ *   OptionToggleGroup, RecentScrobblesSection y estados del viewer.
+ * - Énfasis: título displaySmall, cifras headlineLarge y widgets de 12 periodos con
+ *   conteos/rankings teñidos por rol.
+ * - Ajustes: tokens del tema, fondo transparente, LocalBottomBarInset y caché/offline.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -64,6 +73,10 @@ fun TrackDetailScreen(
     onOpenAlbum: (List<String>, String) -> Unit,
     onOpenCharts: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    onOpenTrack: (List<String>, String) -> Unit = { _, _ -> },
+    onOpenChartsFiltered: (ChartsFilterRequest) -> Unit = {},
+    onOpenHistoryFiltered: (HistoryFilterRequest) -> Unit = {},
+    onOpenInsights: (InsightsKind, EntityFilter?, ReportStep?) -> Unit = { _, _, _ -> },
     viewModel: TrackDetailViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -130,6 +143,10 @@ fun TrackDetailScreen(
                 }
 
                 data != null -> {
+                    val filter = EntityFilter.Track(
+                        artists = data.track.artists,
+                        title = data.track.title,
+                    )
                     ViewerEntityImage(
                         image = state.image,
                         contentDescription = data.track.title,
@@ -175,6 +192,44 @@ fun TrackDetailScreen(
                         position = data.position,
                         topweeks = data.topweeks,
                         medals = data.medals,
+                        onScrobblesClick = {
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
+                        },
+                        onPositionClick = {
+                            onOpenChartsFiltered(ChartsFilterRequest(entity = ChartEntity.TRACKS))
+                        },
+                        onTopWeeksClick = {
+                            onOpenInsights(InsightsKind.PERFORMANCE, filter, ReportStep.WEEKLY)
+                        },
+                    )
+                    InsightsPair(
+                        pulseSection = state.extras.pulse,
+                        performanceSection = state.extras.performance,
+                        period = state.extras.insightsPeriod,
+                        onSelectPeriod = viewModel::selectInsightsPeriod,
+                        onOpenPulse = {
+                            onOpenInsights(
+                                InsightsKind.PULSE,
+                                filter,
+                                state.extras.insightsPeriod.step,
+                            )
+                        },
+                        onOpenPerformance = {
+                            onOpenInsights(
+                                InsightsKind.PERFORMANCE,
+                                filter,
+                                state.extras.insightsPeriod.step,
+                            )
+                        },
+                        onRetry = viewModel::refresh,
+                    )
+                    RecentScrobblesSection(
+                        section = state.extras.lastScrobbles,
+                        onOpenTrack = onOpenTrack,
+                        onOpenHistory = {
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
+                        },
+                        onRetry = viewModel::refresh,
                     )
                     Button(
                         onClick = onOpenCharts,

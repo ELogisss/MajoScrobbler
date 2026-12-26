@@ -1,0 +1,40 @@
+{
+  "status": "ok",
+  "list": [
+    {
+      "range": {
+        "fromstring": "2001/1",
+        "tostr": "2001/1",
+        "fromstamp": 978307200,
+        "tostamp": 980985599,
+        "description": "January 2001"
+      },
+      "top": [
+        {
+          "artist": "Demo Artist",
+          "scrobbles": 2,
+          "real_scrobbles": 2,
+          "associated_artists": []
+        }
+      ],
+      "artist": "Demo Artist",
+      "scrobbles": 2,
+      "real_scrobbles": 2,
+      "associated_artists": ["Demo Associate"]
+    },
+    {
+      "range": {
+        "fromstring": "2001/2",
+        "tostr": "2001/2",
+        "fromstamp": 980985600,
+        "tostamp": 983404799,
+        "description": "February 2001"
+      },
+      "top": [],
+      "artist": null,
+      "scrobbles": 0,
+      "real_scrobbles": 0,
+      "associated_artists": []
+    }
+  ]
+}

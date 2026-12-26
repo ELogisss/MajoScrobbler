@@ -19,6 +19,9 @@ object NavRoutes {
     const val PENDING = "pending"
     const val SETTINGS = "settings"
     const val RULES = "rules"
+    const val SEARCH = "search"
+    const val MANUAL_SCROBBLE = "manual_scrobble"
+    const val ALBUMLESS_TRACKS = "albumless_tracks"
 }
 
 /** Pestaña principal de la barra de navegación. */

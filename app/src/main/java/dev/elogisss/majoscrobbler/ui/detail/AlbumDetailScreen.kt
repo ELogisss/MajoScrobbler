@@ -43,16 +43,25 @@ import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
 import dev.elogisss.majoscrobbler.viewer.ViewerError
+import dev.elogisss.majoscrobbler.viewer.ChartEntity
+import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
+import dev.elogisss.majoscrobbler.viewer.EntityFilter
+import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
+import dev.elogisss.majoscrobbler.viewer.ReportStep
+import dev.elogisss.majoscrobbler.ui.insights.InsightsKind
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 
 /**
  * Expressive plan (Álbum):
- * - Formas: portada con MaterialShapes.Cookie9Sided, artistas Cookie4Sided en ListGroup y
- *   botón con ButtonDefaults.shapes().
- * - Movimiento: fade de imagen con defaultEffectsSpec y LoadingIndicator.
- * - Componentes: PageHeader, SectionLabel, TonalCard, ListGroup/ListRow y estados del viewer.
- * - Énfasis: título displaySmall y estadísticas en headlineLarge con contenedores tonales.
- * - Ajustes: tokens del tema y caché offline con aviso; error 500 sin cerrar pantalla.
+ * - Formas: portada y carátulas de canciones con MaterialShapes.Cookie9Sided, artistas
+ *   Cookie4Sided en ListGroup y botón con ButtonDefaults.shapes().
+ * - Movimiento: fade de imagen con defaultEffectsSpec, LoadingIndicator y barras onduladas
+ *   animadas (quietas si el sistema quita animaciones).
+ * - Componentes: PageHeader, SectionLabel, TonalCard, ListGroup/ListRow, TopTracksRows,
+ *   InsightsPair con OptionToggleGroup, RecentScrobblesSection y estados del viewer.
+ * - Énfasis: título displaySmall, estadísticas en headlineLarge con contenedores tonales y
+ *   widgets de 12 periodos con conteos/rankings.
+ * - Ajustes: tokens del tema, fondo transparente, LocalBottomBarInset y caché offline con aviso.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -61,6 +70,10 @@ fun AlbumDetailScreen(
     onOpenArtist: (String) -> Unit,
     onOpenCharts: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    onOpenTrack: (List<String>, String) -> Unit = { _, _ -> },
+    onOpenChartsFiltered: (ChartsFilterRequest) -> Unit = {},
+    onOpenHistoryFiltered: (HistoryFilterRequest) -> Unit = {},
+    onOpenInsights: (InsightsKind, EntityFilter?, ReportStep?) -> Unit = { _, _, _ -> },
     viewModel: AlbumDetailViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -126,6 +139,10 @@ fun AlbumDetailScreen(
                 }
 
                 data != null -> {
+                    val filter = EntityFilter.Album(
+                        artists = data.album.artists,
+                        title = data.album.albumtitle,
+                    )
                     ViewerEntityImage(
                         image = state.image,
                         contentDescription = data.album.albumtitle,
@@ -156,6 +173,65 @@ fun AlbumDetailScreen(
                         position = data.position,
                         topweeks = data.topweeks,
                         medals = data.medals,
+                        onScrobblesClick = {
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
+                        },
+                        onPositionClick = {
+                            onOpenChartsFiltered(ChartsFilterRequest(entity = ChartEntity.ALBUMS))
+                        },
+                        onTopWeeksClick = {
+                            onOpenInsights(InsightsKind.PERFORMANCE, filter, ReportStep.WEEKLY)
+                        },
+                    )
+                    DetailSectionHeader(
+                        title = stringResource(R.string.detail_top_tracks_title),
+                        onClick = {
+                            onOpenChartsFiltered(detailTopTracksChartsRequest(filter))
+                        },
+                    )
+                    DetailSectionViewer(
+                        section = state.extras.topTracks,
+                        emptyTitle = stringResource(R.string.detail_top_tracks_title),
+                        emptyMessage = stringResource(R.string.detail_top_tracks_empty),
+                        onRetry = viewModel::refresh,
+                        isEmpty = { it.list.isEmpty() },
+                    ) { tracks ->
+                        TopTracksRows(
+                            tracks = tracks.list,
+                            onOpenTrack = onOpenTrack,
+                            onOpenArtist = onOpenArtist,
+                            images = state.extras.topTrackImages,
+                            onRetryTrackImage = viewModel::retryTrackImage,
+                        )
+                    }
+                    InsightsPair(
+                        pulseSection = state.extras.pulse,
+                        performanceSection = state.extras.performance,
+                        period = state.extras.insightsPeriod,
+                        onSelectPeriod = viewModel::selectInsightsPeriod,
+                        onOpenPulse = {
+                            onOpenInsights(
+                                InsightsKind.PULSE,
+                                filter,
+                                state.extras.insightsPeriod.step,
+                            )
+                        },
+                        onOpenPerformance = {
+                            onOpenInsights(
+                                InsightsKind.PERFORMANCE,
+                                filter,
+                                state.extras.insightsPeriod.step,
+                            )
+                        },
+                        onRetry = viewModel::refresh,
+                    )
+                    RecentScrobblesSection(
+                        section = state.extras.lastScrobbles,
+                        onOpenTrack = onOpenTrack,
+                        onOpenHistory = {
+                            onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
+                        },
+                        onRetry = viewModel::refresh,
                     )
                     Button(
                         onClick = onOpenCharts,

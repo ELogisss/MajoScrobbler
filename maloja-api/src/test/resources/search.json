@@ -1,0 +1,37 @@
+{
+  "status": "ok",
+  "artists": [
+    {
+      "artist": "Demo Artist",
+      "link": "/artist?artist=Demo+Artist",
+      "image": "/img/artists/1"
+    }
+  ],
+  "tracks": [
+    {
+      "track": {
+        "artists": ["Demo Artist"],
+        "title": "Demo Track",
+        "album": {
+          "artists": ["Demo Artist"],
+          "albumtitle": "Demo Album",
+          "displayArtist": "Demo Artist"
+        },
+        "length": 200
+      },
+      "link": "/track?artist=Demo+Artist&title=Demo+Track",
+      "image": null
+    }
+  ],
+  "albums": [
+    {
+      "album": {
+        "artists": ["Demo Artist"],
+        "albumtitle": "Demo Album",
+        "displayArtist": "Demo Artist"
+      },
+      "link": "/album?albumartist=Demo+Artist&albumtitle=Demo+Album",
+      "image": "/img/albums/1"
+    }
+  ]
+}

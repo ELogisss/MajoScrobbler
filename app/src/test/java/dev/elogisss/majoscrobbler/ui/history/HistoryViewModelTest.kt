@@ -11,21 +11,32 @@ import dev.elogisss.majoscrobbler.maloja.ChartsAlbumsResponse
 import dev.elogisss.majoscrobbler.maloja.ChartsArtistsResponse
 import dev.elogisss.majoscrobbler.maloja.ChartsTracksResponse
 import dev.elogisss.majoscrobbler.maloja.ImageType
-import dev.elogisss.majoscrobbler.maloja.MalojaImages
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
+import dev.elogisss.majoscrobbler.maloja.NumScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Pagination
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.security.AdminCallResult
+import dev.elogisss.majoscrobbler.viewer.EntityFilter
+import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
+import dev.elogisss.majoscrobbler.viewer.HistoryPeriod
+import dev.elogisss.majoscrobbler.viewer.HistoryRange
+import dev.elogisss.majoscrobbler.viewer.ImageResolution
+import dev.elogisss.majoscrobbler.viewer.ScrobblesQuery
 import dev.elogisss.majoscrobbler.viewer.ViewerCache
+import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.viewer.ViewerGateway
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
+import dev.elogisss.majoscrobbler.viewer.ViewerResult
+import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -36,13 +47,13 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import dev.elogisss.majoscrobbler.viewer.ImageResolution
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -53,6 +64,7 @@ class HistoryViewModelTest {
     private lateinit var gateway: FakeHistoryGateway
     private lateinit var repository: ViewerRepository
     private var now = 1_700_000_000_000L
+    private val fixedToday = LocalDate.of(2026, 12, 25)
 
     @Before
     fun setUp() {
@@ -80,7 +92,11 @@ class HistoryViewModelTest {
         delete: suspend (Long) -> AdminCallResult<AdminActionResponse> = {
             AdminCallResult.Success(AdminActionResponse(status = "success"))
         },
-        profileChanges: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.emptyFlow(),
+        profileChanges: Flow<String> = emptyFlow(),
+        loadCount: (suspend (ScrobblesQuery) -> ViewerResult<NumScrobblesResponse>)? = null,
+        filterRequests: Flow<HistoryFilterRequest?> = emptyFlow(),
+        consumeFilterRequest: () -> Unit = {},
+        today: LocalDate = fixedToday,
     ): HistoryViewModel {
         val viewModel = HistoryViewModel(
             application = application,
@@ -89,6 +105,10 @@ class HistoryViewModelTest {
             deleteAction = delete,
             invalidateCache = { invalidations += 1 },
             profileChanges = profileChanges,
+            loadCount = loadCount ?: { query -> repository.numScrobbles(query) },
+            filterRequests = filterRequests,
+            consumeFilterRequest = consumeFilterRequest,
+            today = { today },
         )
         return viewModel.also { created = it }
     }
@@ -128,14 +148,13 @@ class HistoryViewModelTest {
         Dispatchers.setMain(dispatcher)
         val ado = scrobble(1L, artist = "Ado", title = "Useeewa")
         val other = scrobble(2L, artist = "Tokyo", title = "Ado Song")
-        gateway.handler = { _, _, _, _ -> page(listOf(ado, other)) }
+        gateway.handler = { _ -> page(listOf(ado, other)) }
         val fixture = ViewModelFixture()
         val viewModel = fixture.create()
 
         advanceUntilIdle()
         assertEquals(1, gateway.requests.size)
-        assertEquals(null, gateway.requests.last().artist)
-        assertEquals(null, gateway.requests.last().title)
+        assertNull(gateway.requests.last().filter)
 
         viewModel.onSearchQueryChange("Ado")
         advanceTimeBy(100L)
@@ -155,7 +174,7 @@ class HistoryViewModelTest {
             listOf("Ado Song"),
             viewModel.uiState.value.visibleScrobbles.map { it.track.title },
         )
-        assertTrue(gateway.requests.all { it.artist == null && it.title == null })
+        assertTrue(gateway.requests.all { it.filter == null })
     }
 
     @Test
@@ -163,8 +182,8 @@ class HistoryViewModelTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val firstPage = (1L..25L).map { scrobble(it, artist = "Otro") }
         val match = scrobble(26L, artist = "Ado", title = "Useeewa")
-        gateway.handler = { pageNumber, _, _, _ ->
-            if (pageNumber == 0) {
+        gateway.handler = { query ->
+            if (query.page == 0) {
                 page(firstPage, page = 0, hasNext = true)
             } else {
                 page(listOf(match), page = 1, hasNext = false)
@@ -181,7 +200,7 @@ class HistoryViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(listOf(match.stableKey()), state.visibleScrobbles.map { it.stableKey() })
         assertEquals(listOf(0, 1), gateway.requests.map { it.page })
-        assertTrue(gateway.requests.all { it.artist == null && it.title == null })
+        assertTrue(gateway.requests.all { it.filter == null })
         assertFalse(state.searching)
         assertTrue(state.endReached)
     }
@@ -192,7 +211,7 @@ class HistoryViewModelTest {
         val first = scrobble(1L, title = "First")
         val gate = CompletableDeferred<Unit>()
         var calls = 0
-        gateway.handler = { _, _, _, _ ->
+        gateway.handler = { _ ->
             calls += 1
             if (calls == 1) page(listOf(first)) else {
                 gate.await()
@@ -222,7 +241,7 @@ class HistoryViewModelTest {
         val first = scrobble(1L, title = "First")
         val gate = CompletableDeferred<Unit>()
         var calls = 0
-        gateway.handler = { _, _, _, _ ->
+        gateway.handler = { _ ->
             calls += 1
             if (calls == 1) page(listOf(first)) else {
                 gate.await()
@@ -257,7 +276,7 @@ class HistoryViewModelTest {
         val first = scrobble(1L, title = "First")
         val gate = CompletableDeferred<Unit>()
         var calls = 0
-        gateway.handler = { _, _, _, _ ->
+        gateway.handler = { _ ->
             calls += 1
             if (calls == 1) page(listOf(first)) else {
                 gate.await()
@@ -288,8 +307,8 @@ class HistoryViewModelTest {
         val firstPage = (1L..25L).map { scrobble(it) }
         val duplicate = firstPage.first()
         val newItem = scrobble(26L)
-        gateway.handler = { pageNumber, _, _, _ ->
-            if (pageNumber == 0) {
+        gateway.handler = { query ->
+            if (query.page == 0) {
                 page(firstPage, page = 0, hasNext = true)
             } else {
                 page(listOf(duplicate, newItem), page = 1, hasNext = false)
@@ -318,8 +337,8 @@ class HistoryViewModelTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val firstPage = (1L..25L).map { scrobble(it) }
         val gate = CompletableDeferred<Unit>()
-        gateway.handler = { pageNumber, _, _, _ ->
-            if (pageNumber == 0) {
+        gateway.handler = { query ->
+            if (query.page == 0) {
                 page(firstPage, page = 0, hasNext = true)
             } else {
                 gate.await()
@@ -355,8 +374,8 @@ class HistoryViewModelTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val firstPage = (1L..25L).map { scrobble(it, artist = "Ado") }
         val gate = CompletableDeferred<Unit>()
-        gateway.handler = { pageNumber, _, _, _ ->
-            if (pageNumber == 1) {
+        gateway.handler = { query ->
+            if (query.page == 1) {
                 gate.await()
                 page(listOf(scrobble(26L, artist = "Ado")), page = 1, hasNext = true)
             } else {
@@ -383,12 +402,12 @@ class HistoryViewModelTest {
         assertFalse(state.loadingMore)
         assertEquals(1, state.nextPage)
         assertEquals(listOf(0, 1, 0), gateway.requests.map { it.page })
-        assertTrue(gateway.requests.all { it.artist == null && it.title == null })
+        assertTrue(gateway.requests.all { it.filter == null })
 
         viewModel.loadMore()
         advanceUntilIdle()
         assertEquals(listOf(0, 1, 0, 1), gateway.requests.map { it.page })
-        assertTrue(gateway.requests.all { it.artist == null && it.title == null })
+        assertTrue(gateway.requests.all { it.filter == null })
     }
 
     @Test
@@ -399,7 +418,7 @@ class HistoryViewModelTest {
         val second = scrobble(2L, title = "Servidor B")
         val gate = CompletableDeferred<Unit>()
         var calls = 0
-        gateway.handler = { _, _, _, _ ->
+        gateway.handler = { _ ->
             calls += 1
             if (calls == 1) {
                 page(listOf(first))
@@ -431,7 +450,7 @@ class HistoryViewModelTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val ado = scrobble(1L, artist = "Ado", title = "Useeewa")
         val other = scrobble(2L, artist = "Tokyo", title = "Other")
-        gateway.handler = { _, _, _, _ -> page(listOf(ado, other)) }
+        gateway.handler = { _ -> page(listOf(ado, other)) }
         val fixture = ViewModelFixture()
         val deleted = mutableListOf<Long>()
         val viewModel = fixture.create(
@@ -460,17 +479,229 @@ class HistoryViewModelTest {
         assertEquals(1, fixture.invalidations)
     }
 
-    private data class SearchRequest(
-        val page: Int,
-        val perpage: Int,
-        val artist: String?,
-        val title: String?,
-    )
+    @Test
+    fun selectingPeriodLoadsRangeAndCountAndResetsPagination() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        gateway.handler = { query ->
+            if (query.page == 0) {
+                page(listOf(scrobble(1L)), page = 0, hasNext = true)
+            } else {
+                page(listOf(scrobble(2L)), page = 1, hasNext = false)
+            }
+        }
+        gateway.countHandler = { MalojaResult.Success(NumScrobblesResponse(amount = 42)) }
+        val viewModel = ViewModelFixture().create(today = fixedToday)
+        advanceUntilIdle()
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(1, gateway.requests.last().page)
+
+        for (period in HistoryPeriod.entries) {
+            now += 120_000L
+            viewModel.selectPeriod(period)
+            advanceUntilIdle()
+            val expected = HistoryRange.chips(fixedToday).getValue(period)
+            val state = viewModel.uiState.value
+            assertEquals(expected, state.range)
+            assertEquals(expected.apiIn(), gateway.requests.last().inRange)
+            assertEquals(0, gateway.requests.last().page)
+            assertEquals(25, gateway.requests.last().perpage)
+            assertEquals(1, state.nextPage)
+            assertEquals(42, state.totalCount)
+            assertEquals(expected.apiIn(), gateway.countRequests.last().inRange)
+            assertFalse(state.filterLoading)
+        }
+    }
+
+    @Test
+    fun previousAndNextUpdateRangeAndLoadEmptyFuture() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val futureDay = HistoryRange(HistoryPeriod.DAY, fixedToday.plusDays(1))
+        gateway.handler = { query ->
+            if (query.inRange == futureDay.apiIn()) {
+                page(emptyList(), page = query.page, hasNext = false)
+            } else {
+                page(listOf(scrobble(1L)), page = query.page, hasNext = false)
+            }
+        }
+        gateway.countHandler = { query ->
+            val amount = if (query.inRange == futureDay.apiIn()) 0 else 5
+            MalojaResult.Success(NumScrobblesResponse(amount = amount))
+        }
+        val viewModel = ViewModelFixture().create(today = fixedToday)
+        advanceUntilIdle()
+        assertEquals(HistoryRange.allTime(), viewModel.uiState.value.range)
+        val requestsBeforeAllNext = gateway.requests.size
+
+        viewModel.nextPeriod()
+        advanceUntilIdle()
+        assertEquals(HistoryRange.allTime(), viewModel.uiState.value.range)
+        assertEquals(requestsBeforeAllNext, gateway.requests.size)
+
+        now += 120_000L
+        viewModel.selectPeriod(HistoryPeriod.DAY)
+        advanceUntilIdle()
+        assertEquals(HistoryRange.today(fixedToday), viewModel.uiState.value.range)
+
+        now += 120_000L
+        viewModel.nextPeriod()
+        advanceUntilIdle()
+        val futureState = viewModel.uiState.value
+        assertEquals(futureDay, futureState.range)
+        assertEquals(futureDay.apiIn(), gateway.requests.last().inRange)
+        assertTrue(futureState.scrobbles.isEmpty())
+        assertEquals(0, futureState.totalCount)
+        assertNull(futureState.error)
+
+        now += 120_000L
+        viewModel.previousPeriod()
+        advanceUntilIdle()
+        val backState = viewModel.uiState.value
+        assertEquals(HistoryRange.today(fixedToday), backState.range)
+        assertEquals(HistoryRange.today(fixedToday).apiIn(), gateway.requests.last().inRange)
+        assertEquals(listOf(1L), backState.scrobbles.map { it.time })
+        assertEquals(5, backState.totalCount)
+    }
+
+    @Test
+    fun filterRequestAppliesArtistAssociatedAndConsumes() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val requests = MutableStateFlow<HistoryFilterRequest?>(null)
+        var consumed = 0
+        val viewModel = ViewModelFixture().create(
+            filterRequests = requests,
+            consumeFilterRequest = {
+                consumed += 1
+                requests.value = null
+            },
+            today = fixedToday,
+        )
+        advanceUntilIdle()
+
+        val todayRange = HistoryRange.today(fixedToday)
+        requests.value = HistoryFilterRequest(
+            range = todayRange,
+            filter = EntityFilter.Artist("X"),
+            associated = true,
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(todayRange, state.range)
+        assertEquals(EntityFilter.Artist("X"), state.filter)
+        assertTrue(state.associated)
+        assertEquals(1, consumed)
+        val listQuery = gateway.requests.last()
+        assertEquals(todayRange.apiIn(), listQuery.inRange)
+        assertEquals(EntityFilter.Artist("X"), listQuery.filter)
+        assertEquals(true, listQuery.associated)
+        val countQuery = gateway.countRequests.last()
+        assertEquals(todayRange.apiIn(), countQuery.inRange)
+        assertEquals(EntityFilter.Artist("X"), countQuery.filter)
+        assertEquals(true, countQuery.associated)
+        assertEquals(1, consumed)
+    }
+
+    @Test
+    fun allTimeFilterRequestResetsStaleHistoryRange() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val requests = MutableStateFlow<HistoryFilterRequest?>(null)
+        val viewModel = ViewModelFixture().create(
+            filterRequests = requests,
+            consumeFilterRequest = { requests.value = null },
+            today = fixedToday,
+        )
+        advanceUntilIdle()
+        viewModel.selectPeriod(HistoryPeriod.DAY)
+        advanceUntilIdle()
+        assertEquals(HistoryPeriod.DAY, viewModel.uiState.value.range.period)
+
+        requests.value = HistoryFilterRequest(
+            range = HistoryRange.allTime(),
+            filter = EntityFilter.Artist("X"),
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(HistoryRange.allTime(), state.range)
+        assertEquals(EntityFilter.Artist("X"), state.filter)
+        assertNull(gateway.requests.last().inRange)
+        assertNull(gateway.countRequests.last().inRange)
+    }
+
+    @Test
+    fun artistFilterSupportsAssociatedToggleAndClearsFilter() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val requests = MutableStateFlow<HistoryFilterRequest?>(null)
+        val viewModel = ViewModelFixture().create(
+            filterRequests = requests,
+            consumeFilterRequest = { requests.value = null },
+            today = fixedToday,
+        )
+        advanceUntilIdle()
+
+        requests.value = HistoryFilterRequest(
+            filter = EntityFilter.Artist("X"),
+            associated = true,
+        )
+        advanceUntilIdle()
+        assertEquals(true, gateway.requests.last().associated)
+        assertEquals(true, gateway.countRequests.last().associated)
+
+        now += 120_000L
+        viewModel.setAssociated(false)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.associated)
+        assertEquals(EntityFilter.Artist("X"), gateway.requests.last().filter)
+        assertEquals(false, gateway.requests.last().associated)
+        assertEquals(false, gateway.countRequests.last().associated)
+
+        now += 120_000L
+        viewModel.setAssociated(true)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.associated)
+        assertEquals(true, gateway.requests.last().associated)
+        assertEquals(true, gateway.countRequests.last().associated)
+
+        now += 120_000L
+        viewModel.clearFilter()
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertNull(state.filter)
+        assertFalse(state.associated)
+        assertNull(gateway.requests.last().filter)
+        assertNull(gateway.requests.last().associated)
+        assertNull(gateway.countRequests.last().filter)
+        assertNull(gateway.countRequests.last().associated)
+    }
+
+    @Test
+    fun countErrorLeavesTotalCountNullAndDoesNotBlockList() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val first = scrobble(1L, title = "First")
+        gateway.handler = { _ -> page(listOf(first)) }
+        val viewModel = ViewModelFixture().create(
+            loadCount = { ViewerResult.Failure(ViewerError.Network) },
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf("First"), state.scrobbles.map { it.track.title })
+        assertNull(state.totalCount)
+        assertFalse(state.filterLoading)
+    }
 
     private class FakeHistoryGateway : ViewerGateway {
-        val requests = mutableListOf<SearchRequest>()
-        var handler: suspend (Int, Int, String?, String?) -> MalojaResult<ScrobblesResponse> =
-            { page, _, _, _ -> MalojaResult.Success(ScrobblesResponse(pagination = Pagination(page = page))) }
+        val requests = mutableListOf<ScrobblesQuery>()
+        val countRequests = mutableListOf<ScrobblesQuery>()
+        var handler: suspend (ScrobblesQuery) -> MalojaResult<ScrobblesResponse> =
+            { query ->
+                MalojaResult.Success(
+                    ScrobblesResponse(pagination = Pagination(page = query.page)),
+                )
+            }
+        var countHandler: suspend (ScrobblesQuery) -> MalojaResult<NumScrobblesResponse> =
+            { MalojaResult.Success(NumScrobblesResponse(amount = 0)) }
 
         override suspend fun pulse(inRange: String?, step: String?): MalojaResult<PulseResponse> =
             MalojaResult.Success(PulseResponse())
@@ -489,9 +720,19 @@ class HistoryViewModelTest {
             perpage: Int,
             artist: String?,
             title: String?,
-        ): MalojaResult<ScrobblesResponse> {
-            requests += SearchRequest(page, perpage, artist, title)
-            return handler(page, perpage, artist, title)
+        ): MalojaResult<ScrobblesResponse> =
+            MalojaResult.Success(ScrobblesResponse(pagination = Pagination(page = page)))
+
+        override suspend fun scrobbles(query: ScrobblesQuery): MalojaResult<ScrobblesResponse> {
+            requests += query
+            return handler(query)
+        }
+
+        override suspend fun numScrobbles(
+            query: ScrobblesQuery,
+        ): MalojaResult<NumScrobblesResponse> {
+            countRequests += query
+            return countHandler(query)
         }
 
         override suspend fun artistInfo(artist: String): MalojaResult<ArtistInfo> =

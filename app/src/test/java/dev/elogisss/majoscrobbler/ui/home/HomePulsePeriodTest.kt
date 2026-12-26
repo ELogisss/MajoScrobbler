@@ -1,19 +1,30 @@
 package dev.elogisss.majoscrobbler.ui.home
 
+import dev.elogisss.majoscrobbler.R
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HomePulsePeriodTest {
     @Test
-    fun periodsMapToMalojaRangeAndStepParameters() {
-        assertEquals("thisweek", HomePulsePeriod.DAY.apiRange)
+    fun periodsMapToMalojaStepAndLabels() {
         assertEquals("day", HomePulsePeriod.DAY.apiStep)
-        assertEquals("thismonth", HomePulsePeriod.WEEK.apiRange)
         assertEquals("week", HomePulsePeriod.WEEK.apiStep)
-        assertEquals("thisyear", HomePulsePeriod.MONTH.apiRange)
         assertEquals("month", HomePulsePeriod.MONTH.apiStep)
-        assertEquals("alltime", HomePulsePeriod.YEAR.apiRange)
         assertEquals("year", HomePulsePeriod.YEAR.apiStep)
+        assertEquals(R.string.home_pulse_day, HomePulsePeriod.DAY.labelRes)
+        assertEquals(R.string.home_pulse_week, HomePulsePeriod.WEEK.labelRes)
+        assertEquals(R.string.home_pulse_month, HomePulsePeriod.MONTH.labelRes)
+        assertEquals(R.string.home_pulse_year, HomePulsePeriod.YEAR.labelRes)
+    }
+
+    @Test
+    fun sinceUsesTwelveTrailingPeriods() {
+        val now = LocalDate.of(2026, 12, 25)
+        assertEquals("2026/12/14", HomePulsePeriod.DAY.since(now))
+        assertEquals("2026/W41", HomePulsePeriod.WEEK.since(now))
+        assertEquals("2026/01", HomePulsePeriod.MONTH.since(now))
+        assertEquals("2015", HomePulsePeriod.YEAR.since(now))
     }
 
     @Test

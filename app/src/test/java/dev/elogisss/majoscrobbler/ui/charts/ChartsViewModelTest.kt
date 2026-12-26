@@ -18,7 +18,10 @@ import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.TrackInfo
 import dev.elogisss.majoscrobbler.viewer.ChartEntity
 import dev.elogisss.majoscrobbler.viewer.ChartPeriod
+import dev.elogisss.majoscrobbler.viewer.ChartQuery
 import dev.elogisss.majoscrobbler.viewer.ChartRow
+import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
+import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ViewerCache
 import dev.elogisss.majoscrobbler.viewer.ViewerGateway
@@ -112,6 +115,169 @@ class ChartsViewModelTest {
     }
 
     @Test
+    fun todayPeriodUsesApiRangeToday() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            loadDefaults = { "TODAY" to "ARTISTS" },
+        )
+        advanceUntilIdle()
+
+        assertEquals(ChartPeriod.TODAY, viewModel.uiState.value.period)
+        assertEquals(listOf("today"), gateway.artistRanges)
+    }
+
+    @Test
+    fun selectingTodayReloadsWithTodayRange() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = ChartsViewModel(application, repository)
+        advanceUntilIdle()
+
+        viewModel.selectPeriod(ChartPeriod.TODAY)
+        advanceUntilIdle()
+
+        assertEquals(ChartPeriod.TODAY, viewModel.uiState.value.period)
+        assertEquals(listOf("thisweek", "today"), gateway.artistRanges)
+    }
+
+    @Test
+    fun separateFlagOnlySentForArtists() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = ChartsViewModel(application, repository)
+        advanceUntilIdle()
+
+        viewModel.selectSeparate(true)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), gateway.artistQueries.map { it.separate })
+
+        viewModel.selectEntity(ChartEntity.ALBUMS)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.separate)
+        assertEquals(listOf<Boolean?>(null), gateway.albumQueries.map { it.separate })
+
+        viewModel.selectEntity(ChartEntity.TRACKS)
+        advanceUntilIdle()
+        assertEquals(listOf<Boolean?>(null), gateway.trackQueries.map { it.separate })
+
+        viewModel.selectSeparate(false)
+        viewModel.selectEntity(ChartEntity.ARTISTS)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true, false), gateway.artistQueries.map { it.separate })
+    }
+
+    @Test
+    fun filterRequestSetsEntityAndFilterAndConsumes() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val requests = MutableStateFlow<ChartsFilterRequest?>(null)
+        var consumed = 0
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            filterRequests = requests,
+            consumeFilterRequest = {
+                consumed += 1
+                requests.value = null
+            },
+        )
+        advanceUntilIdle()
+
+        val artistFilter = EntityFilter.Artist("Radiohead")
+        requests.value = ChartsFilterRequest(ChartEntity.ALBUMS, artistFilter)
+        advanceUntilIdle()
+
+        assertEquals(1, consumed)
+        assertEquals(ChartEntity.ALBUMS, viewModel.uiState.value.entity)
+        assertEquals(artistFilter, viewModel.uiState.value.filter)
+        assertEquals(artistFilter, gateway.albumQueries.last().filter)
+        assertEquals("thisweek", gateway.albumQueries.last().inRange)
+
+        val albumFilter = EntityFilter.Album(listOf("Massive Attack"), "Mezzanine")
+        requests.value = ChartsFilterRequest(ChartEntity.TRACKS, albumFilter)
+        advanceUntilIdle()
+
+        assertEquals(2, consumed)
+        assertEquals(ChartEntity.TRACKS, viewModel.uiState.value.entity)
+        assertEquals(albumFilter, viewModel.uiState.value.filter)
+        assertEquals(albumFilter, gateway.trackQueries.last().filter)
+
+        viewModel.clearFilter()
+        advanceUntilIdle()
+
+        assertEquals(null, viewModel.uiState.value.filter)
+        assertEquals(null, gateway.trackQueries.last().filter)
+    }
+
+    @Test
+    fun filterIsClearedWhenChangingEntity() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val requests = MutableStateFlow<ChartsFilterRequest?>(null)
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            filterRequests = requests,
+            consumeFilterRequest = { requests.value = null },
+        )
+        advanceUntilIdle()
+
+        val albumFilter = EntityFilter.Album(listOf("Massive Attack"), "Mezzanine")
+        requests.value = ChartsFilterRequest(
+            entity = ChartEntity.TRACKS,
+            filter = albumFilter,
+        )
+        advanceUntilIdle()
+        assertEquals(ChartEntity.TRACKS, viewModel.uiState.value.entity)
+        assertEquals(albumFilter, gateway.trackQueries.last().filter)
+
+        viewModel.selectEntity(ChartEntity.ALBUMS)
+        advanceUntilIdle()
+
+        assertEquals(ChartEntity.ALBUMS, viewModel.uiState.value.entity)
+        assertEquals(null, viewModel.uiState.value.filter)
+        assertEquals(null, gateway.albumQueries.last().filter)
+    }
+
+    @Test
+    fun pendingFilterRequestIsNotOverwrittenBySuspendingDefaults() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val defaultsGate = CompletableDeferred<Unit>()
+        val artistFilter = EntityFilter.Artist("Radiohead")
+        val requests = MutableStateFlow<ChartsFilterRequest?>(
+            ChartsFilterRequest(entity = ChartEntity.ALBUMS, filter = artistFilter),
+        )
+        var consumed = 0
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            loadDefaults = {
+                defaultsGate.await()
+                "YEAR" to "ARTISTS"
+            },
+            filterRequests = requests,
+            consumeFilterRequest = {
+                consumed += 1
+                requests.value = null
+            },
+        )
+
+        runCurrent()
+        assertEquals(0, consumed)
+        assertTrue(viewModel.uiState.value.allRows.isEmpty())
+        assertTrue(gateway.albumQueries.isEmpty())
+
+        defaultsGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, consumed)
+        val state = viewModel.uiState.value
+        assertEquals(ChartEntity.ALBUMS, state.entity)
+        assertEquals(artistFilter, state.filter)
+        assertEquals(ChartPeriod.YEAR, state.period)
+        assertEquals(artistFilter, gateway.albumQueries.last().filter)
+        assertEquals("thisyear", gateway.albumQueries.last().inRange)
+    }
+
+    @Test
     fun configuredDefaultsAreUsedOnStart() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = ChartsViewModel(
@@ -131,6 +297,7 @@ class ChartsViewModelTest {
     fun profileChangeClearsRowsAndImagesAndReloads() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val profiles = MutableStateFlow("default")
+        val requests = MutableStateFlow<ChartsFilterRequest?>(null)
         val viewModel = ChartsViewModel(
             application = application,
             repository = repository,
@@ -139,12 +306,22 @@ class ChartsViewModelTest {
                 ImageResolution.Url("https://maloja.example/cacheimages/$id", fromCache = false)
             },
             profileChanges = profiles,
+            filterRequests = requests,
+            consumeFilterRequest = { requests.value = null },
         )
         advanceUntilIdle()
         viewModel.requestImage(chartRow(rank = 1, entityId = 7L))
         advanceUntilIdle()
         assertEquals("Artist thisweek", viewModel.uiState.value.allRows.single().title)
         assertTrue(viewModel.uiState.value.images.containsKey(7L))
+
+        viewModel.selectSeparate(true)
+        advanceUntilIdle()
+        val oldFilter = EntityFilter.Artist("Radiohead")
+        requests.value = ChartsFilterRequest(entity = ChartEntity.ARTISTS, filter = oldFilter)
+        advanceUntilIdle()
+        assertEquals(oldFilter, viewModel.uiState.value.filter)
+        assertTrue(viewModel.uiState.value.separate)
 
         val gate = CompletableDeferred<Unit>()
         gateway.tag = "B "
@@ -157,12 +334,20 @@ class ChartsViewModelTest {
         assertEquals(null, cleared.section.data)
         assertTrue(cleared.allRows.isEmpty())
         assertTrue(cleared.images.isEmpty())
+        assertEquals(null, cleared.filter)
+        assertFalse(cleared.separate)
 
         gate.complete(Unit)
         advanceUntilIdle()
 
         assertEquals("Artist B thisweek", viewModel.uiState.value.allRows.single().title)
-        assertEquals(listOf("thisweek", "thisweek"), gateway.artistRanges)
+        assertEquals(
+            listOf("thisweek", "thisweek", "thisweek", "thisweek"),
+            gateway.artistRanges,
+        )
+        assertEquals(listOf(false, true, true, false), gateway.artistQueries.map { it.separate })
+        assertEquals(null, viewModel.uiState.value.filter)
+        assertFalse(viewModel.uiState.value.separate)
     }
 
     @Test
@@ -359,8 +544,11 @@ class ChartsViewModelTest {
     )
 
     private class FakeChartsGateway : ViewerGateway {
-        val artistRanges = mutableListOf<String?>()
-        val albumRanges = mutableListOf<String?>()
+        val artistQueries = mutableListOf<ChartQuery>()
+        val albumQueries = mutableListOf<ChartQuery>()
+        val trackQueries = mutableListOf<ChartQuery>()
+        val artistRanges: List<String?> get() = artistQueries.map { it.inRange }
+        val albumRanges: List<String?> get() = albumQueries.map { it.inRange }
         var tag: String = ""
         var artistCount: Int = 1
         var artistsGate: CompletableDeferred<Unit>? = null
@@ -368,14 +556,23 @@ class ChartsViewModelTest {
         override suspend fun pulse(inRange: String?, step: String?): MalojaResult<PulseResponse> =
             MalojaResult.Success(PulseResponse())
 
-        override suspend fun chartArtists(inRange: String?): MalojaResult<ChartsArtistsResponse> {
-            artistRanges += inRange
+        override suspend fun chartArtists(inRange: String?): MalojaResult<ChartsArtistsResponse> =
+            chartArtists(ChartQuery(inRange = inRange))
+
+        override suspend fun chartAlbums(inRange: String?): MalojaResult<ChartsAlbumsResponse> =
+            chartAlbums(ChartQuery(inRange = inRange))
+
+        override suspend fun chartTracks(inRange: String?): MalojaResult<ChartsTracksResponse> =
+            chartTracks(ChartQuery(inRange = inRange))
+
+        override suspend fun chartArtists(query: ChartQuery): MalojaResult<ChartsArtistsResponse> {
+            artistQueries += query
             artistsGate?.await()
             return MalojaResult.Success(
                 ChartsArtistsResponse(
                     list = (1..artistCount).map { index ->
                         ChartArtist(
-                            artist = "Artist $tag$inRange${if (artistCount > 1) " $index" else ""}",
+                            artist = "Artist $tag${query.inRange}${if (artistCount > 1) " $index" else ""}",
                             rank = index,
                             scrobbles = 3,
                         )
@@ -384,13 +581,15 @@ class ChartsViewModelTest {
             )
         }
 
-        override suspend fun chartAlbums(inRange: String?): MalojaResult<ChartsAlbumsResponse> {
-            albumRanges += inRange
+        override suspend fun chartAlbums(query: ChartQuery): MalojaResult<ChartsAlbumsResponse> {
+            albumQueries += query
             return MalojaResult.Success(ChartsAlbumsResponse())
         }
 
-        override suspend fun chartTracks(inRange: String?): MalojaResult<ChartsTracksResponse> =
-            MalojaResult.Success(ChartsTracksResponse())
+        override suspend fun chartTracks(query: ChartQuery): MalojaResult<ChartsTracksResponse> {
+            trackQueries += query
+            return MalojaResult.Success(ChartsTracksResponse())
+        }
 
         override suspend fun scrobbles(
             page: Int,

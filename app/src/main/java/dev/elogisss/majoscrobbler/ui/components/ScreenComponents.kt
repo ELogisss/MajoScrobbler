@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialShapes
@@ -141,6 +143,7 @@ fun PageHeader(
     refreshing: Boolean = false,
     refreshEnabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
     titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
     titleMaxLines: Int = 2,
 ) {
@@ -150,6 +153,7 @@ fun PageHeader(
         onRefresh = onRefresh,
         refreshing = refreshing,
         refreshEnabled = refreshEnabled,
+        actions = actions,
         titleStyle = titleStyle,
         titleMaxLines = titleMaxLines,
         leading = if (onBack != null) {
@@ -169,6 +173,24 @@ fun PageHeader(
             leading
         },
     )
+}
+
+/** Acción de búsqueda en cabeceras: IconButton de 48dp con formas Expressive. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SearchHeaderAction(onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(48.dp),
+        shapes = IconButtonDefaults.shapes(),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Search,
+            contentDescription = stringResource(R.string.search_action),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
+    }
 }
 
 /** Insignia de icono de 48dp con forma de MaterialShapes y tono de color por rol. */

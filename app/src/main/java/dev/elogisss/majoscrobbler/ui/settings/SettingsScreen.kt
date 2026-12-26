@@ -234,6 +234,8 @@ fun SettingsScreen(
     onOpenPending: (() -> Unit)? = null,
     onOpenRules: (() -> Unit)? = null,
     onOpenOnboarding: (() -> Unit)? = null,
+    onOpenManualScrobble: (() -> Unit)? = null,
+    onOpenAlbumlessTracks: (() -> Unit)? = null,
     sectionName: String = SettingsSection.MAIN.name,
     onSectionNameChange: ((String) -> Unit)? = null,
     viewModel: SettingsViewModel = viewModel(),
@@ -463,6 +465,8 @@ fun SettingsScreen(
                 onOpenPending = openPendingInSettings,
                 onOpenRules = openRulesInSettings,
                 onOpenOnboarding = onOpenOnboarding,
+                onOpenManualScrobble = onOpenManualScrobble,
+                onOpenAlbumlessTracks = onOpenAlbumlessTracks,
             )
 
             SettingsSection.SCROBBLING -> ScrobblingSettingsContent(
@@ -523,6 +527,8 @@ fun SettingsScreen(
                             onOpenPending = openPendingInSettings,
                             onOpenRules = openRulesInSettings,
                             onOpenOnboarding = onOpenOnboarding,
+                            onOpenManualScrobble = onOpenManualScrobble,
+                            onOpenAlbumlessTracks = onOpenAlbumlessTracks,
                             selectedSection = detailSection,
                         )
                     }
@@ -640,6 +646,8 @@ fun SettingsScreen(
                             onOpenPending = openPendingInSettings,
                             onOpenRules = openRulesInSettings,
                             onOpenOnboarding = onOpenOnboarding,
+                            onOpenManualScrobble = onOpenManualScrobble,
+                            onOpenAlbumlessTracks = onOpenAlbumlessTracks,
                         )
                     }
 
@@ -844,6 +852,8 @@ private fun SettingsMainContent(
     onOpenPending: (() -> Unit)?,
     onOpenRules: (() -> Unit)?,
     onOpenOnboarding: (() -> Unit)?,
+    onOpenManualScrobble: (() -> Unit)? = null,
+    onOpenAlbumlessTracks: (() -> Unit)? = null,
     selectedSection: SettingsSection? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -924,6 +934,33 @@ private fun SettingsMainContent(
         }
     }
     ListGroup(entries = scrobblingEntries, firstTone = 3)
+
+    if (onOpenManualScrobble != null || onOpenAlbumlessTracks != null) {
+        SectionLabel(stringResource(R.string.settings_group_tools))
+        val toolsEntries = buildList {
+            onOpenManualScrobble?.let { open ->
+                add(
+                    ListGroupEntry(
+                        icon = Icons.Filled.MusicNote,
+                        title = stringResource(R.string.settings_row_manual_scrobble),
+                        summary = stringResource(R.string.settings_row_manual_scrobble_summary),
+                        onClick = open,
+                    ),
+                )
+            }
+            onOpenAlbumlessTracks?.let { open ->
+                add(
+                    ListGroupEntry(
+                        icon = Icons.Filled.Album,
+                        title = stringResource(R.string.settings_row_albumless_tracks),
+                        summary = stringResource(R.string.settings_row_albumless_tracks_summary),
+                        onClick = open,
+                    ),
+                )
+            }
+        }
+        ListGroup(entries = toolsEntries, firstTone = 5)
+    }
 
     SectionLabel(stringResource(R.string.settings_group_appearance))
     ListGroup(
@@ -1834,6 +1871,7 @@ private fun ScreensSettingsContent(
                     value = period,
                     label = stringResource(chartPeriodLabelRes(period)),
                     icon = when (period) {
+                        ChartPeriod.TODAY -> Icons.Filled.Today
                         ChartPeriod.WEEK -> Icons.Filled.ViewWeek
                         ChartPeriod.MONTH -> Icons.Filled.CalendarMonth
                         ChartPeriod.YEAR -> Icons.Filled.DateRange
@@ -1863,6 +1901,7 @@ private fun ScreensSettingsContent(
 }
 
 private fun chartPeriodLabelRes(period: ChartPeriod): Int = when (period) {
+    ChartPeriod.TODAY -> R.string.charts_period_today
     ChartPeriod.WEEK -> R.string.charts_period_week
     ChartPeriod.MONTH -> R.string.charts_period_month
     ChartPeriod.YEAR -> R.string.charts_period_year

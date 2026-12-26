@@ -1,0 +1,33 @@
+{
+  "status": "ok",
+  "list": [
+    {
+      "range": {
+        "fromstring": "2001/1",
+        "tostr": "2001/1",
+        "fromstamp": 978307200,
+        "tostamp": 980985599,
+        "description": "January 2001"
+      },
+      "top": [
+        {
+          "track": {
+            "artists": ["Demo Artist"],
+            "title": "Demo Track"
+          },
+          "scrobbles": 2
+        }
+      ],
+      "track": {
+        "artists": ["Demo Artist"],
+        "title": "Demo Track",
+        "album": {
+          "artists": ["Demo Artist"],
+          "albumtitle": "Demo Album"
+        },
+        "length": 200
+      },
+      "scrobbles": 2
+    }
+  ]
+}

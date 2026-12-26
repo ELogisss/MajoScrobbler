@@ -6,8 +6,9 @@ import androidx.lifecycle.viewModelScope
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
 import dev.elogisss.majoscrobbler.data.PendingScrobble
 import dev.elogisss.majoscrobbler.data.ScrobbleStatus
-import dev.elogisss.majoscrobbler.maloja.ChartArtist
+import dev.elogisss.majoscrobbler.maloja.ChartsAlbumsResponse
 import dev.elogisss.majoscrobbler.maloja.ChartsArtistsResponse
+import dev.elogisss.majoscrobbler.maloja.ChartsTracksResponse
 import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
@@ -15,10 +16,16 @@ import dev.elogisss.majoscrobbler.send.ScrobbleSender
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.withCached
 import dev.elogisss.majoscrobbler.ui.viewer.withResult
+import dev.elogisss.majoscrobbler.viewer.ChartPeriod
+import dev.elogisss.majoscrobbler.viewer.ChartQuery
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
+import dev.elogisss.majoscrobbler.viewer.PulseQuery
+import dev.elogisss.majoscrobbler.viewer.ScrobblesQuery
 import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.viewer.ViewerImageRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
+import dev.elogisss.majoscrobbler.viewer.ViewerResult
+import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -43,17 +50,43 @@ data class HomeUiState(
     val showProxyAuthWarning: Boolean = false,
     val pulse: ViewerSection<PulseResponse> = ViewerSection(loading = true),
     val topArtists: ViewerSection<ChartsArtistsResponse> = ViewerSection(loading = true),
+    val topTracks: ViewerSection<ChartsTracksResponse> = ViewerSection(loading = true),
+    val topAlbums: ViewerSection<ChartsAlbumsResponse> = ViewerSection(loading = true),
     val recentScrobbles: ViewerSection<ScrobblesResponse> = ViewerSection(loading = true),
     val refreshing: Boolean = false,
     val pulsePeriod: HomePulsePeriod = HomePulsePeriod.MONTH,
+    val topPeriod: ChartPeriod = ChartPeriod.WEEK,
     val topArtistImages: Map<Long, ImageResolution> = emptyMap(),
+    val topTrackImages: Map<Long, ImageResolution> = emptyMap(),
+    val topAlbumImages: Map<Long, ImageResolution> = emptyMap(),
+    val scrobbleCounts: Map<ChartPeriod, Int> = emptyMap(),
+    val countsLoading: Boolean = false,
 ) {
     val queueCount: Int get() = pendingCount + failedCount
-    val anyLoading: Boolean get() = pulse.loading || topArtists.loading || recentScrobbles.loading
-    val anyOffline: Boolean get() = pulse.offline || topArtists.offline || recentScrobbles.offline
-    val hasAnyData: Boolean get() = pulse.hasData || topArtists.hasData || recentScrobbles.hasData
+    val anyLoading: Boolean
+        get() = pulse.loading ||
+            topArtists.loading ||
+            topTracks.loading ||
+            topAlbums.loading ||
+            recentScrobbles.loading
+    val anyOffline: Boolean
+        get() = pulse.offline ||
+            topArtists.offline ||
+            topTracks.offline ||
+            topAlbums.offline ||
+            recentScrobbles.offline
+    val hasAnyData: Boolean
+        get() = pulse.hasData ||
+            topArtists.hasData ||
+            topTracks.hasData ||
+            topAlbums.hasData ||
+            recentScrobbles.hasData
     val firstError: ViewerError?
-        get() = pulse.error ?: topArtists.error ?: recentScrobbles.error
+        get() = pulse.error
+            ?: topArtists.error
+            ?: topTracks.error
+            ?: topAlbums.error
+            ?: recentScrobbles.error
     val hasCachedError: Boolean
         get() = hasAnyData && firstError != null && !anyOffline
 }
@@ -64,8 +97,11 @@ class HomeViewModel internal constructor(
     pendingQueue: Flow<List<PendingScrobble>>,
     private val loadPulsePeriod: suspend () -> String,
     private val savePulsePeriod: suspend (String) -> Unit,
+    private val loadTopPeriod: suspend () -> String = { DEFAULT_TOP_PERIOD },
+    private val saveTopPeriod: suspend (String) -> Unit = {},
     private val loadArtistImage: suspend (ImageType, Long?) -> ImageResolution,
     private val profileChanges: Flow<String> = emptyFlow(),
+    private val today: () -> LocalDate = { LocalDate.now() },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application = application,
@@ -77,6 +113,12 @@ class HomeViewModel internal constructor(
         savePulsePeriod = {
             (application as MajoScrobblerApp).container.settingsRepository.setHomePulsePeriod(it)
         },
+        loadTopPeriod = {
+            (application as MajoScrobblerApp).container.settingsRepository.homeTopPeriod.first()
+        },
+        saveTopPeriod = {
+            (application as MajoScrobblerApp).container.settingsRepository.setHomeTopPeriod(it)
+        },
         loadArtistImage = { type, id ->
             (application as MajoScrobblerApp).container.viewerImageRepository.resolve(type, id)
         },
@@ -86,9 +128,10 @@ class HomeViewModel internal constructor(
     private val content = MutableStateFlow(HomeUiState())
     private var refreshJob: Job? = null
     private var pulseJob: Job? = null
-    private var artistImagesJob: Job? = null
-    private var resolvedArtistIds: List<Long>? = null
-    private var failedArtistIds: Set<Long> = emptySet()
+    private var topJob: Job? = null
+    private val imageJobs = mutableMapOf<ImageType, Job?>()
+    private val resolvedImageIds = mutableMapOf<ImageType, List<Long>>()
+    private val failedImageIds = mutableMapOf<ImageType, Set<Long>>()
     private var profileEpoch = 0L
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -110,11 +153,12 @@ class HomeViewModel internal constructor(
 
     init {
         viewModelScope.launch {
-            val saved = loadPulsePeriod()
-            val period = HomePulsePeriod.fromName(saved)
-            if (period != content.value.pulsePeriod) {
-                content.update { it.copy(pulsePeriod = period) }
-            }
+            val savedPulse = loadPulsePeriod()
+            val period = HomePulsePeriod.fromName(savedPulse)
+            val savedTop = loadTopPeriod()
+            val topPeriod = ChartPeriod.entries.firstOrNull { it.name == savedTop }
+                ?: ChartPeriod.WEEK
+            content.update { it.copy(pulsePeriod = period, topPeriod = topPeriod) }
             refresh()
         }
         viewModelScope.launch {
@@ -128,11 +172,14 @@ class HomeViewModel internal constructor(
         profileEpoch += 1
         refreshJob?.cancel()
         pulseJob?.cancel()
-        artistImagesJob?.cancel()
-        resolvedArtistIds = null
-        failedArtistIds = emptySet()
+        topJob?.cancel()
+        imageJobs.values.toList().forEach { it?.cancel() }
+        imageJobs.clear()
+        resolvedImageIds.clear()
+        failedImageIds.clear()
         val period = content.value.pulsePeriod
-        content.value = HomeUiState(pulsePeriod = period)
+        val topPeriod = content.value.topPeriod
+        content.value = HomeUiState(pulsePeriod = period, topPeriod = topPeriod)
         repository.clearCache()
         refresh()
     }
@@ -153,11 +200,34 @@ class HomeViewModel internal constructor(
         }
     }
 
+    fun selectTopPeriod(period: ChartPeriod) {
+        if (content.value.topPeriod == period) return
+        content.update { state ->
+            state.copy(
+                topPeriod = period,
+                topArtists = state.topArtists.copy(loading = true, error = null),
+                topTracks = state.topTracks.copy(loading = true, error = null),
+                topAlbums = state.topAlbums.copy(loading = true, error = null),
+            )
+        }
+        viewModelScope.launch { saveTopPeriod(period.name) }
+        topJob?.cancel()
+        val epoch = profileEpoch
+        topJob = viewModelScope.launch {
+            coroutineScope {
+                launch { loadTopArtists(epoch) }
+                launch { loadTopTracks(epoch) }
+                launch { loadTopAlbums(epoch) }
+            }
+        }
+    }
+
     private var refreshGeneration = 0L
 
     fun refresh() {
         refreshJob?.cancel()
         pulseJob?.cancel()
+        topJob?.cancel()
         val epoch = profileEpoch
         val generation = ++refreshGeneration
         refreshJob = viewModelScope.launch {
@@ -167,14 +237,20 @@ class HomeViewModel internal constructor(
                     refreshing = true,
                     pulse = state.pulse.copy(loading = true, error = null),
                     topArtists = state.topArtists.copy(loading = true, error = null),
+                    topTracks = state.topTracks.copy(loading = true, error = null),
+                    topAlbums = state.topAlbums.copy(loading = true, error = null),
                     recentScrobbles = state.recentScrobbles.copy(loading = true, error = null),
+                    countsLoading = true,
                 )
             }
             try {
                 coroutineScope {
                     launch { loadPulse(period, epoch) }
                     launch { loadTopArtists(epoch) }
+                    launch { loadTopTracks(epoch) }
+                    launch { loadTopAlbums(epoch) }
                     launch { loadRecentScrobbles(epoch) }
+                    launch { loadScrobbleCounts(epoch, generation) }
                 }
             } finally {
                 if (epoch == profileEpoch && generation == refreshGeneration) {
@@ -185,9 +261,13 @@ class HomeViewModel internal constructor(
     }
 
     private suspend fun loadPulse(period: HomePulsePeriod, epoch: Long = profileEpoch) {
+        val now = today()
         val result = repository.pulse(
-            inRange = period.apiRange,
-            step = period.apiStep,
+            query = PulseQuery(
+                from = period.since(now),
+                step = period.apiStep,
+                trail = 1,
+            ),
             forceRefresh = true,
             onCached = { cached ->
                 content.update { state ->
@@ -209,11 +289,16 @@ class HomeViewModel internal constructor(
     }
 
     private suspend fun loadTopArtists(epoch: Long = profileEpoch) {
-        val result = repository.homeTopArtists(
+        val period = content.value.topPeriod
+        val result = repository.chartArtists(
+            query = ChartQuery(inRange = period.apiRange),
             forceRefresh = true,
             onCached = { cached ->
-                if (epoch != profileEpoch) return@homeTopArtists
+                if (epoch != profileEpoch || content.value.topPeriod != period) {
+                    return@chartArtists
+                }
                 content.update { state ->
+                    if (state.topPeriod != period) return@update state
                     state.copy(
                         topArtists = state.topArtists.withCached(
                             value = cached.data,
@@ -222,47 +307,162 @@ class HomeViewModel internal constructor(
                         ),
                     )
                 }
-                resolveArtistImages(cached.data.list, epoch)
+                resolveImages(
+                    ImageType.ARTIST,
+                    cached.data.list.take(5).mapNotNull { it.artistId?.takeIf { id -> id > 0L } },
+                    epoch,
+                )
             },
         )
-        if (epoch != profileEpoch) return
+        if (epoch != profileEpoch || content.value.topPeriod != period) return
         content.update { state ->
+            if (state.topPeriod != period) return@update state
             state.copy(topArtists = state.topArtists.withResult(result))
         }
         val artists = when (result) {
-            is dev.elogisss.majoscrobbler.viewer.ViewerResult.Success -> result.data.list
-            is dev.elogisss.majoscrobbler.viewer.ViewerResult.Failure -> result.cachedData?.list
+            is ViewerResult.Success -> result.data.list
+            is ViewerResult.Failure -> result.cachedData?.list
         }
-        if (artists != null) resolveArtistImages(artists, epoch)
+        if (artists != null) {
+            resolveImages(
+                ImageType.ARTIST,
+                artists.take(5).mapNotNull { it.artistId?.takeIf { id -> id > 0L } },
+                epoch,
+            )
+        }
     }
 
-    private fun resolveArtistImages(
-        artists: List<ChartArtist>,
+    private suspend fun loadTopTracks(epoch: Long = profileEpoch) {
+        val period = content.value.topPeriod
+        val result = repository.chartTracks(
+            query = ChartQuery(inRange = period.apiRange),
+            forceRefresh = true,
+            onCached = { cached ->
+                if (epoch != profileEpoch || content.value.topPeriod != period) {
+                    return@chartTracks
+                }
+                content.update { state ->
+                    if (state.topPeriod != period) return@update state
+                    state.copy(
+                        topTracks = state.topTracks.withCached(
+                            value = cached.data,
+                            fetchedAt = cached.fetchedAt,
+                            loading = true,
+                        ),
+                    )
+                }
+                resolveImages(
+                    ImageType.TRACK,
+                    cached.data.list.take(5).mapNotNull { it.trackId?.takeIf { id -> id > 0L } },
+                    epoch,
+                )
+            },
+        )
+        if (epoch != profileEpoch || content.value.topPeriod != period) return
+        content.update { state ->
+            if (state.topPeriod != period) return@update state
+            state.copy(topTracks = state.topTracks.withResult(result))
+        }
+        val tracks = when (result) {
+            is ViewerResult.Success -> result.data.list
+            is ViewerResult.Failure -> result.cachedData?.list
+        }
+        if (tracks != null) {
+            resolveImages(
+                ImageType.TRACK,
+                tracks.take(5).mapNotNull { it.trackId?.takeIf { id -> id > 0L } },
+                epoch,
+            )
+        }
+    }
+
+    private suspend fun loadTopAlbums(epoch: Long = profileEpoch) {
+        val period = content.value.topPeriod
+        val result = repository.chartAlbums(
+            query = ChartQuery(inRange = period.apiRange),
+            forceRefresh = true,
+            onCached = { cached ->
+                if (epoch != profileEpoch || content.value.topPeriod != period) {
+                    return@chartAlbums
+                }
+                content.update { state ->
+                    if (state.topPeriod != period) return@update state
+                    state.copy(
+                        topAlbums = state.topAlbums.withCached(
+                            value = cached.data,
+                            fetchedAt = cached.fetchedAt,
+                            loading = true,
+                        ),
+                    )
+                }
+                resolveImages(
+                    ImageType.ALBUM,
+                    cached.data.list.take(5).mapNotNull { it.albumId?.takeIf { id -> id > 0L } },
+                    epoch,
+                )
+            },
+        )
+        if (epoch != profileEpoch || content.value.topPeriod != period) return
+        content.update { state ->
+            if (state.topPeriod != period) return@update state
+            state.copy(topAlbums = state.topAlbums.withResult(result))
+        }
+        val albums = when (result) {
+            is ViewerResult.Success -> result.data.list
+            is ViewerResult.Failure -> result.cachedData?.list
+        }
+        if (albums != null) {
+            resolveImages(
+                ImageType.ALBUM,
+                albums.take(5).mapNotNull { it.albumId?.takeIf { id -> id > 0L } },
+                epoch,
+            )
+        }
+    }
+
+    private fun imagesFor(type: ImageType): Map<Long, ImageResolution> = when (type) {
+        ImageType.ARTIST -> content.value.topArtistImages
+        ImageType.TRACK -> content.value.topTrackImages
+        ImageType.ALBUM -> content.value.topAlbumImages
+    }
+
+    private fun updateImages(
+        type: ImageType,
+        transform: (Map<Long, ImageResolution>) -> Map<Long, ImageResolution>,
+    ) {
+        content.update { state ->
+            when (type) {
+                ImageType.ARTIST -> state.copy(topArtistImages = transform(state.topArtistImages))
+                ImageType.TRACK -> state.copy(topTrackImages = transform(state.topTrackImages))
+                ImageType.ALBUM -> state.copy(topAlbumImages = transform(state.topAlbumImages))
+            }
+        }
+    }
+
+    private fun resolveImages(
+        type: ImageType,
+        ids: List<Long>,
         epoch: Long = profileEpoch,
     ) {
         if (epoch != profileEpoch) return
-        val ids = artists.take(5).mapNotNull { it.artistId?.takeIf { id -> id > 0L } }
         if (ids.isEmpty()) {
-            artistImagesJob?.cancel()
-            resolvedArtistIds = emptyList()
-            failedArtistIds = emptySet()
-            content.update { it.copy(topArtistImages = emptyMap()) }
+            imageJobs[type]?.cancel()
+            imageJobs[type] = null
+            resolvedImageIds[type] = emptyList()
+            failedImageIds[type] = emptySet()
+            updateImages(type) { emptyMap() }
             return
         }
-        if (ids == resolvedArtistIds && failedArtistIds.isEmpty()) return
-        resolvedArtistIds = ids
-        failedArtistIds = emptySet()
+        if (ids == resolvedImageIds[type] && failedImageIds[type].orEmpty().isEmpty()) return
+        resolvedImageIds[type] = ids
+        failedImageIds[type] = emptySet()
         val idSet = ids.toSet()
-        content.update { state ->
-            if (state.topArtistImages.keys.all { it in idSet }) {
-                state
-            } else {
-                state.copy(topArtistImages = state.topArtistImages.filterKeys { it in idSet })
-            }
+        updateImages(type) { current ->
+            if (current.keys.all { it in idSet }) current else current.filterKeys { it in idSet }
         }
-        val existing = content.value.topArtistImages
-        artistImagesJob?.cancel()
-        artistImagesJob = viewModelScope.launch {
+        val existing = imagesFor(type)
+        imageJobs[type]?.cancel()
+        imageJobs[type] = viewModelScope.launch {
             coroutineScope {
                 ids.forEach { id ->
                     launch {
@@ -270,45 +470,45 @@ class HomeViewModel internal constructor(
                         val image = cached ?: withTimeoutOrNull(
                             ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
                         ) {
-                            loadArtistImage(ImageType.ARTIST, id)
+                            loadArtistImage(type, id)
                         } ?: ImageResolution.Error
                         if (epoch != profileEpoch) return@launch
                         if (image is ImageResolution.Error) {
-                            failedArtistIds = failedArtistIds + id
+                            failedImageIds[type] = failedImageIds[type].orEmpty() + id
                         } else {
-                            failedArtistIds = failedArtistIds - id
+                            failedImageIds[type] = failedImageIds[type].orEmpty() - id
                         }
                         // Cada imagen se publica en cuanto llega; una lenta no retiene al resto.
-                        content.update { state ->
-                            state.copy(topArtistImages = state.topArtistImages + (id to image))
-                        }
+                        updateImages(type) { it + (id to image) }
                     }
                 }
             }
         }
     }
 
-    /** Reintenta una sola imagen fallida desde la UI (sin esperar al pull-to-refresh). */
-    fun retryArtistImage(id: Long) {
+    private fun retryImage(type: ImageType, id: Long) {
         if (id <= 0L) return
         val epoch = profileEpoch
-        failedArtistIds = failedArtistIds - id
-        content.update { state ->
-            state.copy(topArtistImages = state.topArtistImages - id)
-        }
+        failedImageIds[type] = failedImageIds[type].orEmpty() - id
+        updateImages(type) { it - id }
         viewModelScope.launch {
             val image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
-                loadArtistImage(ImageType.ARTIST, id)
+                loadArtistImage(type, id)
             } ?: ImageResolution.Error
             if (epoch != profileEpoch) return@launch
             if (image is ImageResolution.Error) {
-                failedArtistIds = failedArtistIds + id
+                failedImageIds[type] = failedImageIds[type].orEmpty() + id
             }
-            content.update { state ->
-                state.copy(topArtistImages = state.topArtistImages + (id to image))
-            }
+            updateImages(type) { it + (id to image) }
         }
     }
+
+    /** Reintenta una sola imagen fallida desde la UI (sin esperar al pull-to-refresh). */
+    fun retryArtistImage(id: Long) = retryImage(ImageType.ARTIST, id)
+
+    fun retryTrackImage(id: Long) = retryImage(ImageType.TRACK, id)
+
+    fun retryAlbumImage(id: Long) = retryImage(ImageType.ALBUM, id)
 
     private suspend fun loadRecentScrobbles(epoch: Long = profileEpoch) {
         val result = repository.homeScrobbles(
@@ -330,5 +530,43 @@ class HomeViewModel internal constructor(
         content.update { state ->
             state.copy(recentScrobbles = state.recentScrobbles.withResult(result))
         }
+    }
+
+    private suspend fun loadScrobbleCounts(
+        epoch: Long = profileEpoch,
+        generation: Long = refreshGeneration,
+    ) {
+        if (epoch != profileEpoch) return
+        try {
+            coroutineScope {
+                ChartPeriod.entries.forEach { period ->
+                    launch {
+                        val result = repository.numScrobbles(
+                            query = ScrobblesQuery(inRange = period.apiRange),
+                            forceRefresh = true,
+                        )
+                        if (epoch != profileEpoch || generation != refreshGeneration) {
+                            return@launch
+                        }
+                        if (result is ViewerResult.Success) {
+                            content.update { state ->
+                                state.copy(
+                                    scrobbleCounts = state.scrobbleCounts +
+                                        (period to result.data.amount),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            if (epoch == profileEpoch && generation == refreshGeneration) {
+                content.update { it.copy(countsLoading = false) }
+            }
+        }
+    }
+
+    private companion object {
+        const val DEFAULT_TOP_PERIOD = "WEEK"
     }
 }

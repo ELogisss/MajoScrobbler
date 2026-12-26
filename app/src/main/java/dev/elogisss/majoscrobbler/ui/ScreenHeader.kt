@@ -48,6 +48,7 @@ fun ScreenHeader(
     refreshing: Boolean = false,
     refreshEnabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
     titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
     titleMaxLines: Int = 2,
 ) {
@@ -69,6 +70,9 @@ fun ScreenHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (actions != null) {
+            actions()
+        }
         if (onRefresh != null) {
             val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
             // Con el gesto, este botón se desplaza: mientras su copia está fuera, aquí se oculta.
