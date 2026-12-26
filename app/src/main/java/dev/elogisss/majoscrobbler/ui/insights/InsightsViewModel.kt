@@ -57,13 +57,35 @@ class InsightsViewModel internal constructor(
         savedStateHandle.get<String>(InsightsRoutes.STEP_ARG),
     ) ?: defaultStep(kind)
 
+    private val initialRange: ChartPeriod = InsightsRoutes.parseRange(
+        savedStateHandle.get<String>(InsightsRoutes.RANGE_ARG),
+    ) ?: ChartPeriod.ALL
+
+    private val initialMode: ReportMode = InsightsRoutes.parseMode(
+        savedStateHandle.get<String>(InsightsRoutes.MODE_ARG),
+    ) ?: ReportMode.STANDARD
+
+    private val initialAssociated: Boolean = InsightsRoutes.parseFlag(
+        savedStateHandle.get<String>(InsightsRoutes.ASSOCIATED_ARG),
+    )
+
+    private val initialSeparate: Boolean = InsightsRoutes.parseFlag(
+        savedStateHandle.get<String>(InsightsRoutes.SEPARATE_ARG),
+    )
+
     private val guardNoEntity: Boolean = kind == InsightsKind.PERFORMANCE && initialFilter == null
 
     private val _uiState = MutableStateFlow(
         InsightsUiState(
             kind = kind,
             filter = initialFilter,
-            params = InsightsParams(step = initialStep),
+            params = InsightsParams(
+                range = initialRange,
+                step = initialStep,
+                mode = initialMode,
+                associated = initialAssociated,
+                separate = initialSeparate,
+            ),
             section = if (guardNoEntity) {
                 ViewerSection(data = emptyList(), loading = false)
             } else {

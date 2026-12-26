@@ -281,11 +281,18 @@ class InsightsViewModelTest {
                 title = "Álbum con espacios",
             ) to InsightsKind.PERFORMANCE,
         )
+        val params = InsightsParams(
+            range = ChartPeriod.WEEK,
+            step = ReportStep.MONTHLY,
+            mode = ReportMode.CUMULATIVE,
+            associated = true,
+            separate = true,
+        )
 
         for ((filter, kind) in filters) {
             val route = when (kind) {
-                InsightsKind.PULSE -> InsightsRoutes.pulse(filter, ReportStep.MONTHLY)
-                InsightsKind.PERFORMANCE -> InsightsRoutes.performance(filter, ReportStep.MONTHLY)
+                InsightsKind.PULSE -> InsightsRoutes.pulse(filter, params)
+                InsightsKind.PERFORMANCE -> InsightsRoutes.performance(filter, params)
             }
             assertTrue(route.contains("%20"))
             assertFalse(route.contains(" "))
@@ -301,6 +308,10 @@ class InsightsViewModelTest {
                 title = encodedArgs["title"],
             ))
             assertEquals(ReportStep.MONTHLY, InsightsRoutes.parseStep(encodedArgs["step"]))
+            assertEquals(ChartPeriod.WEEK, InsightsRoutes.parseRange(encodedArgs["range"]))
+            assertEquals(ReportMode.CUMULATIVE, InsightsRoutes.parseMode(encodedArgs["mode"]))
+            assertTrue(InsightsRoutes.parseFlag(encodedArgs["associated"]))
+            assertTrue(InsightsRoutes.parseFlag(encodedArgs["separate"]))
         }
 
         // Also accepts decoded values as delivered by NavController.
@@ -313,7 +324,74 @@ class InsightsViewModelTest {
             InsightsRoutes.parseFilter("track", "A B\u001FC", "D / E"),
         )
         assertNull(InsightsRoutes.parseFilter("", "", ""))
+        assertEquals(
+            InsightsParams(step = ReportStep.WEEKLY),
+            InsightsParams(
+                range = InsightsRoutes.parseRange(null) ?: ChartPeriod.ALL,
+                step = InsightsRoutes.parseStep(null) ?: ReportStep.WEEKLY,
+                mode = InsightsRoutes.parseMode(null) ?: ReportMode.STANDARD,
+                associated = InsightsRoutes.parseFlag(null),
+                separate = InsightsRoutes.parseFlag(null),
+            ),
+        )
     }
+
+    @Test
+    fun switchingKindRoutePreservesAllReportParams() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val filter = EntityFilter.Artist("Sigur Rós")
+        val pulseVm = createViewModel(
+            kind = InsightsKind.PULSE,
+            args = mapOf(
+                "step" to ReportStep.YEARLY.name,
+                "entityType" to "artist",
+                "artists" to "Sigur Rós",
+                "title" to "",
+            ),
+        )
+        advanceUntilIdle()
+        pulseVm.selectRange(ChartPeriod.WEEK)
+        advanceUntilIdle()
+        pulseVm.selectStep(ReportStep.MONTHLY)
+        advanceUntilIdle()
+        pulseVm.selectMode(ReportMode.LONG_TRAILING)
+        advanceUntilIdle()
+        pulseVm.setAssociated(true)
+        advanceUntilIdle()
+
+        val params = pulseVm.uiState.value.params
+        val route = InsightsRoutes.performance(filter, params)
+        val args = parseRouteArgs(route)
+        val performanceVm = createViewModel(kind = InsightsKind.PERFORMANCE, args = args)
+        advanceUntilIdle()
+
+        assertEquals(params, performanceVm.uiState.value.params)
+        assertEquals(filter, performanceVm.uiState.value.filter)
+        val query = gateway.performanceQueries.last()
+        assertEquals("thisweek", query.inRange)
+        assertEquals("month", query.step)
+        assertEquals(3, query.trail)
+        assertEquals(false, query.cumulative)
+        assertEquals(filter, query.filter)
+        assertEquals(true, query.associated)
+        assertEquals(false, query.separate)
+
+        val performanceParams = params.copy(separate = true)
+        performanceVm.setSeparate(true)
+        advanceUntilIdle()
+        val pulseRoute = InsightsRoutes.pulse(filter, performanceVm.uiState.value.params)
+        val backVm = createViewModel(kind = InsightsKind.PULSE, args = parseRouteArgs(pulseRoute))
+        advanceUntilIdle()
+        assertEquals(performanceParams, backVm.uiState.value.params)
+        assertEquals(filter, backVm.uiState.value.filter)
+    }
+
+    private fun parseRouteArgs(route: String): Map<String, Any?> =
+        route.substringAfter("?")
+            .split("&")
+            .associate { pair ->
+                pair.substringBefore("=") to pair.substringAfter("=")
+            }
 
     private class FakeInsightsGateway : ViewerGateway {
         val pulseQueries = mutableListOf<PulseQuery>()

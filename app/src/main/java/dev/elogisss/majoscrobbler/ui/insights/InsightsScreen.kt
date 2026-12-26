@@ -93,7 +93,7 @@ import dev.elogisss.majoscrobbler.viewer.ReportStep
 fun InsightsScreen(
     kind: InsightsKind,
     onBack: () -> Unit,
-    onSwitchKind: (EntityFilter?, ReportStep) -> Unit,
+    onSwitchKind: (EntityFilter?, InsightsParams) -> Unit,
     onOpenSettings: (() -> Unit)? = null,
     viewModel: InsightsViewModel = viewModel(
         key = "insights-${kind.name}",
@@ -206,7 +206,7 @@ fun InsightsScreen(
                                 }
                                 TextButton(
                                     onClick = {
-                                        onSwitchKind(state.filter, state.params.step)
+                                        onSwitchKind(state.filter, state.params)
                                     },
                                     modifier = Modifier.heightIn(min = 48.dp),
                                 ) {

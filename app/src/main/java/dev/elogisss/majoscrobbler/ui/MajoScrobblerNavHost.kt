@@ -684,11 +684,11 @@ private fun AppNavGraph(
             InsightsScreen(
                 kind = InsightsKind.PULSE,
                 onBack = { navController.popBackStack() },
-                onSwitchKind = { filter, step ->
+                onSwitchKind = { filter, params ->
                     val target = if (filter != null) {
-                        InsightsRoutes.performance(filter, step)
+                        InsightsRoutes.performance(filter, params)
                     } else {
-                        InsightsRoutes.performanceRoute(filter = null, step = step)
+                        InsightsRoutes.performanceRoute(filter = null, params = params)
                     }
                     navController.navigate(target) { launchSingleTop = true }
                 },
@@ -702,8 +702,8 @@ private fun AppNavGraph(
             InsightsScreen(
                 kind = InsightsKind.PERFORMANCE,
                 onBack = { navController.popBackStack() },
-                onSwitchKind = { filter, step ->
-                    navController.navigate(InsightsRoutes.pulse(filter, step)) {
+                onSwitchKind = { filter, params ->
+                    navController.navigate(InsightsRoutes.pulse(filter, params)) {
                         launchSingleTop = true
                     }
                 },

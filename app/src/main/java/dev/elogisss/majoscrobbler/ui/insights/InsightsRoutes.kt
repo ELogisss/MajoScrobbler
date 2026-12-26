@@ -3,7 +3,9 @@ package dev.elogisss.majoscrobbler.ui.insights
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import dev.elogisss.majoscrobbler.ui.detail.DetailRoutes
+import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
+import dev.elogisss.majoscrobbler.viewer.ReportMode
 import dev.elogisss.majoscrobbler.viewer.ReportStep
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -17,14 +19,21 @@ data class EncodedInsightsFilter(
 
 /** Rutas de Pulse y Performance (`Insights`). */
 object InsightsRoutes {
-    const val PULSE = "pulse?step={step}&entityType={entityType}&artists={artists}&title={title}"
+    const val PULSE =
+        "pulse?step={step}&entityType={entityType}&artists={artists}&title={title}" +
+            "&range={range}&mode={mode}&associated={associated}&separate={separate}"
     const val PERFORMANCE =
-        "performance?step={step}&entityType={entityType}&artists={artists}&title={title}"
+        "performance?step={step}&entityType={entityType}&artists={artists}&title={title}" +
+            "&range={range}&mode={mode}&associated={associated}&separate={separate}"
 
     const val STEP_ARG = "step"
     const val ENTITY_TYPE_ARG = "entityType"
     const val ARTISTS_ARG = "artists"
     const val TITLE_ARG = "title"
+    const val RANGE_ARG = "range"
+    const val MODE_ARG = "mode"
+    const val ASSOCIATED_ARG = "associated"
+    const val SEPARATE_ARG = "separate"
 
     val arguments = listOf(
         navArgument(STEP_ARG) {
@@ -43,22 +52,67 @@ object InsightsRoutes {
             type = NavType.StringType
             defaultValue = ""
         },
+        navArgument(RANGE_ARG) {
+            type = NavType.StringType
+            defaultValue = ""
+        },
+        navArgument(MODE_ARG) {
+            type = NavType.StringType
+            defaultValue = ""
+        },
+        navArgument(ASSOCIATED_ARG) {
+            type = NavType.StringType
+            defaultValue = ""
+        },
+        navArgument(SEPARATE_ARG) {
+            type = NavType.StringType
+            defaultValue = ""
+        },
     )
 
     fun pulse(filter: EntityFilter? = null, step: ReportStep = ReportStep.YEARLY): String =
-        buildRoute(base = "pulse", filter = filter, step = step)
+        pulse(filter, InsightsParams(step = step))
+
+    fun pulse(filter: EntityFilter?, params: InsightsParams): String =
+        buildRoute(base = "pulse", filter = filter, params = params)
 
     fun performance(filter: EntityFilter, step: ReportStep = ReportStep.WEEKLY): String =
-        performanceRoute(filter = filter, step = step)
+        performance(filter, InsightsParams(step = step))
+
+    fun performance(filter: EntityFilter, params: InsightsParams): String =
+        buildRoute(base = "performance", filter = filter, params = params)
 
     /** Construye la ruta de Performance; sin filtro sirve para mostrar su estado sin entidad. */
     fun performanceRoute(filter: EntityFilter? = null, step: ReportStep = ReportStep.WEEKLY): String =
-        buildRoute(base = "performance", filter = filter, step = step)
+        performanceRoute(filter = filter, params = InsightsParams(step = step))
+
+    fun performanceRoute(filter: EntityFilter? = null, params: InsightsParams): String =
+        buildRoute(base = "performance", filter = filter, params = params)
 
     fun parseStep(step: String?): ReportStep? {
         val value = decode(step.orEmpty()).trim()
         if (value.isEmpty()) return null
         return ReportStep.entries.firstOrNull { it.name.equals(value, ignoreCase = true) }
+    }
+
+    fun parseRange(range: String?): ChartPeriod? {
+        val value = decode(range.orEmpty()).trim()
+        if (value.isEmpty()) return null
+        return ChartPeriod.entries.firstOrNull { it.name.equals(value, ignoreCase = true) }
+    }
+
+    fun parseMode(mode: String?): ReportMode? {
+        val value = decode(mode.orEmpty()).trim()
+        if (value.isEmpty()) return null
+        return ReportMode.entries.firstOrNull { it.name.equals(value, ignoreCase = true) }
+    }
+
+    fun parseFlag(flag: String?, default: Boolean = false): Boolean {
+        return when (decode(flag.orEmpty()).trim().lowercase()) {
+            "true", "1", "yes" -> true
+            "false", "0", "no" -> false
+            else -> default
+        }
     }
 
     fun encodeFilter(filter: EntityFilter?): EncodedInsightsFilter = when (filter) {
@@ -108,12 +162,16 @@ object InsightsRoutes {
         }
     }
 
-    private fun buildRoute(base: String, filter: EntityFilter?, step: ReportStep): String {
+    private fun buildRoute(base: String, filter: EntityFilter?, params: InsightsParams): String {
         val encoded = encodeFilter(filter)
-        return "$base?$STEP_ARG=${step.name}" +
+        return "$base?$STEP_ARG=${params.step.name}" +
             "&$ENTITY_TYPE_ARG=${encoded.entityType}" +
             "&$ARTISTS_ARG=${encoded.artists}" +
-            "&$TITLE_ARG=${encoded.title}"
+            "&$TITLE_ARG=${encoded.title}" +
+            "&$RANGE_ARG=${params.range.name}" +
+            "&$MODE_ARG=${params.mode.name}" +
+            "&$ASSOCIATED_ARG=${params.associated}" +
+            "&$SEPARATE_ARG=${params.separate}"
     }
 
     private fun encode(value: String): String =
