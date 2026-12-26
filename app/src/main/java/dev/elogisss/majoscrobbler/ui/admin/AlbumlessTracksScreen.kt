@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,6 +28,8 @@ import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
@@ -60,9 +63,19 @@ fun AlbumlessTracksScreen(
     val section = state.section
     val tracks = section.data
     val bottomInset = LocalBottomBarInset.current
+    val refreshController = rememberUserRefreshController(isRefreshing = section.loading)
+    val startRefresh: (Boolean) -> Unit = { pull ->
+        refreshController.start(pull)
+        viewModel.refresh()
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
+            PathPullToRefreshBox(
+                isRefreshing = section.loading && refreshController.fromPull,
+                onRefresh = { startRefresh(true) },
+                modifier = Modifier.fillMaxSize(),
+            ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -77,8 +90,8 @@ fun AlbumlessTracksScreen(
                     PageHeader(
                         title = stringResource(R.string.albumless_tracks_title),
                         onBack = onBack,
-                        onRefresh = viewModel::refresh,
-                        refreshing = section.loading && tracks != null,
+                        onRefresh = { startRefresh(false) },
+                        refreshing = section.loading && refreshController.headerRefreshing,
                         refreshEnabled = !section.loading,
                     )
                 }
@@ -86,7 +99,11 @@ fun AlbumlessTracksScreen(
                 if (tracks != null) {
                     item(key = "count") {
                         Text(
-                            text = stringResource(R.string.albumless_tracks_count, state.count),
+                            text = pluralStringResource(
+                                R.plurals.albumless_tracks_count,
+                                state.count,
+                                state.count,
+                            ),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
@@ -96,7 +113,7 @@ fun AlbumlessTracksScreen(
 
                 if (section.offline) {
                     item(key = "offline") {
-                        OfflineBanner(onRetry = viewModel::refresh)
+                        OfflineBanner(onRetry = { startRefresh(false) })
                     }
                 }
 
@@ -109,19 +126,16 @@ fun AlbumlessTracksScreen(
                         TonalCard {
                             ViewerErrorState(
                                 error = section.error,
-                                onRetry = viewModel::retry,
+                                onRetry = { startRefresh(false) },
                                 onOpenSettings = onOpenSettings,
                             )
                         }
                     }
 
                     tracks != null && tracks.isEmpty() -> item(key = "empty") {
-                        TonalCard {
-                            ViewerEmptyState(
-                                title = stringResource(R.string.albumless_tracks_empty_title),
-                                message = stringResource(R.string.albumless_tracks_empty_message),
-                            )
-                        }
+                        ViewerEmptyState(
+                            title = stringResource(R.string.albumless_tracks_empty_title),
+                        )
                     }
 
                     tracks != null -> itemsIndexed(
@@ -138,6 +152,7 @@ fun AlbumlessTracksScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

@@ -22,7 +22,9 @@ import dev.elogisss.majoscrobbler.viewer.ViewerCache
 import dev.elogisss.majoscrobbler.viewer.ViewerGateway
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerResult
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -202,6 +204,24 @@ class ManualScrobbleViewModelTest {
         assertTrue(state.useCustomTime)
         assertEquals("2026-12-25 13:45", state.customDateTime)
         assertFalse(state.useTrackArtistsFallback)
+    }
+
+    @Test
+    fun dateAndTimePickersUpdateCustomDateTimeAndMessageCanBeCleared() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = viewModel()
+        assertEquals("2026-12-25 13:45", viewModel.uiState.value.customDateTime)
+
+        viewModel.setCustomDate(LocalDate.of(2026, 12, 26))
+        assertEquals("2026-12-26 13:45", viewModel.uiState.value.customDateTime)
+        viewModel.setCustomTime(LocalTime.of(8, 5))
+        assertEquals("2026-12-26 08:05", viewModel.uiState.value.customDateTime)
+
+        viewModel.scrobble()
+        advanceUntilIdle()
+        assertNotNull(viewModel.uiState.value.message)
+        viewModel.clearMessage()
+        assertNull(viewModel.uiState.value.message)
     }
 
     @Test

@@ -67,6 +67,23 @@ class PullRefreshPathTest {
     }
 
     @Test
+    fun userRefreshControllerSeparatesHeaderPullAndFinish() {
+        val controller = UserRefreshController()
+        assertTrue(!controller.fromUser && !controller.fromPull && !controller.headerRefreshing)
+        controller.start(pull = true)
+        assertTrue(controller.fromUser)
+        assertTrue(controller.fromPull)
+        assertTrue(!controller.headerRefreshing)
+        controller.finish()
+        controller.start(pull = false)
+        assertTrue(controller.fromUser)
+        assertTrue(!controller.fromPull)
+        assertTrue(controller.headerRefreshing)
+        controller.finish()
+        assertTrue(!controller.fromUser && !controller.fromPull && !controller.headerRefreshing)
+    }
+
+    @Test
     fun releaseInertiaUsesPullVelocityAndIsClamped() {
         val maxOffset = 108f
         assertEquals(0f, refreshReleaseVelocityPx(-500f, maxOffset), 0.001f)

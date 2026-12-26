@@ -43,7 +43,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface DetailImageState {
     data object Loading : DetailImageState
-    data class Url(val url: String) : DetailImageState
+    data class Url(val url: String, val fromCache: Boolean = false) : DetailImageState
     data object Placeholder : DetailImageState
     data object Error : DetailImageState
 }
@@ -472,7 +472,7 @@ internal class DetailExtrasLoader(
 }
 
 private fun ImageResolution.toImageState(): DetailImageState = when (this) {
-    is ImageResolution.Url -> DetailImageState.Url(url)
+    is ImageResolution.Url -> DetailImageState.Url(url, fromCache = fromCache)
     ImageResolution.Placeholder -> DetailImageState.Placeholder
     ImageResolution.Error -> DetailImageState.Error
 }

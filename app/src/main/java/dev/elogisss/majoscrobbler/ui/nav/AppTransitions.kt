@@ -11,6 +11,25 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material3.MotionScheme
+import dev.elogisss.majoscrobbler.ui.detail.DetailRoutes
+
+/** Rutas de ficha (artista, canción, álbum). */
+internal fun isDetailRoute(route: String?): Boolean =
+    route == DetailRoutes.ARTIST || route == DetailRoutes.TRACK || route == DetailRoutes.ALBUM
+
+/**
+ * Retraso de entrada cuando se pasa de una ficha a otra: la saliente termina su fundido antes
+ * de que la nueva empiece a aparecer, para que las dos pantallas transparentes no se solapen.
+ */
+internal fun detailEnterDelayMillis(
+    fromRoute: String?,
+    toRoute: String?,
+    animationsEnabled: Boolean,
+): Int = if (animationsEnabled && isDetailRoute(fromRoute) && isDetailRoute(toRoute)) {
+    NAV_FADE_DURATION_MS
+} else {
+    0
+}
 
 internal fun settingsOverlayOffsetY(progress: Float, heightPx: Float): Float =
     -heightPx * (1f - progress.coerceIn(0f, 1f))
@@ -85,6 +104,7 @@ fun horizontalEnter(
     minimalMotion: Boolean,
     direction: Int,
     animationsEnabled: Boolean = true,
+    startDelayMillis: Int = 0,
 ): EnterTransition {
     val resolvedDirection = if (direction == 0) 1 else direction
     return when {
@@ -92,17 +112,20 @@ fun horizontalEnter(
         minimalMotion -> fadeIn(
             animationSpec = tween(
                 durationMillis = NAV_FADE_DURATION_MS,
+                delayMillis = startDelayMillis,
                 easing = EaseOutExponential,
             ),
         )
         else -> fadeIn(
             animationSpec = tween(
                 durationMillis = NAV_FADE_DURATION_MS,
+                delayMillis = startDelayMillis,
                 easing = EaseOutExponential,
             ),
         ) + slideInHorizontally(
             animationSpec = tween(
                 durationMillis = NAV_SLIDE_DURATION_MS,
+                delayMillis = startDelayMillis,
                 easing = EaseOutExponential,
             ),
         ) { resolvedDirection * it }

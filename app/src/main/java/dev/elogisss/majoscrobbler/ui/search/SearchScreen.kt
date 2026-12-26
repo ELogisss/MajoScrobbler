@@ -116,7 +116,6 @@ fun SearchScreen(
                     null -> item(key = "prompt") {
                         ViewerEmptyState(
                             title = stringResource(R.string.search_empty_prompt_title),
-                            message = stringResource(R.string.search_empty_prompt_message),
                         )
                     }
 
@@ -156,7 +155,6 @@ fun SearchScreen(
                                     item(key = "empty") {
                                         ViewerEmptyState(
                                             title = stringResource(R.string.search_empty_title),
-                                            message = stringResource(R.string.search_empty_message),
                                         )
                                     }
                                 } else {
@@ -202,7 +200,6 @@ fun SearchScreen(
                             else -> item(key = "empty_prompt") {
                                 ViewerEmptyState(
                                     title = stringResource(R.string.search_empty_prompt_title),
-                                    message = stringResource(R.string.search_empty_prompt_message),
                                 )
                             }
                         }

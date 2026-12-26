@@ -544,6 +544,17 @@ class HomeViewModel internal constructor(
                         val result = repository.numScrobbles(
                             query = ScrobblesQuery(inRange = period.apiRange),
                             forceRefresh = true,
+                            onCached = { cached ->
+                                if (epoch != profileEpoch || generation != refreshGeneration) {
+                                    return@numScrobbles
+                                }
+                                content.update { state ->
+                                    state.copy(
+                                        scrobbleCounts = state.scrobbleCounts +
+                                            (period to cached.data.amount),
+                                    )
+                                }
+                            },
                         )
                         if (epoch != profileEpoch || generation != refreshGeneration) {
                             return@launch

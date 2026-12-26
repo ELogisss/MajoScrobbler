@@ -29,6 +29,7 @@ import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -75,7 +76,7 @@ class ChartsViewModelTest {
     }
 
     @Test
-    fun changingPeriodKeepsPreviousRowsWhileLoadingNewRequest() = runTest {
+    fun changingPeriodClearsPreviousRowsWhileLoadingNewRequest() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = ChartsViewModel(application, repository)
         advanceUntilIdle()
@@ -87,13 +88,42 @@ class ChartsViewModelTest {
         viewModel.selectPeriod(ChartPeriod.YEAR)
 
         assertTrue(viewModel.uiState.value.section.loading)
-        assertEquals("Artist thisweek", viewModel.uiState.value.allRows.single().title)
+        assertTrue(viewModel.uiState.value.allRows.isEmpty())
 
         advanceUntilIdle()
 
         assertEquals(listOf("thisweek", "thisyear"), gateway.artistRanges)
         assertFalse(viewModel.uiState.value.section.loading)
         assertEquals("Artist thisyear", viewModel.uiState.value.allRows.single().title)
+    }
+
+    @Test
+    fun filterRequestCarriesPeriodAndUsesAllTime() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val requests = MutableStateFlow<ChartsFilterRequest?>(null)
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            filterRequests = requests,
+            consumeFilterRequest = { requests.value = null },
+        )
+        advanceUntilIdle()
+        assertEquals(listOf("thisweek"), gateway.artistRanges)
+
+        val filter = EntityFilter.Artist("Sigur Rós")
+        requests.value = ChartsFilterRequest(
+            entity = ChartEntity.ALBUMS,
+            filter = filter,
+            period = ChartPeriod.ALL,
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(ChartEntity.ALBUMS, state.entity)
+        assertEquals(ChartPeriod.ALL, state.period)
+        assertEquals(filter, state.filter)
+        assertEquals("alltime", gateway.albumRanges.last())
+        assertEquals(filter, gateway.albumQueries.last().filter)
     }
 
     @Test
@@ -206,6 +236,35 @@ class ChartsViewModelTest {
 
         assertEquals(null, viewModel.uiState.value.filter)
         assertEquals(null, gateway.trackQueries.last().filter)
+    }
+
+    @Test
+    fun tabChangeClearRequestClearsFilterAndReloadsUnfiltered() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val requests = MutableStateFlow<ChartsFilterRequest?>(null)
+        val clearRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            filterRequests = requests,
+            consumeFilterRequest = { requests.value = null },
+            clearRequests = clearRequests,
+        )
+        advanceUntilIdle()
+        requests.value = ChartsFilterRequest(
+            entity = ChartEntity.ALBUMS,
+            filter = EntityFilter.Artist("Radiohead"),
+            period = ChartPeriod.ALL,
+        )
+        advanceUntilIdle()
+        assertEquals(EntityFilter.Artist("Radiohead"), viewModel.uiState.value.filter)
+
+        clearRequests.tryEmit(Unit)
+        advanceUntilIdle()
+
+        assertEquals(null, viewModel.uiState.value.filter)
+        assertEquals("", viewModel.uiState.value.searchQuery)
+        assertEquals(null, gateway.albumQueries.last().filter)
     }
 
     @Test

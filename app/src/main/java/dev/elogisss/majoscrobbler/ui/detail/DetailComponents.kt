@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +28,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
@@ -67,14 +66,17 @@ import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
+import dev.elogisss.majoscrobbler.ui.components.rememberMotionCrossfadeMillis
 import dev.elogisss.majoscrobbler.ui.insights.InsightsRow
 import dev.elogisss.majoscrobbler.ui.insights.RankTier
 import dev.elogisss.majoscrobbler.ui.insights.pulseRows
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
+import dev.elogisss.majoscrobbler.ui.viewer.OverlayUpdatingIndicator
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
+import dev.elogisss.majoscrobbler.ui.viewer.ViewerSectionPlaceholder
 import dev.elogisss.majoscrobbler.ui.viewer.formatScrobbleTime
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ViewerError
@@ -124,9 +126,11 @@ fun ViewerEntityImage(
     ) {
         when (image) {
             DetailImageState.Loading -> {
-                LoadingIndicator(
-                    modifier = Modifier.size(48.dp),
-                    color = MaterialTheme.colorScheme.primary,
+                Icon(
+                    imageVector = placeholderIcon,
+                    contentDescription = contentDescription,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(56.dp),
                 )
             }
 
@@ -148,16 +152,31 @@ fun ViewerEntityImage(
             }
 
             is DetailImageState.Url -> {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val crossfadeMillis = rememberMotionCrossfadeMillis()
+                val request = coil.request.ImageRequest.Builder(context)
+                    .data(image.url)
+                    .crossfade(crossfadeMillis)
+                    .build()
                 SubcomposeAsyncImage(
-                    model = image.url,
+                    model = request,
                     contentDescription = contentDescription,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                     loading = {
-                        LoadingIndicator(
-                            modifier = Modifier.size(48.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        if (image.fromCache) {
+                            Icon(
+                                imageVector = placeholderIcon,
+                                contentDescription = contentDescription,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(56.dp),
+                            )
+                        } else {
+                            LoadingIndicator(
+                                modifier = Modifier.size(48.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     },
                     error = {
                         DetailImageError(
@@ -348,36 +367,38 @@ fun DetailEntityText(
 }
 
 /**
- * Cabecera de sección extra de una ficha: etiqueta en primary y acción opcional "Abrir" de 48dp.
+ * Cabecera de sección extra de una ficha: etiqueta en primary y acción opcional de abrir con
+ * IconButton de chevron y descripción accesible. [flushStart] evita doble sangría dentro de cards.
  */
 @Composable
 fun DetailSectionHeader(
     title: String,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    flushStart: Boolean = false,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SectionLabel(text = title, modifier = Modifier.weight(1f))
+        SectionLabel(
+            text = title,
+            modifier = Modifier.weight(1f),
+            startPadding = if (flushStart) 0.dp else 16.dp,
+        )
         if (onClick != null) {
             val openDescription = stringResource(R.string.detail_section_open_named, title)
-            TextButton(
+            IconButton(
                 onClick = onClick,
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
+                    .size(48.dp)
                     .semantics { contentDescription = openDescription },
             ) {
-                Text(
-                    text = stringResource(R.string.detail_section_open),
-                    style = MaterialTheme.typography.labelLarge,
-                )
                 Icon(
                     imageVector = Icons.Filled.ChevronRight,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
@@ -389,10 +410,12 @@ fun DetailSectionHeader(
 fun <T> DetailSectionViewer(
     section: ViewerSection<T>,
     emptyTitle: String,
-    emptyMessage: String,
+    emptyMessage: String?,
     onRetry: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
     isEmpty: (T) -> Boolean,
+    modifier: Modifier = Modifier,
+    placeholderHeight: androidx.compose.ui.unit.Dp = 160.dp,
     content: @Composable (T) -> Unit,
 ) {
     val data = section.data
@@ -403,7 +426,10 @@ fun <T> DetailSectionViewer(
             onRetry = onRetry,
             onOpenSettings = onOpenSettings,
         )
-        section.loading -> ViewerLoading()
+        section.loading -> ViewerSectionPlaceholder(
+            modifier = modifier,
+            height = placeholderHeight,
+        )
         else -> ViewerEmptyState(title = emptyTitle, message = emptyMessage)
     }
 }
@@ -497,10 +523,11 @@ fun AlbumShowcaseRow(
 fun TopTracksRows(
     tracks: List<ChartTrack>,
     onOpenTrack: (List<String>, String) -> Unit,
-    onOpenArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
     images: Map<Long, ImageResolution> = emptyMap(),
     onRetryTrackImage: (Long) -> Unit = {},
+    primaryArtist: String? = null,
+    placeholderHeight: androidx.compose.ui.unit.Dp = 160.dp,
 ) {
     val visible = tracks.take(10)
     if (visible.isEmpty()) return
@@ -518,15 +545,14 @@ fun TopTracksRows(
     ) {
         visible.forEachIndexed { index, track ->
             val trackId = track.trackId?.takeIf { it > 0L }
-            val artists = track.track.artists
             ListRow(
                 icon = null,
                 title = track.track.title.ifBlank { "—" },
-                summary = null,
+                summary = trackArtistsSummary(track.track.artists, primaryArtist),
                 shape = listGroupShape(index = index, count = visible.size),
                 badgeShape = badgeShapeFor(index),
                 tone = badgeToneFor(index),
-                onClick = { onOpenTrack(artists, track.track.title) },
+                onClick = { onOpenTrack(track.track.artists, track.track.title) },
                 leading = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -581,40 +607,20 @@ fun TopTracksRows(
                     )
                 },
             )
-            if (artists.isNotEmpty()) {
-                TrackArtistsRow(artists = artists, onOpenArtist = onOpenArtist)
-            }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
-@Composable
-private fun TrackArtistsRow(
+/** Artistas de una canción para el summary; en la ficha de artista solo colaboradores. */
+internal fun trackArtistsSummary(
     artists: List<String>,
-    onOpenArtist: (String) -> Unit,
-) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        artists.forEach { artist ->
-            TextButton(
-                onClick = { onOpenArtist(artist) },
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = artist,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+    primaryArtist: String?,
+): String? = artists
+    .filterNot { artist ->
+        primaryArtist != null && artist.equals(primaryArtist, ignoreCase = true)
     }
-}
+    .joinToString(", ")
+    .takeIf { it.isNotBlank() }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -644,6 +650,7 @@ fun InsightsPair(
                     onSelect = { index ->
                         DetailInsightsPeriod.entries.getOrNull(index)?.let(onSelectPeriod)
                     },
+                    compact = true,
                 )
             }
             if (wide) {
@@ -706,50 +713,43 @@ private fun <T> InsightsWidgetBlock(
     modifier: Modifier = Modifier,
 ) {
     TonalCard(modifier = modifier) {
-        DetailSectionHeader(title = title, onClick = onOpen)
+        DetailSectionHeader(title = title, onClick = onOpen, flushStart = true)
         val data = section.data
-        when {
-            data != null -> {
-                val rows = rowsFor(data)
-                if (section.loading) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LoadingIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            when {
+                data != null -> {
+                    val rows = rowsFor(data)
+                    if (rows.isEmpty() && !section.loading) {
                         Text(
-                            text = stringResource(R.string.insights_updating),
-                            style = MaterialTheme.typography.labelMedium,
+                            text = stringResource(R.string.detail_insights_empty),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                }
-                if (rows.isEmpty() && !section.loading) {
-                    Text(
-                        text = stringResource(R.string.detail_insights_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else if (rows.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rows.forEach { row ->
-                            InsightsWidgetRow(row = row, isPerformance = isPerformance)
+                    } else if (rows.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rows.forEach { row ->
+                                InsightsWidgetRow(row = row, isPerformance = isPerformance)
+                            }
                         }
                     }
                 }
+                section.loading -> ViewerSectionPlaceholder(
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 160.dp,
+                )
+                section.error != null -> ViewerErrorState(
+                    error = section.error ?: ViewerError.Network,
+                    onRetry = onRetry,
+                )
+                else -> Text(
+                    text = stringResource(R.string.detail_insights_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            section.loading -> ViewerLoading()
-            section.error != null -> ViewerErrorState(
-                error = section.error ?: ViewerError.Network,
-                onRetry = onRetry,
-            )
-            else -> Text(
-                text = stringResource(R.string.detail_insights_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            OverlayUpdatingIndicator(
+                visible = section.loading && data != null && !section.fromCache,
+                modifier = Modifier.align(Alignment.TopEnd),
             )
         }
     }
@@ -817,6 +817,7 @@ fun RecentScrobblesSection(
     modifier: Modifier = Modifier,
     onOpenHistory: (() -> Unit)? = null,
     onRetry: () -> Unit = {},
+    placeholderHeight: androidx.compose.ui.unit.Dp = 320.dp,
 ) {
     val coverShape = MaterialShapes.Cookie9Sided.toShape()
     Column(
@@ -833,6 +834,7 @@ fun RecentScrobblesSection(
             emptyMessage = stringResource(R.string.detail_last_scrobbles_empty),
             onRetry = onRetry,
             isEmpty = { it.list.isEmpty() },
+            placeholderHeight = placeholderHeight,
         ) { data ->
             val entries = data.list.take(16).mapIndexed { index, scrobble ->
                 val title = scrobble.track.title.ifBlank { "—" }

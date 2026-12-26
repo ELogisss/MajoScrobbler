@@ -35,6 +35,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.elogisss.majoscrobbler.appearance.springPressExpansionRatio
 import dev.elogisss.majoscrobbler.appearance.springPressedWeight
 import dev.elogisss.majoscrobbler.ui.theme.LocalSpringIntensity
@@ -66,7 +67,7 @@ fun OptionToggleGroup(
     if (labels.isEmpty()) return
     val hasIcons = icons.any { it != null }
     val labelStyle = if (compact) {
-        MaterialTheme.typography.labelSmall
+        MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
     } else {
         MaterialTheme.typography.labelLarge
     }
@@ -77,7 +78,7 @@ fun OptionToggleGroup(
     )
     val horizontalPadding = when {
         hasIcons -> 2.dp
-        compact -> 4.dp
+        compact -> 0.dp
         else -> null
     }
     val contentPadding = PaddingValues(

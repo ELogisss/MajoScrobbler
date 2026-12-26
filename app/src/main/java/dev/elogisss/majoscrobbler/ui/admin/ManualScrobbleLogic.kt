@@ -37,17 +37,22 @@ private val manualTimeFormatter: DateTimeFormatter = DateTimeFormatter
     .ofPattern("uuuu-MM-dd HH:mm")
     .withResolverStyle(ResolverStyle.STRICT)
 
+/** Formatea una fecha/hora local con el formato interno del scrobble manual. */
+fun formatManualDateTime(dateTimeLocal: LocalDateTime): String =
+    manualTimeFormatter.format(dateTimeLocal)
+
+/** Interpreta el formato interno del scrobble manual; `null` si no es válido. */
+fun parseManualDateTime(dateTimeLocal: String): LocalDateTime? = try {
+    LocalDateTime.parse(dateTimeLocal.trim(), manualTimeFormatter)
+} catch (_: DateTimeParseException) {
+    null
+}
+
 /** Convierte `yyyy-MM-dd HH:mm` en la zona indicada a segundos UNIX; `null` si no es válido. */
 fun parseManualTime(
     dateTimeLocal: String,
     zone: ZoneId = ZoneId.systemDefault(),
-): Long? = try {
-    LocalDateTime.parse(dateTimeLocal.trim(), manualTimeFormatter)
-        .atZone(zone)
-        .toEpochSecond()
-} catch (_: DateTimeParseException) {
-    null
-}
+): Long? = parseManualDateTime(dateTimeLocal)?.atZone(zone)?.toEpochSecond()
 
 /**
  * Construye el borrador final a partir del formulario, incorporando los chips pendientes.
