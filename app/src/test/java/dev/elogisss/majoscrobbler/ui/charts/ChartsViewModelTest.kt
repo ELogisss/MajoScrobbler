@@ -238,6 +238,46 @@ class ChartsViewModelTest {
     }
 
     @Test
+    fun pendingFilterRequestIsNotOverwrittenBySuspendingDefaults() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val defaultsGate = CompletableDeferred<Unit>()
+        val artistFilter = EntityFilter.Artist("Radiohead")
+        val requests = MutableStateFlow<ChartsFilterRequest?>(
+            ChartsFilterRequest(entity = ChartEntity.ALBUMS, filter = artistFilter),
+        )
+        var consumed = 0
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            loadDefaults = {
+                defaultsGate.await()
+                "YEAR" to "ARTISTS"
+            },
+            filterRequests = requests,
+            consumeFilterRequest = {
+                consumed += 1
+                requests.value = null
+            },
+        )
+
+        runCurrent()
+        assertEquals(0, consumed)
+        assertTrue(viewModel.uiState.value.allRows.isEmpty())
+        assertTrue(gateway.albumQueries.isEmpty())
+
+        defaultsGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, consumed)
+        val state = viewModel.uiState.value
+        assertEquals(ChartEntity.ALBUMS, state.entity)
+        assertEquals(artistFilter, state.filter)
+        assertEquals(ChartPeriod.YEAR, state.period)
+        assertEquals(artistFilter, gateway.albumQueries.last().filter)
+        assertEquals("thisyear", gateway.albumQueries.last().inRange)
+    }
+
+    @Test
     fun configuredDefaultsAreUsedOnStart() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = ChartsViewModel(
@@ -257,6 +297,7 @@ class ChartsViewModelTest {
     fun profileChangeClearsRowsAndImagesAndReloads() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val profiles = MutableStateFlow("default")
+        val requests = MutableStateFlow<ChartsFilterRequest?>(null)
         val viewModel = ChartsViewModel(
             application = application,
             repository = repository,
@@ -265,12 +306,22 @@ class ChartsViewModelTest {
                 ImageResolution.Url("https://maloja.example/cacheimages/$id", fromCache = false)
             },
             profileChanges = profiles,
+            filterRequests = requests,
+            consumeFilterRequest = { requests.value = null },
         )
         advanceUntilIdle()
         viewModel.requestImage(chartRow(rank = 1, entityId = 7L))
         advanceUntilIdle()
         assertEquals("Artist thisweek", viewModel.uiState.value.allRows.single().title)
         assertTrue(viewModel.uiState.value.images.containsKey(7L))
+
+        viewModel.selectSeparate(true)
+        advanceUntilIdle()
+        val oldFilter = EntityFilter.Artist("Radiohead")
+        requests.value = ChartsFilterRequest(entity = ChartEntity.ARTISTS, filter = oldFilter)
+        advanceUntilIdle()
+        assertEquals(oldFilter, viewModel.uiState.value.filter)
+        assertTrue(viewModel.uiState.value.separate)
 
         val gate = CompletableDeferred<Unit>()
         gateway.tag = "B "
@@ -283,12 +334,20 @@ class ChartsViewModelTest {
         assertEquals(null, cleared.section.data)
         assertTrue(cleared.allRows.isEmpty())
         assertTrue(cleared.images.isEmpty())
+        assertEquals(null, cleared.filter)
+        assertFalse(cleared.separate)
 
         gate.complete(Unit)
         advanceUntilIdle()
 
         assertEquals("Artist B thisweek", viewModel.uiState.value.allRows.single().title)
-        assertEquals(listOf("thisweek", "thisweek"), gateway.artistRanges)
+        assertEquals(
+            listOf("thisweek", "thisweek", "thisweek", "thisweek"),
+            gateway.artistRanges,
+        )
+        assertEquals(listOf(false, true, true, false), gateway.artistQueries.map { it.separate })
+        assertEquals(null, viewModel.uiState.value.filter)
+        assertFalse(viewModel.uiState.value.separate)
     }
 
     @Test

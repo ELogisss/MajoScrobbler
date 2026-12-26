@@ -21,6 +21,7 @@ import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerResult
 import dev.elogisss.majoscrobbler.viewer.toRow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -92,6 +93,7 @@ class ChartsViewModel internal constructor(
     private val imageJobs = mutableMapOf<Long, Job>()
     private val imageSemaphore = Semaphore(MAX_CONCURRENT_IMAGES)
     private var profileEpoch = 0L
+    private val defaultsReady = CompletableDeferred<Unit>()
 
     init {
         viewModelScope.launch {
@@ -102,13 +104,16 @@ class ChartsViewModel internal constructor(
                 ?: ChartEntity.ARTISTS
             _uiState.update { it.copy(period = period, entity = entity) }
             load(forceRefresh = true)
+            defaultsReady.complete(Unit)
         }
         viewModelScope.launch {
+            defaultsReady.await()
             profileChanges.drop(1).distinctUntilChanged().collect {
                 onProfileChanged()
             }
         }
         viewModelScope.launch {
+            defaultsReady.await()
             filterRequests.filterNotNull().collect { request ->
                 applyFilterRequest(request)
             }
@@ -142,6 +147,8 @@ class ChartsViewModel internal constructor(
         loadJob?.cancel()
         _uiState.update {
             it.copy(
+                filter = null,
+                separate = false,
                 pageIndex = 0,
                 section = ViewerSection(loading = true),
                 refreshing = false,
