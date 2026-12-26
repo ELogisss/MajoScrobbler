@@ -1,17 +1,17 @@
-# MajoScrobbler v0.3.0-beta.4
+# MajoScrobbler v0.3.0-beta.5
 
-Cuarta beta de la serie 0.3 con paridad funcional con la web de Maloja 3.2.12, herramientas de administración y mejoras de navegación.
+Quinta beta de la serie 0.3 con pulido de UI, navegación, filtros, refresco e imágenes reales en búsqueda y fichas.
 
 ## Cambios
 
-- **Inicio:** Top Artists, Top Tracks y Top Albums con periodo compartido (Today/Week/Month/Year/All), Pulse de 12 días/semanas/meses/años y Last Scrobbles con contadores de periodo clicables.
-- **Historial:** vistas por día, semana, mes, año y todo con navegación anterior/actual/siguiente, contador de scrobbles, filtros por entidad y modo Associated/Exclusive.
-- **Charts:** periodo Today, Combined/Separate en artistas, filtros desde fichas y acceso a históricos #1.
-- **Fichas:** álbumes en artista, Top Tracks, widgets Pulse + Performance de 12 periodos, Last Scrobbles y accesos directos a Charts/Historial/Performance.
-- **Nuevas pantallas:** Pulse y Performance dedicados con rango/paso/modo, históricos #1 y búsqueda global.
-- **Ajustes:** nueva sección Herramientas con Scrobble manual y Tracks sin álbum.
-- **Cliente Maloja:** búsqueda, performance, históricos #1 y filtros extra en charts.
+- **Interfaz:** filas compactas, cabeceras y secciones compartidas, placeholders tonales, indicadores superpuestos sin ocupar altura, textos y plurales revisados.
+- **Búsqueda y filtros:** campo compartido con `InputChip` y sugerencias en Historial y Charts; filtro de entidad aplicado desde fichas; imágenes reales de artistas, canciones y álbumes en Buscar.
+- **Refresco:** pull-to-refresh en las 9 pantallas, con cabecera solo cuando lo pide el usuario, háptico al terminar y gesto disponible también en estados vacío/error.
+- **Navegación:** al volver de una ficha a Historial/Charts se conserva origen y scroll; al cambiar de pestaña se limpia el filtro; transiciones ficha-ficha sin solapamientos y atrás recorre el historial de fichas.
+- **Datos e imágenes:** carga silenciosa con caché y actualización en segundo plano; imágenes sin doble spinner; Últimos scrobbles de fichas resuelven la portada del álbum o de la canción.
+- **Controles:** DatePicker/TimePicker, Switch en fila completa y Snackbar en Scrobble manual; selectores de periodo compactos, contadores de Inicio conectados y ajustes de Históricos #1 e Insights.
+- **Cliente Maloja:** parser de referencias `/image?...` para resolver imágenes desde las respuestas de la API.
 
 ## Problemas conocidos
 
-- Ninguno conocido.
+- **Históricos #1:** los puntos de `/top/*` no incluyen ID de entidad, así que las filas no muestran insignia.
