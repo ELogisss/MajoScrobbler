@@ -14,7 +14,9 @@ import dev.elogisss.majoscrobbler.maloja.ChartsTracksResponse
 import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.PerformanceResponse
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
+import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.maloja.TrackInfo
 import dev.elogisss.majoscrobbler.security.AdminEntityService
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
@@ -57,6 +59,7 @@ data class DetailExtrasState(
     val insightsPeriod: DetailInsightsPeriod = DetailInsightsPeriod.WEEK,
     val albumImages: Map<Long, ImageResolution> = emptyMap(),
     val topTrackImages: Map<Long, ImageResolution> = emptyMap(),
+    val recentImages: Map<Track, ImageResolution> = emptyMap(),
 )
 
 data class DetailUiState<T>(
@@ -100,6 +103,9 @@ internal interface DetailExtrasRepository {
         forceRefresh: Boolean,
         onCached: suspend (CachedValue<ScrobblesResponse>) -> Unit,
     ): ViewerResult<ScrobblesResponse>
+
+    suspend fun albumDetail(artists: List<String>, title: String): AlbumInfo?
+    suspend fun trackDetail(artists: List<String>, title: String): TrackInfo?
 }
 
 private class ViewerDetailExtrasRepository(
@@ -137,6 +143,22 @@ private class ViewerDetailExtrasRepository(
         forceRefresh: Boolean,
         onCached: suspend (CachedValue<ScrobblesResponse>) -> Unit,
     ): ViewerResult<ScrobblesResponse> = repository.scrobbles(query, forceRefresh, onCached)
+
+    override suspend fun albumDetail(artists: List<String>, title: String): AlbumInfo? {
+        val result = repository.albumDetail(artists = artists, title = title)
+        return when (result) {
+            is ViewerResult.Success -> result.data
+            is ViewerResult.Failure -> result.cachedData
+        }
+    }
+
+    override suspend fun trackDetail(artists: List<String>, title: String): TrackInfo? {
+        val result = repository.trackDetail(artists = artists, title = title)
+        return when (result) {
+            is ViewerResult.Success -> result.data
+            is ViewerResult.Failure -> result.cachedData
+        }
+    }
 }
 
 /**
@@ -163,10 +185,12 @@ internal class DetailExtrasLoader(
     private var insightsJob: Job? = null
     private var albumImageJob: Job? = null
     private var trackImageJob: Job? = null
+    private var recentImageJob: Job? = null
     private var extrasGeneration = 0L
     private var insightsGeneration = 0L
     private var albumIds: Set<Long> = emptySet()
     private var trackIds: Set<Long> = emptySet()
+    private var recentTracks: Set<Track> = emptySet()
 
     private fun loadingExtras(state: DetailExtrasState): DetailExtrasState = state.copy(
         albums = if (supportsAlbums) {
@@ -189,6 +213,7 @@ internal class DetailExtrasLoader(
         insightsJob?.cancel()
         albumImageJob?.cancel()
         trackImageJob?.cancel()
+        recentImageJob?.cancel()
         extrasGeneration += 1
         insightsGeneration += 1
         write { loadingExtras(it) }
@@ -199,6 +224,7 @@ internal class DetailExtrasLoader(
         insightsJob?.cancel()
         albumImageJob?.cancel()
         trackImageJob?.cancel()
+        recentImageJob?.cancel()
         val extrasGen = ++extrasGeneration
         val insightsGen = ++insightsGeneration
         val queries = detailExtrasQueries(
@@ -394,10 +420,64 @@ internal class DetailExtrasLoader(
                         ),
                     )
                 }
+                resolveRecentScrobbleImages(cached.data.list, gen)
             },
         )
         if (gen != extrasGeneration) return
         write { state -> state.copy(lastScrobbles = state.lastScrobbles.withResult(result)) }
+        val rows = when (result) {
+            is ViewerResult.Success -> result.data.list
+            is ViewerResult.Failure -> result.cachedData?.list ?: read().lastScrobbles.data?.list
+        }
+        if (rows != null) resolveRecentScrobbleImages(rows, gen)
+    }
+
+    private fun resolveRecentScrobbleImages(rows: List<Scrobble>, gen: Long) {
+        if (gen != extrasGeneration) return
+        val tracks = rows.take(16)
+            .map { it.track }
+            .filter { it.title.isNotBlank() && it.artists.isNotEmpty() }
+            .distinct()
+        recentTracks = tracks.toSet()
+        recentImageJob?.cancel()
+        write { state ->
+            state.copy(recentImages = state.recentImages.filterKeys { it in recentTracks })
+        }
+        if (tracks.isEmpty()) return
+        val existing = read().recentImages
+        val pending = tracks.filter { existing[it] !is ImageResolution.Url }
+        if (pending.isEmpty()) return
+        recentImageJob = scope.launch {
+            coroutineScope {
+                pending.forEach { track ->
+                    launch {
+                        val image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                            resolveRecentTrackImage(track)
+                        } ?: ImageResolution.Error
+                        if (gen != extrasGeneration) return@launch
+                        write { state ->
+                            if (track !in recentTracks) {
+                                state
+                            } else {
+                                state.copy(recentImages = state.recentImages + (track to image))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun resolveRecentTrackImage(track: Track): ImageResolution {
+        val album = track.album?.takeIf {
+            it.albumtitle.isNotBlank() && it.artists.isNotEmpty()
+        }
+        val albumId = album?.let { repository.albumDetail(it.artists, it.albumtitle)?.id }
+            ?.takeIf { it > 0L }
+        if (albumId != null) return imageRepository.resolve(ImageType.ALBUM, albumId)
+        val trackId = repository.trackDetail(track.artists, track.title)?.id?.takeIf { it > 0L }
+        if (trackId != null) return imageRepository.resolve(ImageType.TRACK, trackId)
+        return ImageResolution.Placeholder
     }
 
     private fun resolveAlbumImages(rows: List<ChartAlbum>, gen: Long) {

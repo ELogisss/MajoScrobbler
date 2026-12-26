@@ -235,6 +235,7 @@ fun AlbumDetailScreen(
                     )
                     RecentScrobblesSection(
                         section = state.extras.lastScrobbles,
+                        images = state.extras.recentImages,
                         onOpenTrack = onOpenTrack,
                         onOpenHistory = {
                             onOpenHistoryFiltered(detailHistoryFilterRequest(filter))

@@ -55,6 +55,7 @@ import dev.elogisss.majoscrobbler.maloja.Medals
 import dev.elogisss.majoscrobbler.maloja.PerformanceResponse
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
@@ -815,6 +816,7 @@ fun RecentScrobblesSection(
     section: ViewerSection<ScrobblesResponse>,
     onOpenTrack: (List<String>, String) -> Unit,
     modifier: Modifier = Modifier,
+    images: Map<Track, ImageResolution> = emptyMap(),
     onOpenHistory: (() -> Unit)? = null,
     onRetry: () -> Unit = {},
     placeholderHeight: androidx.compose.ui.unit.Dp = 320.dp,
@@ -843,6 +845,7 @@ fun RecentScrobblesSection(
                 val summary = listOf(time, artists)
                     .filter { it.isNotBlank() }
                     .joinToString(" · ")
+                val image = images[scrobble.track]
                 ListGroupEntry(
                     icon = null,
                     title = title,
@@ -850,8 +853,8 @@ fun RecentScrobblesSection(
                     onClick = { onOpenTrack(scrobble.track.artists, scrobble.track.title) },
                     leading = {
                         EntityImageBadge(
-                            resolution = null,
-                            hasImageId = false,
+                            resolution = image,
+                            hasImageId = image != null,
                             contentDescription = title,
                             shape = coverShape,
                             modifier = Modifier.size(48.dp),

@@ -6,9 +6,13 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.elogisss.majoscrobbler.data.MajoScrobblerDatabase
 import dev.elogisss.majoscrobbler.maloja.AdminSession
+import dev.elogisss.majoscrobbler.maloja.Album
 import dev.elogisss.majoscrobbler.maloja.ChartsAlbumsResponse
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
+import dev.elogisss.majoscrobbler.maloja.Scrobble
+import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.security.AdminEntityService
 import dev.elogisss.majoscrobbler.security.AdminSessionManager
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
@@ -267,6 +271,52 @@ class DetailExtrasViewModelTest {
         viewModel.retryTrackImage(9L)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.extras.topTrackImages[9L] is ImageResolution.Url)
+    }
+
+    @Test
+    fun recentScrobblesResolveAlbumImageUsingAlbumIdentity() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val track = Track(
+            artists = listOf("Sigur Rós"),
+            title = "Canción",
+            album = Album(artists = listOf("Sigur Rós"), albumtitle = "Álbum"),
+        )
+        extras.scrobblesHandler = {
+            ViewerResult.Success(ScrobblesResponse(list = listOf(Scrobble(time = 1L, track = track))))
+        }
+        gateway.failFirstImage = false
+        val viewModel = artistViewModel()
+
+        advanceUntilIdle()
+
+        val images = viewModel.uiState.value.extras.recentImages
+        assertEquals(
+            ImageResolution.Url("https://maloja.ejemplo.com/cacheimages/album-2", false),
+            images[track],
+        )
+        assertEquals(listOf("Sigur Rós" to "Álbum"), extras.albumDetailQueries)
+        assertTrue(extras.trackDetailQueries.isEmpty())
+    }
+
+    @Test
+    fun recentScrobblesFallBackToTrackImageWithoutAlbum() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val track = Track(artists = listOf("Sigur Rós"), title = "Sin álbum")
+        extras.scrobblesHandler = {
+            ViewerResult.Success(ScrobblesResponse(list = listOf(Scrobble(time = 1L, track = track))))
+        }
+        gateway.failFirstImage = false
+        val viewModel = artistViewModel()
+
+        advanceUntilIdle()
+
+        val images = viewModel.uiState.value.extras.recentImages
+        assertEquals(
+            ImageResolution.Url("https://maloja.ejemplo.com/cacheimages/track-3", false),
+            images[track],
+        )
+        assertTrue(extras.albumDetailQueries.isEmpty())
+        assertEquals(listOf(listOf("Sigur Rós") to "Sin álbum"), extras.trackDetailQueries)
     }
 
     @Test

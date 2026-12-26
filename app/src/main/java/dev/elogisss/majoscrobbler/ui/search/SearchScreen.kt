@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
+import dev.elogisss.majoscrobbler.maloja.ImageReference
+import dev.elogisss.majoscrobbler.maloja.MalojaImages
 import dev.elogisss.majoscrobbler.maloja.SearchAlbum
 import dev.elogisss.majoscrobbler.maloja.SearchArtist
 import dev.elogisss.majoscrobbler.maloja.SearchResponse
@@ -44,6 +46,7 @@ import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
+import dev.elogisss.majoscrobbler.viewer.ImageResolution
 
 /**
  * Expressive plan (Búsqueda global):
@@ -165,6 +168,7 @@ fun SearchScreen(
                                             ) {
                                                 ArtistsGroup(
                                                     artists = data.artists,
+                                                    images = state.images,
                                                     onOpenArtist = onOpenArtist,
                                                 )
                                             }
@@ -177,6 +181,7 @@ fun SearchScreen(
                                             ) {
                                                 TracksGroup(
                                                     tracks = data.tracks,
+                                                    images = state.images,
                                                     onOpenTrack = onOpenTrack,
                                                 )
                                             }
@@ -189,6 +194,7 @@ fun SearchScreen(
                                             ) {
                                                 AlbumsGroup(
                                                     albums = data.albums,
+                                                    images = state.images,
                                                     onOpenAlbum = onOpenAlbum,
                                                 )
                                             }
@@ -228,18 +234,20 @@ private fun SearchSection(
 @Composable
 private fun ArtistsGroup(
     artists: List<SearchArtist>,
+    images: Map<ImageReference, ImageResolution>,
     onOpenArtist: (String) -> Unit,
 ) {
     val shape = MaterialShapes.Cookie4Sided.toShape()
     val entries = artists.map { artist ->
+        val imageRef = MalojaImages.parseImageReference(artist.image)
         ListGroupEntry(
             icon = null,
             title = artist.artist.ifBlank { "—" },
             onClick = { onOpenArtist(artist.artist) },
             leading = {
                 EntityImageBadge(
-                    resolution = null,
-                    hasImageId = false,
+                    resolution = imageRef?.let { images[it] },
+                    hasImageId = imageRef != null,
                     contentDescription = artist.artist,
                     shape = shape,
                     modifier = Modifier.size(44.dp),
@@ -256,12 +264,14 @@ private fun ArtistsGroup(
 @Composable
 private fun TracksGroup(
     tracks: List<SearchTrack>,
+    images: Map<ImageReference, ImageResolution>,
     onOpenTrack: (List<String>, String) -> Unit,
 ) {
     val shape = MaterialShapes.Cookie9Sided.toShape()
     val entries = tracks.map { result ->
         val track = result.track
         val artists = track.artists.joinToString(", ")
+        val imageRef = MalojaImages.parseImageReference(result.image)
         ListGroupEntry(
             icon = null,
             title = track.title.ifBlank { "—" },
@@ -269,8 +279,8 @@ private fun TracksGroup(
             onClick = { onOpenTrack(track.artists, track.title) },
             leading = {
                 EntityImageBadge(
-                    resolution = null,
-                    hasImageId = false,
+                    resolution = imageRef?.let { images[it] },
+                    hasImageId = imageRef != null,
                     contentDescription = track.title,
                     shape = shape,
                     modifier = Modifier.size(44.dp),
@@ -294,6 +304,7 @@ private fun TracksGroup(
 @Composable
 private fun AlbumsGroup(
     albums: List<SearchAlbum>,
+    images: Map<ImageReference, ImageResolution>,
     onOpenAlbum: (List<String>, String) -> Unit,
 ) {
     val shape = MaterialShapes.Cookie9Sided.toShape()
@@ -301,6 +312,7 @@ private fun AlbumsGroup(
         val album = result.album
         val artists = album.displayArtist?.takeIf { it.isNotBlank() }
             ?: album.artists.joinToString(", ")
+        val imageRef = MalojaImages.parseImageReference(result.image)
         ListGroupEntry(
             icon = null,
             title = album.albumtitle.ifBlank { "—" },
@@ -308,8 +320,8 @@ private fun AlbumsGroup(
             onClick = { onOpenAlbum(album.artists, album.albumtitle) },
             leading = {
                 EntityImageBadge(
-                    resolution = null,
-                    hasImageId = false,
+                    resolution = imageRef?.let { images[it] },
+                    hasImageId = imageRef != null,
                     contentDescription = album.albumtitle,
                     shape = shape,
                     modifier = Modifier.size(44.dp),

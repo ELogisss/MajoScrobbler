@@ -54,6 +54,46 @@ class MalojaImagesTest {
     }
 
     @Test
+    fun parseImageReferenceReadsMalojaSearchImagePaths() {
+        assertEquals(
+            ImageReference(ImageType.ARTIST, 688L),
+            MalojaImages.parseImageReference("/image?artist_id=688"),
+        )
+        assertEquals(
+            ImageReference(ImageType.TRACK, 1008L),
+            MalojaImages.parseImageReference("/image?track_id=1008"),
+        )
+        assertEquals(
+            ImageReference(ImageType.ALBUM, 719L),
+            MalojaImages.parseImageReference("/image?album_id=719"),
+        )
+        assertEquals(
+            ImageReference(ImageType.ARTIST, 688L),
+            MalojaImages.parseImageReference("https://maloja.example/image?artist_id=688"),
+        )
+    }
+
+    @Test
+    fun parseImageReferenceRejectsInvalidPathsAndIds() {
+        listOf(
+            null,
+            "",
+            "   ",
+            "/img/artists/1",
+            "/image",
+            "/image?artist_id=",
+            "/image?artist_id=abc",
+            "/image?artist_id=0",
+            "/image?artist_id=-1",
+            "/image?track_id=12x",
+            "/image?foo=1",
+            "/image?artist_id=1&track_id=2",
+        ).forEach { raw ->
+            assertNull(raw, MalojaImages.parseImageReference(raw))
+        }
+    }
+
+    @Test
     fun buildImageUrlRejectsNonNumericAndInvalidIds() {
         val base = "https://maloja.example"
         listOf("abc", "", "12x", "-1", "0", "1/2", "12 34").forEach { bad ->

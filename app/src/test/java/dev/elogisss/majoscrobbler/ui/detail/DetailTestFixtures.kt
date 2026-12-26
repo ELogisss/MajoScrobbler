@@ -70,6 +70,8 @@ internal class FakeDetailExtrasRepository : DetailExtrasRepository {
     val pulseQueries = mutableListOf<PulseQuery>()
     val performanceQueries = mutableListOf<PerformanceQuery>()
     val scrobblesQueries = mutableListOf<ScrobblesQuery>()
+    val albumDetailQueries = mutableListOf<Pair<String, String>>()
+    val trackDetailQueries = mutableListOf<Pair<List<String>, String>>()
 
     var albumsHandler: suspend (ChartQuery) -> ViewerResult<ChartsAlbumsResponse> = {
         ViewerResult.Success(testAlbumsResponse())
@@ -85,6 +87,12 @@ internal class FakeDetailExtrasRepository : DetailExtrasRepository {
     }
     var scrobblesHandler: suspend (ScrobblesQuery) -> ViewerResult<ScrobblesResponse> = {
         ViewerResult.Success(testScrobblesResponse())
+    }
+    var albumDetailHandler: suspend (List<String>, String) -> AlbumInfo = { artists, title ->
+        AlbumInfo(id = 2L, album = Album(artists = artists, albumtitle = title))
+    }
+    var trackDetailHandler: suspend (List<String>, String) -> TrackInfo = { artists, title ->
+        TrackInfo(id = 3L, track = Track(artists = artists, title = title))
     }
 
     override suspend fun chartAlbums(
@@ -130,6 +138,16 @@ internal class FakeDetailExtrasRepository : DetailExtrasRepository {
     ): ViewerResult<ScrobblesResponse> {
         scrobblesQueries += query
         return scrobblesHandler(query)
+    }
+
+    override suspend fun albumDetail(artists: List<String>, title: String): AlbumInfo? {
+        albumDetailQueries += artists.joinToString(", ") to title
+        return albumDetailHandler(artists, title)
+    }
+
+    override suspend fun trackDetail(artists: List<String>, title: String): TrackInfo? {
+        trackDetailQueries += artists to title
+        return trackDetailHandler(artists, title)
     }
 }
 

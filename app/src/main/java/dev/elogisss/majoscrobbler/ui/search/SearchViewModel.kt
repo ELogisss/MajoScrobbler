@@ -4,13 +4,20 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
+import dev.elogisss.majoscrobbler.maloja.ImageReference
+import dev.elogisss.majoscrobbler.maloja.ImageType
+import dev.elogisss.majoscrobbler.maloja.MalojaImages
 import dev.elogisss.majoscrobbler.maloja.SearchResponse
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.withCached
 import dev.elogisss.majoscrobbler.ui.viewer.withResult
+import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
+import dev.elogisss.majoscrobbler.viewer.ViewerResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +29,7 @@ import kotlinx.coroutines.launch
 data class SearchUiState(
     val query: String = "",
     val section: ViewerSection<SearchResponse>? = null,
+    val images: Map<ImageReference, ImageResolution> = emptyMap(),
 ) {
     val results: SearchResponse? get() = section?.data
     val loading: Boolean get() = section?.loading == true
@@ -39,20 +47,28 @@ class SearchViewModel internal constructor(
     private val repository: ViewerRepository,
     private val debounceMs: Long = 1000L,
     private val minChars: Int = 1,
+    private val resolveImage: suspend (ImageType, Long) -> ImageResolution = { _, _ ->
+        ImageResolution.Placeholder
+    },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application = application,
         repository = (application as MajoScrobblerApp).container.viewerRepository,
+        resolveImage = { type, id ->
+            (application as MajoScrobblerApp).container.viewerImageRepository.resolve(type, id)
+        },
     )
 
     private val _uiState = MutableStateFlow(SearchUiState())
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
+    private var imageJob: Job? = null
     private var epoch = 0L
 
     fun onQueryChange(query: String) {
         searchJob?.cancel()
+        imageJob?.cancel()
         val trimmed = query.trim()
         val requestEpoch = ++epoch
         if (trimmed.length < minChars) {
@@ -72,6 +88,7 @@ class SearchViewModel internal constructor(
 
     fun retry() {
         searchJob?.cancel()
+        imageJob?.cancel()
         val query = _uiState.value.query.trim()
         if (query.length < minChars) return
         val requestEpoch = ++epoch
@@ -100,6 +117,7 @@ class SearchViewModel internal constructor(
                             ),
                         )
                     }
+                    scheduleImages(cached.data, requestEpoch)
                 }
             },
         )
@@ -107,6 +125,43 @@ class SearchViewModel internal constructor(
         _uiState.update { state ->
             val section = state.section ?: ViewerSection(loading = true)
             state.copy(section = section.withResult(result))
+        }
+        when (result) {
+            is ViewerResult.Success -> scheduleImages(result.data, requestEpoch)
+            is ViewerResult.Failure -> result.cachedData?.let { scheduleImages(it, requestEpoch) }
+        }
+    }
+
+    private fun scheduleImages(data: SearchResponse, requestEpoch: Long) {
+        if (requestEpoch != epoch) return
+        val refs = buildList {
+            data.artists.forEach { MalojaImages.parseImageReference(it.image)?.let(::add) }
+            data.tracks.forEach { MalojaImages.parseImageReference(it.image)?.let(::add) }
+            data.albums.forEach { MalojaImages.parseImageReference(it.image)?.let(::add) }
+        }.distinct()
+        imageJob?.cancel()
+        if (refs.isEmpty()) {
+            _uiState.update { it.copy(images = emptyMap()) }
+            return
+        }
+        imageJob = viewModelScope.launch {
+            coroutineScope {
+                refs.forEach { ref ->
+                    launch {
+                        val resolution = try {
+                            resolveImage(ref.type, ref.id)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            ImageResolution.Error
+                        }
+                        if (requestEpoch != epoch) return@launch
+                        _uiState.update { state ->
+                            state.copy(images = state.images + (ref to resolution))
+                        }
+                    }
+                }
+            }
         }
     }
 
