@@ -83,6 +83,8 @@ import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
+import dev.elogisss.majoscrobbler.ui.admin.AlbumlessTracksScreen
+import dev.elogisss.majoscrobbler.ui.admin.ManualScrobbleScreen
 import dev.elogisss.majoscrobbler.ui.charts.ChartsScreen
 import dev.elogisss.majoscrobbler.ui.charts.toTopHistoryEntity
 import dev.elogisss.majoscrobbler.ui.detail.AlbumDetailScreen
@@ -576,6 +578,12 @@ private fun AppNavGraph(
                 onOpenHistory = onOpenHistory,
                 onOpenRules = { navController.navigate(NavRoutes.RULES) },
                 onOpenOnboarding = { navController.navigate(NavRoutes.ONBOARDING) },
+                onOpenManualScrobble = {
+                    navController.navigate(NavRoutes.MANUAL_SCROBBLE) { launchSingleTop = true }
+                },
+                onOpenAlbumlessTracks = {
+                    navController.navigate(NavRoutes.ALBUMLESS_TRACKS) { launchSingleTop = true }
+                },
             )
         }
         composable(
@@ -753,6 +761,23 @@ private fun AppNavGraph(
         composable(NavRoutes.RULES) {
             RulesScreen(onBack = { navController.popBackStack() })
         }
+        composable(NavRoutes.MANUAL_SCROBBLE) {
+            ManualScrobbleScreen(
+                onBack = { navController.popBackStack() },
+                onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+            )
+        }
+        composable(NavRoutes.ALBUMLESS_TRACKS) {
+            AlbumlessTracksScreen(
+                onBack = { navController.popBackStack() },
+                onOpenTrack = { artists, title ->
+                    navController.navigate(DetailRoutes.track(artists, title)) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+            )
+        }
         composable(NavRoutes.ONBOARDING) {
             OnboardingScreen(
                 onDone = {
@@ -788,6 +813,8 @@ private fun MainTabsPager(
     onOpenHistory: (HistoryFilterRequest) -> Unit,
     onOpenRules: () -> Unit,
     onOpenOnboarding: () -> Unit,
+    onOpenManualScrobble: () -> Unit = {},
+    onOpenAlbumlessTracks: () -> Unit = {},
 ) {
     val currentRoute = MainTabs[pagerState.currentPage].route
     val userScrollEnabled = mainPagerUserScrollEnabled(
@@ -845,6 +872,8 @@ private fun MainTabsPager(
                         onOpenPending = onOpenPending,
                         onOpenRules = onOpenRules,
                         onOpenOnboarding = onOpenOnboarding,
+                        onOpenManualScrobble = onOpenManualScrobble,
+                        onOpenAlbumlessTracks = onOpenAlbumlessTracks,
                         sectionName = settingsSectionName,
                         onSectionNameChange = onSettingsSectionNameChange,
                     )

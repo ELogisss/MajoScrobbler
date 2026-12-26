@@ -595,4 +595,43 @@
     <string name="search_section_artists">Artistas</string>
     <string name="search_section_tracks">Canciones</string>
     <string name="search_section_albums">Álbumes</string>
+
+    <string name="settings_group_tools">Herramientas</string>
+    <string name="settings_row_manual_scrobble">Scrobble manual</string>
+    <string name="settings_row_manual_scrobble_summary">Añadir un scrobble a mano</string>
+    <string name="settings_row_albumless_tracks">Tracks sin álbum</string>
+    <string name="settings_row_albumless_tracks_summary">Canciones de los charts sin álbum</string>
+
+    <string name="manual_scrobble_title">Scrobble manual</string>
+    <string name="manual_scrobble_section_track">Canción</string>
+    <string name="manual_scrobble_artists">Artistas</string>
+    <string name="manual_scrobble_add_chip">Añadir</string>
+    <string name="manual_scrobble_remove_chip">Quitar</string>
+    <string name="manual_scrobble_title_label">Título</string>
+    <string name="manual_scrobble_album_artists">Artistas del álbum (opcional)</string>
+    <string name="manual_scrobble_album">Álbum (opcional)</string>
+    <string name="manual_scrobble_custom_time">Hora personalizada</string>
+    <string name="manual_scrobble_custom_time_label">Fecha y hora</string>
+    <string name="manual_scrobble_custom_time_hint">yyyy-MM-dd HH:mm</string>
+    <string name="manual_scrobble_album_artists_fallback">Usar artistas del track como artistas del álbum</string>
+    <string name="manual_scrobble_submit">Scrobble!</string>
+    <string name="manual_scrobble_repeat">Repetir</string>
+    <string name="manual_scrobble_busy">Enviando scrobble…</string>
+    <string name="manual_scrobble_section_search">Buscar canción</string>
+    <string name="manual_scrobble_search_placeholder">Buscar artista o canción…</string>
+    <string name="manual_scrobble_search_hint">Busca una canción de tu biblioteca para scrobblearla con un toque.</string>
+    <string name="manual_scrobble_search_empty">Ninguna canción coincide con la búsqueda.</string>
+    <string name="manual_scrobble_message_success">Scrobble enviado.</string>
+    <string name="manual_scrobble_message_exists">Ese scrobble ya existía.</string>
+    <string name="manual_scrobble_message_auth">API key rechazada. Revisa la conexión en Ajustes.</string>
+    <string name="manual_scrobble_message_conflict">Ya hay otro scrobble en ese instante.</string>
+    <string name="manual_scrobble_message_network">Sin conexión: no se pudo enviar el scrobble.</string>
+    <string name="manual_scrobble_message_server">El servidor devolvió un error (HTTP %1$d).</string>
+    <string name="manual_scrobble_message_not_configured">Configura el servidor y la API key en Ajustes.</string>
+    <string name="manual_scrobble_message_validation">Indica artistas y título, y una fecha válida si es personalizada.</string>
+
+    <string name="albumless_tracks_title">Tracks sin álbum</string>
+    <string name="albumless_tracks_count">%1$d tracks</string>
+    <string name="albumless_tracks_empty_title">Sin tracks sin álbum</string>
+    <string name="albumless_tracks_empty_message">Todas las canciones de los charts tienen álbum.</string>
 </resources>
