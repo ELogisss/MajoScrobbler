@@ -4,13 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -23,13 +22,16 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
@@ -37,11 +39,10 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
@@ -75,13 +77,14 @@ import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.HeaderIconAction
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
-import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
@@ -92,6 +95,7 @@ import dev.elogisss.majoscrobbler.ui.viewer.formatScrobbleTime
 import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
 import dev.elogisss.majoscrobbler.viewer.HistoryRange
+import dev.elogisss.majoscrobbler.viewer.ReportStep
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
@@ -125,14 +129,13 @@ fun HomeScreen(
     onOpenArtist: (String) -> Unit,
     onOpenTrack: (List<String>, String) -> Unit,
     onOpenAlbum: (List<String>, String) -> Unit = { _, _ -> },
-    onOpenPulse: () -> Unit = {},
+    onOpenPulse: (ReportStep) -> Unit = {},
     onOpenHistory: (HistoryFilterRequest) -> Unit = {},
     onOpenSearch: (() -> Unit)? = null,
     viewModel: HomeViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val bottomInset = LocalBottomBarInset.current
-    val haptics = rememberAppHaptics()
     val configuration = LocalConfiguration.current
     val deviceLocale = remember(configuration) {
         configuration.locales[0]?.let { Locale.forLanguageTag(it.toLanguageTag()) } ?: Locale.getDefault()
@@ -152,20 +155,11 @@ fun HomeScreen(
             DayPart.NOCHE -> LocalTime.of(22, 0)
         }, hemisphere, rotation = greetingRotation)
     }
-    var refreshFromPull by remember { mutableStateOf(false) }
-    var refreshFromUser by remember { mutableStateOf(false) }
+    val refreshController = rememberUserRefreshController(isRefreshing = state.refreshing)
     val startRefresh: (Boolean) -> Unit = { pull ->
         greetingRotation += 1
-        refreshFromPull = pull
-        refreshFromUser = true
+        refreshController.start(pull)
         viewModel.refresh()
-    }
-    LaunchedEffect(state.refreshing) {
-        if (!state.refreshing && refreshFromUser) {
-            haptics.light()
-            refreshFromUser = false
-            refreshFromPull = false
-        }
     }
 
     val searchAction: (@Composable () -> Unit)? = if (onOpenSearch != null) {
@@ -177,7 +171,7 @@ fun HomeScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
         PathPullToRefreshBox(
-            isRefreshing = state.refreshing && refreshFromPull,
+            isRefreshing = state.refreshing && refreshController.fromPull,
             onRefresh = { startRefresh(true) },
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -197,7 +191,7 @@ fun HomeScreen(
                 title = greeting,
                 leading = { BrandMark(size = 44.dp) },
                 onRefresh = { startRefresh(false) },
-                refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
+                refreshing = state.refreshing && refreshController.headerRefreshing,
                 actions = searchAction,
                 titleStyle = MaterialTheme.typography.titleLarge,
                 titleMaxLines = 2,
@@ -334,11 +328,35 @@ fun HomeScreen(
                 }
 
                 else -> {
-                    SectionLabel(stringResource(R.string.home_pulse_title))
-                    TonalCard {
-                        HomePulsePeriodSelector(
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SectionLabel(stringResource(R.string.home_pulse_title))
+                        PeriodDropdown(
+                            options = HomePulsePeriod.entries.map { period ->
+                                PeriodOption(
+                                    value = period,
+                                    label = stringResource(period.labelRes),
+                                    icon = when (period) {
+                                        HomePulsePeriod.DAY -> Icons.Filled.Today
+                                        HomePulsePeriod.WEEK -> Icons.Filled.ViewWeek
+                                        HomePulsePeriod.MONTH -> Icons.Filled.CalendarMonth
+                                        HomePulsePeriod.YEAR -> Icons.Filled.DateRange
+                                    },
+                                )
+                            },
                             selected = state.pulsePeriod,
                             onSelect = viewModel::selectPulsePeriod,
+                            modifier = Modifier.weight(1f),
+                            compact = true,
+                            contentDescription = stringResource(R.string.home_pulse_title),
+                        )
+                        HeaderIconAction(
+                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = stringResource(R.string.home_open_pulse),
+                            onClick = { onOpenPulse(state.pulsePeriod.reportStep) },
                         )
                     }
                     HomeViewerSection(
@@ -351,35 +369,28 @@ fun HomeScreen(
                     ) { pulse ->
                         PulseCard(
                             points = pulse.list.takeLast(HomePulsePeriod.PULSE_PERIODS),
-                            subtitle = stringResource(state.pulsePeriod.subtitleRes),
                         )
                     }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        TextButton(
-                            onClick = onOpenPulse,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.BarChart,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.home_open_pulse),
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(start = 8.dp),
-                            )
-                        }
-                    }
-
-                    SectionLabel(stringResource(R.string.home_top_title))
-                    TonalCard {
-                        HomeTopPeriodSelector(
+                        SectionLabel(stringResource(R.string.home_top_title))
+                        PeriodDropdown(
+                            options = ChartPeriod.entries.map { period ->
+                                PeriodOption(
+                                    value = period,
+                                    label = stringResource(period.labelRes()),
+                                    icon = period.icon(),
+                                )
+                            },
                             selected = state.topPeriod,
                             onSelect = viewModel::selectTopPeriod,
+                            modifier = Modifier.weight(1f),
+                            compact = true,
+                            contentDescription = stringResource(R.string.home_top_title),
                         )
                     }
 
@@ -467,47 +478,6 @@ fun HomeScreen(
         }}
 }
 
-@Composable
-private fun HomePulsePeriodSelector(
-    selected: HomePulsePeriod,
-    onSelect: (HomePulsePeriod) -> Unit,
-) {
-    PeriodDropdown(
-        options = HomePulsePeriod.entries.map { period ->
-            PeriodOption(
-                value = period,
-                label = stringResource(period.labelRes),
-                icon = when (period) {
-                    HomePulsePeriod.DAY -> Icons.Filled.Today
-                    HomePulsePeriod.WEEK -> Icons.Filled.ViewWeek
-                    HomePulsePeriod.MONTH -> Icons.Filled.CalendarMonth
-                    HomePulsePeriod.YEAR -> Icons.Filled.DateRange
-                },
-            )
-        },
-        selected = selected,
-        onSelect = onSelect,
-    )
-}
-
-@Composable
-private fun HomeTopPeriodSelector(
-    selected: ChartPeriod,
-    onSelect: (ChartPeriod) -> Unit,
-) {
-    PeriodDropdown(
-        options = ChartPeriod.entries.map { period ->
-            PeriodOption(
-                value = period,
-                label = stringResource(period.labelRes()),
-                icon = period.icon(),
-            )
-        },
-        selected = selected,
-        onSelect = onSelect,
-    )
-}
-
 private fun ChartPeriod.labelRes(): Int = when (this) {
     ChartPeriod.TODAY -> R.string.charts_period_today
     ChartPeriod.WEEK -> R.string.charts_period_week
@@ -547,58 +517,80 @@ private fun <T> HomeViewerSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ScrobbleCountsCard(
+internal fun ScrobbleCountsCard(
     counts: Map<ChartPeriod, Int>,
     loading: Boolean,
     onOpenHistory: (ChartPeriod) -> Unit,
 ) {
     TonalCard {
-        FlowRow(
+        ButtonGroup(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            overflowIndicator = { state ->
+                ButtonGroupDefaults.OverflowIndicator(state)
+            },
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChartPeriod.entries.forEach { period ->
-                FilledTonalButton(
-                    onClick = { onOpenHistory(period) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shapes = ButtonDefaults.shapes(),
-                    contentPadding = ButtonDefaults.contentPaddingFor(
-                        ButtonDefaults.ExtraSmallContainerHeight,
-                    ),
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(period.labelRes()),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            val periods = ChartPeriod.entries
+            val groupScope = this
+            periods.forEachIndexed { index, period ->
+                customItem(
+                    buttonGroupContent = {
+                        val shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            periods.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        }
+                        ToggleButton(
+                            checked = false,
+                            onCheckedChange = { onOpenHistory(period) },
+                            shapes = shapes,
+                            modifier = with(groupScope) {
+                                Modifier.weight(1f)
+                            }.heightIn(min = ButtonDefaults.MinHeight),
+                            contentPadding = PaddingValues(
+                                horizontal = 0.dp,
+                                vertical = 4.dp,
+                            ),
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = stringResource(period.labelRes()),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        letterSpacing = 0.sp,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                Text(
+                                    text = counts[period]?.toString() ?: "—",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    },
+                    menuContent = { state ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(stringResource(period.labelRes())) },
+                            onClick = {
+                                onOpenHistory(period)
+                                state.dismiss()
+                            },
                         )
-                        Text(
-                            text = counts[period]?.toString() ?: "—",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
+                    },
+                )
             }
         }
         if (loading && counts.isEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LoadingIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = stringResource(R.string.home_counts_loading),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            LoadingIndicator(
+                modifier = Modifier.size(24.dp),
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
@@ -607,7 +599,6 @@ private fun ScrobbleCountsCard(
 @Composable
 private fun PulseCard(
     points: List<PulsePoint>,
-    subtitle: String,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -627,15 +618,11 @@ private fun PulseCard(
     val labels = remember(points, appLocale) {
         points.map { point -> formatPulseRangeLabel(point.range, appLocale) }
     }
-    val summary = subtitle + ": " +
-        points.zip(labels).joinToString(", ") { (point, label) -> "$label: ${point.scrobbles}" }
+    val summary = points.zip(labels).joinToString(", ") { (point, label) ->
+        "$label: ${point.scrobbles}"
+    }
 
     TonalCard {
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -748,7 +735,11 @@ private fun TopArtistsCard(
             summary = stringResource(
                 R.string.home_artist_rank_summary,
                 artist.rank,
-                stringResource(R.string.charts_scrobbles, artist.scrobbles),
+                pluralStringResource(
+                    R.plurals.charts_scrobbles,
+                    artist.scrobbles,
+                    artist.scrobbles,
+                ),
             ),
             onClick = { onOpenArtist(artist.artist) },
             leading = {
@@ -809,7 +800,11 @@ private fun TopTracksCard(
             stringResource(
                 R.string.home_artist_rank_summary,
                 track.rank,
-                stringResource(R.string.charts_scrobbles, track.scrobbles),
+                pluralStringResource(
+                    R.plurals.charts_scrobbles,
+                    track.scrobbles,
+                    track.scrobbles,
+                ),
             ),
         ).joinToString(" · ")
         ListGroupEntry(
@@ -857,7 +852,11 @@ private fun TopAlbumsCard(
             stringResource(
                 R.string.home_artist_rank_summary,
                 album.rank,
-                stringResource(R.string.charts_scrobbles, album.scrobbles),
+                pluralStringResource(
+                    R.plurals.charts_scrobbles,
+                    album.scrobbles,
+                    album.scrobbles,
+                ),
             ),
         ).joinToString(" · ")
         ListGroupEntry(

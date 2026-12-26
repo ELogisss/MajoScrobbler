@@ -4,15 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -22,9 +19,6 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -38,9 +32,9 @@ import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
-import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.insights.InsightsKind
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
@@ -72,7 +66,6 @@ import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 fun ArtistDetailScreen(
     onBack: () -> Unit,
     onOpenArtist: (String) -> Unit,
-    onOpenCharts: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
     onOpenTrack: (List<String>, String) -> Unit = { _, _ -> },
     onOpenAlbum: (List<String>, String) -> Unit = { _, _ -> },
@@ -86,20 +79,10 @@ fun ArtistDetailScreen(
     val data = section.data
     val bottomInset = LocalBottomBarInset.current
     val avatarShape = MaterialShapes.Cookie4Sided.toShape()
-    val haptics = rememberAppHaptics()
-    var refreshFromPull by remember { mutableStateOf(false) }
-    var refreshFromUser by remember { mutableStateOf(false) }
+    val refreshController = rememberUserRefreshController(isRefreshing = section.loading)
     val startRefresh: (Boolean) -> Unit = { pull ->
-        refreshFromPull = pull
-        refreshFromUser = true
+        refreshController.start(pull)
         viewModel.refresh()
-    }
-    LaunchedEffect(section.loading) {
-        if (!section.loading && refreshFromUser) {
-            haptics.light()
-            refreshFromUser = false
-            refreshFromPull = false
-        }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
@@ -111,7 +94,7 @@ fun ArtistDetailScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
         PathPullToRefreshBox(
-            isRefreshing = section.loading && refreshFromPull,
+            isRefreshing = section.loading && refreshController.fromPull,
             onRefresh = { startRefresh(true) },
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -131,7 +114,7 @@ fun ArtistDetailScreen(
                 title = stringResource(R.string.detail_artist_title),
                 onBack = onBack,
                 onRefresh = { startRefresh(false) },
-                refreshing = section.loading && refreshFromUser && !refreshFromPull,
+                refreshing = section.loading && refreshController.headerRefreshing,
                 refreshEnabled = !section.loading,
             )
 
@@ -191,7 +174,7 @@ fun ArtistDetailScreen(
                             onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
                         onPositionClick = {
-                            onOpenChartsFiltered(ChartsFilterRequest(entity = ChartEntity.ARTISTS))
+                            onOpenChartsFiltered(detailChartsRequest(ChartEntity.ARTISTS))
                         },
                         onTopWeeksClick = {
                             onOpenInsights(InsightsKind.PERFORMANCE, filter, ReportStep.WEEKLY)
@@ -223,6 +206,7 @@ fun ArtistDetailScreen(
                         emptyMessage = stringResource(R.string.detail_albums_empty),
                         onRetry = { startRefresh(false) },
                         isEmpty = { it.list.isEmpty() },
+                        placeholderHeight = 240.dp,
                     ) { albums ->
                         AlbumShowcaseRow(
                             albums = albums.list,
@@ -243,13 +227,14 @@ fun ArtistDetailScreen(
                         emptyMessage = stringResource(R.string.detail_top_tracks_empty),
                         onRetry = { startRefresh(false) },
                         isEmpty = { it.list.isEmpty() },
+                        placeholderHeight = 360.dp,
                     ) { tracks ->
                         TopTracksRows(
                             tracks = tracks.list,
                             onOpenTrack = onOpenTrack,
-                            onOpenArtist = onOpenArtist,
                             images = state.extras.topTrackImages,
                             onRetryTrackImage = viewModel::retryTrackImage,
+                            primaryArtist = data.artist,
                         )
                     }
                     InsightsPair(
@@ -281,19 +266,6 @@ fun ArtistDetailScreen(
                         },
                         onRetry = { startRefresh(false) },
                     )
-                    Button(
-                        onClick = onOpenCharts,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(ButtonDefaults.LargeContainerHeight),
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.LargeContainerHeight),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.detail_view_charts),
-                            style = ButtonDefaults.textStyleFor(ButtonDefaults.LargeContainerHeight),
-                        )
-                    }
                     EntityAdminControls(
                         currentName = data.artist,
                         renameLabel = stringResource(R.string.detail_admin_rename_label),

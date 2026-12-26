@@ -24,9 +24,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.elogisss.majoscrobbler.R
 
 /** Una opción de periodo con su etiqueta e icono. */
@@ -47,40 +50,75 @@ fun <T> PeriodDropdown(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    contentDescription: String? = null,
 ) {
     if (options.isEmpty()) return
     val current = options.firstOrNull { it.value == selected } ?: options.first()
     var expanded by remember { mutableStateOf(false) }
     val selectedDescription = stringResource(R.string.period_selected)
     val containerHeight = ButtonDefaults.MinHeight
+    val compactHeight = ButtonDefaults.ExtraSmallContainerHeight
+    val buttonTextStyle = if (compact) {
+        MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
+    } else {
+        ButtonDefaults.textStyleFor(containerHeight)
+    }
+    val buttonContentPadding = if (compact) {
+        val compactPadding = ButtonDefaults.contentPaddingFor(compactHeight)
+        androidx.compose.foundation.layout.PaddingValues(
+            start = 2.dp,
+            top = compactPadding.calculateTopPadding(),
+            end = 2.dp,
+            bottom = compactPadding.calculateBottomPadding(),
+        )
+    } else {
+        ButtonDefaults.contentPaddingFor(containerHeight)
+    }
+    val trailingIconSize = if (compact) {
+        16.dp
+    } else {
+        ButtonDefaults.iconSizeFor(containerHeight)
+    }
+    val boxModifier = if (compact) modifier else modifier.fillMaxWidth()
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(modifier = boxModifier) {
         FilledTonalButton(
             onClick = { expanded = true },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(containerHeight),
+                .height(if (compact) ButtonDefaults.MinHeight else containerHeight)
+                .then(
+                    if (contentDescription != null) {
+                        Modifier.semantics { this.contentDescription = contentDescription }
+                    } else {
+                        Modifier
+                    },
+                ),
             shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(containerHeight),
+            contentPadding = buttonContentPadding,
         ) {
-            Icon(
-                imageVector = current.icon,
-                contentDescription = null,
-                modifier = Modifier.size(ButtonDefaults.iconSizeFor(containerHeight)),
-            )
-            Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(containerHeight)))
+            if (!compact) {
+                Icon(
+                    imageVector = current.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.iconSizeFor(containerHeight)),
+                )
+                Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(containerHeight)))
+            }
             Text(
                 text = current.label,
-                style = ButtonDefaults.textStyleFor(containerHeight),
+                style = buttonTextStyle,
                 textAlign = TextAlign.Start,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Icon(
                 imageVector = Icons.Filled.ArrowDropDown,
                 contentDescription = null,
-                modifier = Modifier.size(ButtonDefaults.iconSizeFor(containerHeight)),
+                modifier = Modifier.size(trailingIconSize),
             )
         }
         DropdownMenu(

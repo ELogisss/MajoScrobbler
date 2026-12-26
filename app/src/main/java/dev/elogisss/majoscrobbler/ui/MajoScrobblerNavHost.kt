@@ -67,7 +67,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -86,12 +89,14 @@ import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.ui.admin.AlbumlessTracksScreen
 import dev.elogisss.majoscrobbler.ui.admin.ManualScrobbleScreen
 import dev.elogisss.majoscrobbler.ui.charts.ChartsScreen
+import dev.elogisss.majoscrobbler.ui.charts.ChartsViewModel
 import dev.elogisss.majoscrobbler.ui.charts.toTopHistoryEntity
 import dev.elogisss.majoscrobbler.ui.detail.AlbumDetailScreen
 import dev.elogisss.majoscrobbler.ui.detail.ArtistDetailScreen
 import dev.elogisss.majoscrobbler.ui.detail.DetailRoutes
 import dev.elogisss.majoscrobbler.ui.detail.TrackDetailScreen
 import dev.elogisss.majoscrobbler.ui.history.HistoryScreen
+import dev.elogisss.majoscrobbler.ui.history.HistoryViewModel
 import dev.elogisss.majoscrobbler.ui.home.HomeScreen
 import dev.elogisss.majoscrobbler.ui.insights.InsightsKind
 import dev.elogisss.majoscrobbler.ui.insights.InsightsRoutes
@@ -111,6 +116,7 @@ import dev.elogisss.majoscrobbler.ui.nav.NavBarVisibilityController
 import dev.elogisss.majoscrobbler.ui.nav.NavRoutes
 import dev.elogisss.majoscrobbler.ui.nav.ULTRA_NARROW_WIDTH_DP
 import dev.elogisss.majoscrobbler.ui.nav.fitVerticalCapsule
+import dev.elogisss.majoscrobbler.ui.nav.detailEnterDelayMillis
 import dev.elogisss.majoscrobbler.ui.nav.horizontalEnter
 import dev.elogisss.majoscrobbler.ui.nav.horizontalExit
 import dev.elogisss.majoscrobbler.ui.nav.capsuleSlideOffset
@@ -162,6 +168,8 @@ fun MajoScrobblerNavHost(
     val animationsEnabled = rememberSystemAnimationsEnabled()
 
     val navController = rememberNavController()
+    val activityViewModelOwner = checkNotNull(LocalViewModelStoreOwner.current)
+    var filterOriginRoute by remember { mutableStateOf<String?>(null) }
     var settingsSectionName by rememberSaveable { mutableStateOf(SettingsSection.MAIN.name) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destinationRoute = backStackEntry?.destination?.route
@@ -196,6 +204,12 @@ fun MajoScrobblerNavHost(
     LaunchedEffect(destinationRoute) {
         navBarVisible.value = true
         scrollAccumulator = 0f
+        if (destinationRoute == NavRoutes.HOME) {
+            val origin = filterOriginRoute
+            if (origin != null && runCatching { navController.getBackStackEntry(origin) }.isFailure) {
+                filterOriginRoute = null
+            }
+        }
     }
     LaunchedEffect(pagerState) {
         var lastSettledPage = pagerState.settledPage
@@ -216,9 +230,23 @@ fun MajoScrobblerNavHost(
         if (!appearance.hideNavOnScroll) navBarVisible.value = true
     }
 
-    val navigateTab: (String) -> Unit = { route ->
+    val switchTab: (String, Boolean) -> Unit = switchTab@{ route, clearFilters ->
         val targetIndex = mainTabIndex(route)
         if (targetIndex != null) {
+            if (onMainTabs && targetIndex != pagerState.currentPage) {
+                if (clearFilters) {
+                    app.container.viewerFilterRequests.requestClear()
+                    val origin = filterOriginRoute
+                    if (origin != null) {
+                        filterOriginRoute = null
+                        pagerState.requestScrollToPage(targetIndex)
+                        if (!navController.popBackStack(origin, inclusive = true)) {
+                            navController.popBackStack()
+                        }
+                        return@switchTab
+                    }
+                }
+            }
             if (!onMainTabs) {
                 // Volver al pager directamente en la pestaña pedida.
                 tabAnimationJob.value?.cancel()
@@ -282,6 +310,9 @@ fun MajoScrobblerNavHost(
             }
         }
     }
+
+    val navigateTab: (String) -> Unit = { route -> switchTab(route, true) }
+    val openMainTab: (String) -> Unit = { route -> switchTab(route, false) }
 
     val navBarController = remember {
         NavBarVisibilityController {
@@ -439,6 +470,7 @@ fun MajoScrobblerNavHost(
                                     navController = navController,
                                     startWithOnboarding = startWithOnboarding,
                                     navigateTab = navigateTab,
+                                    openMainTab = openMainTab,
                                     minimalMotion = minimalMotion,
                                     animationsEnabled = animationsEnabled,
                                     pagerState = pagerState,
@@ -447,6 +479,8 @@ fun MajoScrobblerNavHost(
                                     farJumpTarget = farJumpTarget,
                                     farJumpAlpha = farJumpAlpha.asState(),
                                     farJumpScale = farJumpScale.asState(),
+                                    activityViewModelOwner = activityViewModelOwner,
+                                    onFilterOriginRouteChange = { filterOriginRoute = it },
                                 )
                             }
                         }
@@ -486,6 +520,7 @@ private fun AppNavGraph(
     navController: NavHostController,
     startWithOnboarding: Boolean,
     navigateTab: (String) -> Unit,
+    openMainTab: (String) -> Unit,
     minimalMotion: Boolean,
     animationsEnabled: Boolean,
     pagerState: PagerState,
@@ -494,16 +529,29 @@ private fun AppNavGraph(
     farJumpTarget: State<Int?>,
     farJumpAlpha: State<Float>,
     farJumpScale: State<Float>,
+    activityViewModelOwner: ViewModelStoreOwner,
+    onFilterOriginRouteChange: (String?) -> Unit,
 ) {
     val motionScheme = MaterialTheme.motionScheme
     val app = LocalContext.current.applicationContext as MajoScrobblerApp
+    val openFilteredTab: (String) -> Unit = { route ->
+        val currentRoute = navController.currentBackStackEntry?.destination?.route
+        if (currentRoute == NavRoutes.HOME) {
+            openMainTab(route)
+        } else {
+            val targetIndex = mainTabIndex(route) ?: 0
+            onFilterOriginRouteChange(currentRoute)
+            pagerState.requestScrollToPage(targetIndex)
+            navController.navigate(NavRoutes.HOME)
+        }
+    }
     val onOpenChartsFiltered: (ChartsFilterRequest) -> Unit = { request ->
         app.container.viewerFilterRequests.requestCharts(request)
-        navigateTab(NavRoutes.CHARTS)
+        openFilteredTab(NavRoutes.CHARTS)
     }
     val onOpenHistory: (HistoryFilterRequest) -> Unit = { request ->
         app.container.viewerFilterRequests.requestHistory(request)
-        navigateTab(NavRoutes.HISTORY)
+        openFilteredTab(NavRoutes.HISTORY)
     }
     val onOpenInsights: (InsightsKind, EntityFilter?, ReportStep?) -> Unit = { kind, filter, step ->
         val route = when (kind) {
@@ -528,13 +576,33 @@ private fun AppNavGraph(
         )
 
     val enterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-        horizontalEnter(motionScheme, minimalMotion, transitionDirection(isPop = false), animationsEnabled)
+        horizontalEnter(
+            motionScheme,
+            minimalMotion,
+            transitionDirection(isPop = false),
+            animationsEnabled,
+            startDelayMillis = detailEnterDelayMillis(
+                fromRoute = initialState.destination.route,
+                toRoute = targetState.destination.route,
+                animationsEnabled = animationsEnabled,
+            ),
+        )
     }
     val exitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
         horizontalExit(motionScheme, minimalMotion, transitionDirection(isPop = false), animationsEnabled)
     }
     val popEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-        horizontalEnter(motionScheme, minimalMotion, transitionDirection(isPop = true), animationsEnabled)
+        horizontalEnter(
+            motionScheme,
+            minimalMotion,
+            transitionDirection(isPop = true),
+            animationsEnabled,
+            startDelayMillis = detailEnterDelayMillis(
+                fromRoute = initialState.destination.route,
+                toRoute = targetState.destination.route,
+                animationsEnabled = animationsEnabled,
+            ),
+        )
     }
     val popExitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
         horizontalExit(motionScheme, minimalMotion, transitionDirection(isPop = true), animationsEnabled)
@@ -574,7 +642,9 @@ private fun AppNavGraph(
                 onOpenTopHistory = { entity ->
                     navController.navigate(TopHistoryRoutes.topHistory(entity.toTopHistoryEntity()))
                 },
-                onOpenPulse = { navController.navigate(InsightsRoutes.pulse()) },
+                onOpenPulse = { step ->
+                    navController.navigate(InsightsRoutes.pulse(step = step))
+                },
                 onOpenHistory = onOpenHistory,
                 onOpenRules = { navController.navigate(NavRoutes.RULES) },
                 onOpenOnboarding = { navController.navigate(NavRoutes.ONBOARDING) },
@@ -584,6 +654,7 @@ private fun AppNavGraph(
                 onOpenAlbumlessTracks = {
                     navController.navigate(NavRoutes.ALBUMLESS_TRACKS) { launchSingleTop = true }
                 },
+                activityViewModelOwner = activityViewModelOwner,
             )
         }
         composable(
@@ -593,22 +664,13 @@ private fun AppNavGraph(
             ArtistDetailScreen(
                 onBack = { navController.popBackStack() },
                 onOpenArtist = { artist ->
-                    navController.navigate(DetailRoutes.artist(artist)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.artist(artist))
                 },
                 onOpenTrack = { artists, title ->
-                    navController.navigate(DetailRoutes.track(artists, title)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.track(artists, title))
                 },
                 onOpenAlbum = { artists, title ->
-                    navController.navigate(DetailRoutes.album(artists, title)) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenCharts = {
-                    onOpenChartsFiltered(ChartsFilterRequest(ChartEntity.ARTISTS))
+                    navController.navigate(DetailRoutes.album(artists, title))
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
                 onOpenChartsFiltered = onOpenChartsFiltered,
@@ -626,22 +688,13 @@ private fun AppNavGraph(
             TrackDetailScreen(
                 onBack = { navController.popBackStack() },
                 onOpenArtist = { artist ->
-                    navController.navigate(DetailRoutes.artist(artist)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.artist(artist))
                 },
                 onOpenAlbum = { artists, title ->
-                    navController.navigate(DetailRoutes.album(artists, title)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.album(artists, title))
                 },
                 onOpenTrack = { artists, title ->
-                    navController.navigate(DetailRoutes.track(artists, title)) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenCharts = {
-                    onOpenChartsFiltered(ChartsFilterRequest(ChartEntity.TRACKS))
+                    navController.navigate(DetailRoutes.track(artists, title))
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
                 onOpenChartsFiltered = onOpenChartsFiltered,
@@ -659,17 +712,10 @@ private fun AppNavGraph(
             AlbumDetailScreen(
                 onBack = { navController.popBackStack() },
                 onOpenArtist = { artist ->
-                    navController.navigate(DetailRoutes.artist(artist)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.artist(artist))
                 },
                 onOpenTrack = { artists, title ->
-                    navController.navigate(DetailRoutes.track(artists, title)) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenCharts = {
-                    onOpenChartsFiltered(ChartsFilterRequest(ChartEntity.ALBUMS))
+                    navController.navigate(DetailRoutes.track(artists, title))
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
                 onOpenChartsFiltered = onOpenChartsFiltered,
@@ -693,6 +739,11 @@ private fun AppNavGraph(
                     navController.navigate(target) { launchSingleTop = true }
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+                onClearFilter = { params ->
+                    navController.navigate(InsightsRoutes.pulse(filter = null, params = params)) {
+                        launchSingleTop = true
+                    }
+                },
             )
         }
         composable(
@@ -717,19 +768,13 @@ private fun AppNavGraph(
             TopHistoryScreen(
                 onBack = { navController.popBackStack() },
                 onOpenArtist = { artist ->
-                    navController.navigate(DetailRoutes.artist(artist)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.artist(artist))
                 },
                 onOpenTrack = { artists, title ->
-                    navController.navigate(DetailRoutes.track(artists, title)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.track(artists, title))
                 },
                 onOpenAlbum = { artists, title ->
-                    navController.navigate(DetailRoutes.album(artists, title)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.album(artists, title))
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
             )
@@ -738,19 +783,13 @@ private fun AppNavGraph(
             SearchScreen(
                 onBack = { navController.popBackStack() },
                 onOpenArtist = { artist ->
-                    navController.navigate(DetailRoutes.artist(artist)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.artist(artist))
                 },
                 onOpenTrack = { artists, title ->
-                    navController.navigate(DetailRoutes.track(artists, title)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.track(artists, title))
                 },
                 onOpenAlbum = { artists, title ->
-                    navController.navigate(DetailRoutes.album(artists, title)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.album(artists, title))
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
             )
@@ -771,9 +810,7 @@ private fun AppNavGraph(
             AlbumlessTracksScreen(
                 onBack = { navController.popBackStack() },
                 onOpenTrack = { artists, title ->
-                    navController.navigate(DetailRoutes.track(artists, title)) {
-                        launchSingleTop = true
-                    }
+                    navController.navigate(DetailRoutes.track(artists, title))
                 },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
             )
@@ -809,12 +846,13 @@ private fun MainTabsPager(
     onOpenTrack: (List<String>, String) -> Unit,
     onOpenAlbum: (List<String>, String) -> Unit,
     onOpenTopHistory: (ChartEntity) -> Unit,
-    onOpenPulse: () -> Unit,
+    onOpenPulse: (ReportStep) -> Unit,
     onOpenHistory: (HistoryFilterRequest) -> Unit,
     onOpenRules: () -> Unit,
     onOpenOnboarding: () -> Unit,
     onOpenManualScrobble: () -> Unit = {},
     onOpenAlbumlessTracks: () -> Unit = {},
+    activityViewModelOwner: ViewModelStoreOwner? = null,
 ) {
     val currentRoute = MainTabs[pagerState.currentPage].route
     val userScrollEnabled = mainPagerUserScrollEnabled(
@@ -851,20 +889,32 @@ private fun MainTabsPager(
                     onOpenHistory = onOpenHistory,
                 )
 
-                1 -> ChartsScreen(
-                    onOpenArtist = onOpenArtist,
-                    onOpenTrack = onOpenTrack,
-                    onOpenAlbum = onOpenAlbum,
-                    onOpenTopHistory = onOpenTopHistory,
-                    onOpenSettings = onOpenSettings,
-                    onOpenSearch = onOpenSearch,
-                )
+                1 -> {
+                    val chartsViewModel = activityViewModelOwner?.let {
+                        viewModel<ChartsViewModel>(viewModelStoreOwner = it)
+                    }
+                    ChartsScreen(
+                        onOpenArtist = onOpenArtist,
+                        onOpenTrack = onOpenTrack,
+                        onOpenAlbum = onOpenAlbum,
+                        onOpenTopHistory = onOpenTopHistory,
+                        onOpenSettings = onOpenSettings,
+                        onOpenSearch = onOpenSearch,
+                        viewModel = chartsViewModel ?: viewModel(),
+                    )
+                }
 
-                2 -> HistoryScreen(
-                    onOpenTrack = onOpenTrack,
-                    onOpenSettings = onOpenSettings,
-                    onOpenSearch = onOpenSearch,
-                )
+                2 -> {
+                    val historyViewModel = activityViewModelOwner?.let {
+                        viewModel<HistoryViewModel>(viewModelStoreOwner = it)
+                    }
+                    HistoryScreen(
+                        onOpenTrack = onOpenTrack,
+                        onOpenSettings = onOpenSettings,
+                        onOpenSearch = onOpenSearch,
+                        viewModel = historyViewModel ?: viewModel(),
+                    )
+                }
 
                 else -> Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
                     SettingsScreen(

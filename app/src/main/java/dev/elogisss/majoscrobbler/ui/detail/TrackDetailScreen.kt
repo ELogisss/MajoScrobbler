@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -13,8 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +31,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.insights.InsightsKind
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
@@ -71,7 +70,6 @@ fun TrackDetailScreen(
     onBack: () -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenAlbum: (List<String>, String) -> Unit,
-    onOpenCharts: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
     onOpenTrack: (List<String>, String) -> Unit = { _, _ -> },
     onOpenChartsFiltered: (ChartsFilterRequest) -> Unit = {},
@@ -86,6 +84,11 @@ fun TrackDetailScreen(
     val avatarShape = MaterialShapes.Cookie4Sided.toShape()
     val albumBadgeShape = badgeShapeFor(2)
     val emptyValue = stringResource(R.string.detail_position_none)
+    val refreshController = rememberUserRefreshController(isRefreshing = section.loading)
+    val startRefresh: (Boolean) -> Unit = { pull ->
+        refreshController.start(pull)
+        viewModel.refresh()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
     }
@@ -95,6 +98,11 @@ fun TrackDetailScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
+        PathPullToRefreshBox(
+            isRefreshing = section.loading && refreshController.fromPull,
+            onRefresh = { startRefresh(true) },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -110,16 +118,16 @@ fun TrackDetailScreen(
             DetailHeader(
                 title = stringResource(R.string.detail_track_title),
                 onBack = onBack,
-                onRefresh = viewModel::refresh,
-                refreshing = section.loading && section.data != null,
+                onRefresh = { startRefresh(false) },
+                refreshing = section.loading && refreshController.headerRefreshing,
                 refreshEnabled = !section.loading,
             )
 
             if (section.offline) {
-                OfflineBanner(onRetry = viewModel::refresh)
+                OfflineBanner(onRetry = { startRefresh(false) })
             } else if (data != null && section.error != null) {
                 OfflineBanner(
-                    onRetry = viewModel::refresh,
+                    onRetry = { startRefresh(false) },
                     notice = stringResource(R.string.state_error_cached_notice),
                 )
             }
@@ -130,7 +138,7 @@ fun TrackDetailScreen(
                 section.error != null && data == null -> TonalCard {
                     ViewerErrorState(
                         error = section.error ?: ViewerError.Network,
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
                         onOpenSettings = onOpenSettings,
                     )
                 }
@@ -196,7 +204,7 @@ fun TrackDetailScreen(
                             onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
                         onPositionClick = {
-                            onOpenChartsFiltered(ChartsFilterRequest(entity = ChartEntity.TRACKS))
+                            onOpenChartsFiltered(detailChartsRequest(ChartEntity.TRACKS))
                         },
                         onTopWeeksClick = {
                             onOpenInsights(InsightsKind.PERFORMANCE, filter, ReportStep.WEEKLY)
@@ -221,7 +229,7 @@ fun TrackDetailScreen(
                                 state.extras.insightsPeriod.step,
                             )
                         },
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
                     )
                     RecentScrobblesSection(
                         section = state.extras.lastScrobbles,
@@ -229,21 +237,8 @@ fun TrackDetailScreen(
                         onOpenHistory = {
                             onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
                     )
-                    Button(
-                        onClick = onOpenCharts,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(ButtonDefaults.LargeContainerHeight),
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.LargeContainerHeight),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.detail_view_charts),
-                            style = ButtonDefaults.textStyleFor(ButtonDefaults.LargeContainerHeight),
-                        )
-                    }
                     EntityAdminControls(
                         currentName = data.track.title,
                         renameLabel = stringResource(R.string.detail_admin_rename_label),
@@ -277,6 +272,7 @@ fun TrackDetailScreen(
 
                 section.loading -> TonalCard { ViewerLoading() }
             }
+        }
         }
     
         }}

@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.viewer.ViewerError
@@ -66,7 +67,7 @@ fun ViewerLoading(
 @Composable
 fun ViewerEmptyState(
     title: String,
-    message: String,
+    message: String? = null,
     modifier: Modifier = Modifier,
 ) {
     ViewerMessageCard(
@@ -74,6 +75,35 @@ fun ViewerEmptyState(
         message = message,
         icon = Icons.Filled.Search,
         modifier = modifier,
+    )
+}
+
+/** Placeholder tonal de sección mientras llegan los datos; no ocupa un spinner ni empuja. */
+@Composable
+fun ViewerSectionPlaceholder(
+    modifier: Modifier = Modifier,
+    height: Dp = 160.dp,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+    )
+}
+
+/** Indicador superpuesto que no ocupa altura de layout (para actualizaciones en segundo plano). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun OverlayUpdatingIndicator(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!visible) return
+    LoadingIndicator(
+        modifier = modifier.size(24.dp),
+        color = MaterialTheme.colorScheme.primary,
     )
 }
 
@@ -125,7 +155,7 @@ fun ViewerErrorState(
 @Composable
 private fun ViewerMessageCard(
     title: String,
-    message: String,
+    message: String?,
     icon: ImageVector,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
@@ -157,12 +187,14 @@ private fun ViewerMessageCard(
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        if (!message.isNullOrBlank()) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
         if (actionLabel != null && onAction != null) {
             Button(
                 onClick = onAction,

@@ -181,6 +181,42 @@ class NavTransitionsTest {
     }
 
     @Test
+    fun detailEnterIsDelayedOnlyBetweenDetailRoutesWithAnimations() {
+        assertEquals(
+            NAV_FADE_DURATION_MS,
+            detailEnterDelayMillis(
+                fromRoute = DetailRoutes.ARTIST,
+                toRoute = DetailRoutes.TRACK,
+                animationsEnabled = true,
+            ),
+        )
+        assertEquals(
+            NAV_FADE_DURATION_MS,
+            detailEnterDelayMillis(
+                fromRoute = DetailRoutes.TRACK,
+                toRoute = DetailRoutes.ALBUM,
+                animationsEnabled = true,
+            ),
+        )
+        assertEquals(
+            0,
+            detailEnterDelayMillis(
+                fromRoute = DetailRoutes.ARTIST,
+                toRoute = DetailRoutes.TRACK,
+                animationsEnabled = false,
+            ),
+        )
+        assertEquals(
+            0,
+            detailEnterDelayMillis(
+                fromRoute = NavRoutes.HOME,
+                toRoute = DetailRoutes.ARTIST,
+                animationsEnabled = true,
+            ),
+        )
+    }
+
+    @Test
     fun tabLabelModesBehaveAsDocumented() {
         assertTrue(shouldShowTabLabel(TabLabelMode.AUTO, selected = true, ultraNarrow = false))
         assertFalse(shouldShowTabLabel(TabLabelMode.AUTO, selected = false, ultraNarrow = false))

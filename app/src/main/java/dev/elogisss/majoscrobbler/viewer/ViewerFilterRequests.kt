@@ -1,13 +1,16 @@
 package dev.elogisss.majoscrobbler.viewer
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Petición de filtro para la pantalla de Charts (entidad y filtro de entidad). */
+/** Petición de filtro para la pantalla de Charts (entidad, filtro y periodo opcional). */
 data class ChartsFilterRequest(
     val entity: ChartEntity,
     val filter: EntityFilter? = null,
+    val period: ChartPeriod? = null,
 )
 
 /** Petición de filtro para la pantalla de historial (rango, filtro y artistas asociados). */
@@ -32,6 +35,11 @@ class ViewerFilterRequests {
     val history: StateFlow<HistoryFilterRequest?> = mutableHistory.asStateFlow()
     val historyRequests: StateFlow<HistoryFilterRequest?> get() = history
 
+    private val mutableClear = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Se emite cuando el usuario cambia de pestaña y hay que olvidar el filtro de origen. */
+    val clearRequests: Flow<Unit> = mutableClear
+
     fun requestCharts(request: ChartsFilterRequest) {
         mutableCharts.value = request
     }
@@ -43,6 +51,10 @@ class ViewerFilterRequests {
     }
 
     fun consumeHistory(): HistoryFilterRequest? = consume(mutableHistory)
+
+    fun requestClear() {
+        mutableClear.tryEmit(Unit)
+    }
 
     private fun <T> consume(flow: MutableStateFlow<T?>): T? {
         while (true) {

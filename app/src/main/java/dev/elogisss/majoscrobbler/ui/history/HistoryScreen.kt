@@ -15,21 +15,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AllInclusive
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Today
-import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,7 +34,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -69,10 +61,12 @@ import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.FilterSearchField
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
@@ -131,19 +125,13 @@ fun HistoryScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
     }
-    var refreshFromPull by remember { mutableStateOf(false) }
-    var refreshFromUser by remember { mutableStateOf(false) }
+    val refreshController = rememberUserRefreshController(
+        isRefreshing = state.refreshing,
+        resetKey = state.range to state.filter,
+    )
     val startRefresh: (Boolean) -> Unit = { pull ->
-        refreshFromPull = pull
-        refreshFromUser = true
+        refreshController.start(pull)
         viewModel.refresh()
-    }
-    LaunchedEffect(state.refreshing) {
-        if (!state.refreshing && refreshFromUser) {
-            haptics.light()
-            refreshFromUser = false
-            refreshFromPull = false
-        }
     }
 
     val listState = rememberLazyListState()
@@ -170,7 +158,7 @@ fun HistoryScreen(
     ) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
             PathPullToRefreshBox(
-                isRefreshing = state.refreshing && refreshFromPull,
+                isRefreshing = state.refreshing && refreshController.fromPull,
                 onRefresh = { startRefresh(true) },
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -189,7 +177,7 @@ fun HistoryScreen(
                         PageHeader(
                             title = stringResource(R.string.history_title),
                             onRefresh = { startRefresh(false) },
-                            refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
+                            refreshing = state.refreshing && refreshController.headerRefreshing,
                             actions = searchAction,
                         )
                     }
@@ -210,13 +198,6 @@ fun HistoryScreen(
                                             },
                                         )
                                     },
-                                    icons = listOf(
-                                        Icons.Filled.Today,
-                                        Icons.Filled.ViewWeek,
-                                        Icons.Filled.CalendarMonth,
-                                        Icons.Filled.DateRange,
-                                        Icons.Filled.AllInclusive,
-                                    ),
                                     selectedIndex = periods.indexOf(state.range.period),
                                     onSelect = { index -> viewModel.selectPeriod(periods[index]) },
                                     compact = true,
@@ -262,89 +243,63 @@ fun HistoryScreen(
                                         }
                                     }
                                 }
-                                Text(
-                                    text = state.totalCount?.let { count ->
-                                        stringResource(R.string.history_scrobble_count, count)
-                                    } ?: stringResource(
-                                        if (state.filterLoading) {
-                                            R.string.history_scrobble_count_loading
-                                        } else {
-                                            R.string.history_scrobble_count_unavailable
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                if (state.filterLoading) {
+                                if (state.totalCount != null) {
+                                    Text(
+                                        text = pluralStringResource(
+                                            R.plurals.history_scrobble_count,
+                                            state.totalCount ?: 0,
+                                            state.totalCount ?: 0,
+                                        ),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else if (!state.filterLoading) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.history_scrobble_count_unavailable,
+                                        ),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                if (state.filterLoading && !state.fromCache) {
                                     LinearWavyProgressIndicator(
                                         modifier = Modifier.fillMaxWidth(),
                                         color = MaterialTheme.colorScheme.primary,
                                     )
-                                }
-                                state.filter?.let { filter ->
-                                    FilterChipRow(
-                                        filter = filter,
-                                        onClear = viewModel::clearFilter,
-                                    )
-                                    if (filter is EntityFilter.Artist) {
-                                        OptionToggleGroup(
-                                            labels = listOf(
-                                                stringResource(R.string.history_filter_associated),
-                                                stringResource(R.string.history_filter_exclusive),
-                                            ),
-                                            selectedIndex = if (state.associated) 0 else 1,
-                                            onSelect = { index ->
-                                                viewModel.setAssociated(index == 0)
-                                            },
-                                        )
-                                    }
                                 }
                             }
                         }
                     }
 
                     item(key = "filters") {
-                        Box(modifier = Modifier.padding(top = 14.dp)) {
-                            TonalCard {
-                                OutlinedTextField(
-                                    value = state.searchQuery,
-                                    onValueChange = viewModel::onSearchQueryChange,
-                                    label = { Text(stringResource(R.string.history_search_label)) },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Filled.Search,
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                val searchFields = HistorySearchField.entries
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilterSearchField(
+                                query = state.searchQuery,
+                                onQueryChange = viewModel::onSearchQueryChange,
+                                filter = state.filter,
+                                onClearFilter = viewModel::clearFilter,
+                                onSelectSuggestion = viewModel::applyFilter,
+                                searchSection = state.searchSection,
+                                placeholder = stringResource(R.string.history_search_label),
+                                onRetry = { viewModel.onSearchQueryChange(state.searchQuery) },
+                            )
+                            if (state.filter is EntityFilter.Artist) {
                                 OptionToggleGroup(
-                                    labels = searchFields.map { field ->
-                                        stringResource(
-                                            if (field == HistorySearchField.ARTIST) {
-                                                R.string.history_search_artist
-                                            } else {
-                                                R.string.history_search_title
-                                            },
-                                        )
-                                    },
-                                    icons = listOf(
-                                        Icons.Filled.Person,
-                                        Icons.Filled.MusicNote,
+                                    labels = listOf(
+                                        stringResource(R.string.history_filter_associated),
+                                        stringResource(R.string.history_filter_exclusive),
                                     ),
-                                    selectedIndex = searchFields.indexOf(state.searchField),
+                                    selectedIndex = if (state.associated) 0 else 1,
                                     onSelect = { index ->
-                                        viewModel.onSearchFieldChange(searchFields[index])
+                                        viewModel.setAssociated(index == 0)
                                     },
                                 )
-                                if (state.searching) {
-                                    LinearWavyProgressIndicator(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
                             }
                         }
                     }
@@ -620,55 +575,6 @@ private fun historyRangeLabel(range: HistoryRange): String {
         HistoryPeriod.YEAR -> anchor?.year?.toString().orEmpty()
 
         HistoryPeriod.ALL -> stringResource(R.string.history_period_all)
-    }
-}
-
-@Composable
-private fun FilterChipRow(
-    filter: EntityFilter,
-    onClear: () -> Unit,
-) {
-    val description = when (filter) {
-        is EntityFilter.Artist -> stringResource(R.string.history_filter_artist, filter.name)
-        is EntityFilter.Track -> stringResource(
-            R.string.history_filter_track,
-            filter.artists.joinToString(", "),
-            filter.title,
-        )
-
-        is EntityFilter.Album -> stringResource(
-            R.string.history_filter_album,
-            filter.artists.joinToString(", "),
-            filter.title,
-        )
-    }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(
-                onClick = onClear,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.history_filter_clear),
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-        }
     }
 }
 

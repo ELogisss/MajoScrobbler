@@ -1,37 +1,36 @@
 package dev.elogisss.majoscrobbler.ui.top
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,21 +40,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
-import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
-import dev.elogisss.majoscrobbler.ui.components.SectionLabel
-import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
-import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
+import dev.elogisss.majoscrobbler.ui.viewer.OverlayUpdatingIndicator
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
@@ -66,12 +64,11 @@ import dev.elogisss.majoscrobbler.viewer.TopHistoryEntity
 
 /**
  * Expressive plan (Históricos #1):
- * - Formas: ShapedIconBadge de 48dp con badgeShapeFor/badgeToneFor por fila, filas unidas con
- *   listGroupShape y TonalCard con las formas del tema.
- * - Movimiento: LoadingIndicator para carga/actualización sin ocultar los datos previos, animación
- *   de filas con motionScheme y barras onduladas LinearWavyProgressIndicator proporcionales.
- * - Componentes: PageHeader con volver y refresco, TonalCard con PeriodDropdown para rango/paso/modo,
- *   OptionToggleGroup Juntos/Separados solo en artistas, SectionLabel, ListRow, banners y estados
+ * - Formas: filas unidas con listGroupShape, TonalCard y estados vacíos del tema.
+ * - Movimiento: PathPullToRefreshBox, animación de filas con motionScheme, barras onduladas
+ *   proporcionales y háptico al terminar un refresco manual.
+ * - Componentes: PageHeader con volver y refresco, TonalCard con tres PeriodDropdown compactos
+ *   en fila, OptionToggleGroup Juntos/Separados solo en artistas, ListRow, banners y estados
  *   de vacío/error/carga.
  * - Énfasis: conteo en titleLarge primary, etiqueta de periodo en labelMedium primary y título de
  *   entidad en titleMedium.
@@ -94,260 +91,234 @@ fun TopHistoryScreen(
     val bottomInset = LocalBottomBarInset.current
     val listState = rememberLazyListState()
     val maxScrobbles = rows.maxOfOrNull { it.scrobbles }?.coerceAtLeast(1) ?: 1
-    val sectionTitle = when (state.entity) {
-        TopHistoryEntity.ARTISTS -> stringResource(R.string.top_history_section_artists)
-        TopHistoryEntity.TRACKS -> stringResource(R.string.top_history_section_tracks)
-        TopHistoryEntity.ALBUMS -> stringResource(R.string.top_history_section_albums)
-    }
-    val entityIcon = when (state.entity) {
-        TopHistoryEntity.ARTISTS -> Icons.Filled.Person
-        TopHistoryEntity.TRACKS -> Icons.Filled.MusicNote
-        TopHistoryEntity.ALBUMS -> Icons.Filled.Album
+    val refreshController = rememberUserRefreshController(
+        isRefreshing = state.refreshing,
+        resetKey = state.entity to state.params,
+    )
+    val startRefresh: (Boolean) -> Unit = { pull ->
+        refreshController.start(pull)
+        viewModel.refresh()
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
+            PathPullToRefreshBox(
+                isRefreshing = state.refreshing && refreshController.fromPull,
+                onRefresh = { startRefresh(true) },
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 24.dp,
-                    top = 24.dp,
-                    end = 24.dp,
-                    bottom = 24.dp + bottomInset,
-                ),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                item(key = "top") {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        PageHeader(
-                            title = stringResource(R.string.top_history_title),
-                            onBack = onBack,
-                            onRefresh = viewModel::refresh,
-                            refreshing = state.refreshing,
-                        )
-
-                        TonalCard {
-                            Text(
-                                text = stringResource(R.string.top_history_range_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            PeriodDropdown(
-                                options = ChartPeriod.entries.map { period ->
-                                    PeriodOption(
-                                        value = period,
-                                        label = stringResource(
-                                            when (period) {
-                                                ChartPeriod.TODAY -> R.string.charts_period_today
-                                                ChartPeriod.WEEK -> R.string.charts_period_week
-                                                ChartPeriod.MONTH -> R.string.charts_period_month
-                                                ChartPeriod.YEAR -> R.string.charts_period_year
-                                                ChartPeriod.ALL -> R.string.charts_period_all
-                                            },
-                                        ),
-                                        icon = chartPeriodIcon(period),
-                                    )
-                                },
-                                selected = state.params.range,
-                                onSelect = viewModel::selectRange,
-                            )
-
-                            Text(
-                                text = stringResource(R.string.top_history_step_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            PeriodDropdown(
-                                options = ReportStep.entries.map { step ->
-                                    PeriodOption(
-                                        value = step,
-                                        label = TopHistoryStepLabels(step),
-                                        icon = reportStepIcon(step),
-                                    )
-                                },
-                                selected = state.params.step,
-                                onSelect = viewModel::selectStep,
-                            )
-
-                            Text(
-                                text = stringResource(R.string.top_history_mode_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            PeriodDropdown(
-                                options = ReportMode.entries.map { mode ->
-                                    PeriodOption(
-                                        value = mode,
-                                        label = TopHistoryModeLabels(mode),
-                                        icon = reportModeIcon(mode),
-                                    )
-                                },
-                                selected = state.params.mode,
-                                onSelect = viewModel::selectMode,
-                            )
-
-                            if (state.entity == TopHistoryEntity.ARTISTS) {
-                                OptionToggleGroup(
-                                    labels = listOf(
-                                        stringResource(R.string.top_history_combined),
-                                        stringResource(R.string.top_history_separate),
-                                    ),
-                                    selectedIndex = if (state.params.separate) 1 else 0,
-                                    onSelect = { index -> viewModel.setSeparate(index == 1) },
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 24.dp,
+                            top = 24.dp,
+                            end = 24.dp,
+                            bottom = 24.dp + bottomInset,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        item(key = "top") {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                PageHeader(
+                                    title = stringResource(R.string.top_history_title),
+                                    onBack = onBack,
+                                    onRefresh = { startRefresh(false) },
+                                    refreshing = state.refreshing &&
+                                        refreshController.headerRefreshing,
                                 )
+
+                                TonalCard {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        PeriodDropdown(
+                                            options = ChartPeriod.entries.map { period ->
+                                                PeriodOption(
+                                                    value = period,
+                                                    label = stringResource(
+                                                        when (period) {
+                                                            ChartPeriod.TODAY -> R.string.charts_period_today
+                                                            ChartPeriod.WEEK -> R.string.charts_period_week
+                                                            ChartPeriod.MONTH -> R.string.charts_period_month
+                                                            ChartPeriod.YEAR -> R.string.charts_period_year
+                                                            ChartPeriod.ALL -> R.string.charts_period_all
+                                                        },
+                                                    ),
+                                                    icon = chartPeriodIcon(period),
+                                                )
+                                            },
+                                            selected = state.params.range,
+                                            onSelect = viewModel::selectRange,
+                                            modifier = Modifier.weight(1f),
+                                            compact = true,
+                                            contentDescription = stringResource(
+                                                R.string.top_history_range_label,
+                                            ),
+                                        )
+                                        PeriodDropdown(
+                                            options = ReportStep.entries.map { step ->
+                                                PeriodOption(
+                                                    value = step,
+                                                    label = TopHistoryStepLabels(step),
+                                                    icon = reportStepIcon(step),
+                                                )
+                                            },
+                                            selected = state.params.step,
+                                            onSelect = viewModel::selectStep,
+                                            modifier = Modifier.weight(1f),
+                                            compact = true,
+                                            contentDescription = stringResource(
+                                                R.string.top_history_step_label,
+                                            ),
+                                        )
+                                        PeriodDropdown(
+                                            options = ReportMode.entries.map { mode ->
+                                                PeriodOption(
+                                                    value = mode,
+                                                    label = TopHistoryModeLabels(mode),
+                                                    icon = reportModeIcon(mode),
+                                                )
+                                            },
+                                            selected = state.params.mode,
+                                            onSelect = viewModel::selectMode,
+                                            modifier = Modifier.weight(1f),
+                                            compact = true,
+                                            contentDescription = stringResource(
+                                                R.string.top_history_mode_label,
+                                            ),
+                                        )
+                                    }
+
+                                    if (state.entity == TopHistoryEntity.ARTISTS) {
+                                        OptionToggleGroup(
+                                            labels = listOf(
+                                                stringResource(R.string.top_history_combined),
+                                                stringResource(R.string.top_history_separate),
+                                            ),
+                                            selectedIndex = if (state.params.separate) 1 else 0,
+                                            onSelect = { index -> viewModel.setSeparate(index == 1) },
+                                        )
+                                    }
+                                }
+
+                                if (section.offline) {
+                                    OfflineBanner(onRetry = { startRefresh(false) })
+                                } else if (section.data != null && section.error != null) {
+                                    OfflineBanner(
+                                        onRetry = { startRefresh(false) },
+                                        notice = stringResource(R.string.state_error_cached_notice),
+                                    )
+                                }
                             }
                         }
 
-                        if (section.offline) {
-                            OfflineBanner(onRetry = viewModel::refresh)
-                        } else if (section.data != null && section.error != null) {
-                            OfflineBanner(
-                                onRetry = viewModel::refresh,
-                                notice = stringResource(R.string.state_error_cached_notice),
-                            )
-                        }
-                    }
-                }
+                        when {
+                            section.loading && section.data == null -> item(key = "loading") {
+                                ViewerLoading(modifier = Modifier.padding(top = 14.dp))
+                            }
 
-                when {
-                    section.loading && section.data == null -> item(key = "loading") {
-                        ViewerLoading(modifier = Modifier.padding(top = 14.dp))
-                    }
+                            section.error != null && section.data == null -> item(key = "error") {
+                                ViewerErrorState(
+                                    error = section.error
+                                        ?: dev.elogisss.majoscrobbler.viewer.ViewerError.Network,
+                                    onRetry = { startRefresh(false) },
+                                    onOpenSettings = onOpenSettings,
+                                    modifier = Modifier.padding(top = 14.dp),
+                                )
+                            }
 
-                    section.error != null && section.data == null -> item(key = "error") {
-                        ViewerErrorState(
-                            error = section.error ?: dev.elogisss.majoscrobbler.viewer.ViewerError.Network,
-                            onRetry = viewModel::refresh,
-                            onOpenSettings = onOpenSettings,
-                            modifier = Modifier.padding(top = 14.dp),
-                        )
-                    }
-
-                    section.data != null && rows.isEmpty() && !section.loading -> item(
-                        key = "empty",
-                    ) {
-                        TonalCard(modifier = Modifier.padding(top = 14.dp)) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            section.data != null && rows.isEmpty() && !section.loading -> item(
+                                key = "empty",
                             ) {
-                                BrandMark(size = 64.dp)
                                 ViewerEmptyState(
                                     title = stringResource(R.string.top_history_empty_title),
-                                    message = stringResource(R.string.top_history_empty_message),
+                                    modifier = Modifier.padding(top = 14.dp),
                                 )
                             }
-                        }
-                    }
 
-                    rows.isNotEmpty() -> {
-                        if (section.loading && !state.refreshing) {
-                            item(key = "updating") {
-                                Row(
-                                    modifier = Modifier.padding(top = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    LoadingIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.top_history_updating),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            rows.isNotEmpty() -> {
+                                item(key = "rows_top_gap") {
+                                    Spacer(Modifier.height(14.dp))
+                                }
+                                itemsIndexed(
+                                    items = rows,
+                                    key = { index, row ->
+                                        "${row.entity.name}:${row.periodLabel}:${row.title}:$index"
+                                    },
+                                ) { index, row ->
+                                    val onClick: (() -> Unit)? = when (row.entity) {
+                                        TopHistoryEntity.ARTISTS -> row.artist?.let { artist ->
+                                            { onOpenArtist(artist) }
+                                        }
+
+                                        TopHistoryEntity.TRACKS -> row.track?.let { track ->
+                                            { onOpenTrack(track.artists, track.title) }
+                                        }
+
+                                        TopHistoryEntity.ALBUMS -> row.album?.let { album ->
+                                            { onOpenAlbum(album.artists, album.albumtitle) }
+                                        }
+                                    }
+                                    val progress = (row.scrobbles.toFloat() / maxScrobbles.toFloat())
+                                        .coerceIn(0f, 1f)
+                                    ListRow(
+                                        icon = null,
+                                        title = row.title.ifBlank { "—" },
+                                        summary = row.subtitle,
+                                        shape = listGroupShape(index = index, count = rows.size),
+                                        badgeShape = badgeShapeFor(index),
+                                        onClick = onClick,
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                            placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                            fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                        ),
+                                        trailing = {
+                                            Text(
+                                                text = row.scrobbles.toString(),
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        },
+                                        extra = {
+                                            Text(
+                                                text = row.periodLabel,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(top = 4.dp),
+                                            )
+                                            LinearWavyProgressIndicator(
+                                                progress = { progress },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 4.dp),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            )
+                                        },
                                     )
                                 }
                             }
-                        }
-                        item(key = "section") {
-                            SectionLabel(
-                                text = sectionTitle,
-                                modifier = Modifier.padding(top = 14.dp, bottom = 14.dp),
-                            )
-                        }
-                        itemsIndexed(
-                            items = rows,
-                            key = { index, row ->
-                                "${row.entity.name}:${row.periodLabel}:${row.title}:$index"
-                            },
-                        ) { index, row ->
-                            val onClick: (() -> Unit)? = when (row.entity) {
-                                TopHistoryEntity.ARTISTS -> row.artist?.let { artist ->
-                                    { onOpenArtist(artist) }
-                                }
 
-                                TopHistoryEntity.TRACKS -> row.track?.let { track ->
-                                    { onOpenTrack(track.artists, track.title) }
-                                }
-
-                                TopHistoryEntity.ALBUMS -> row.album?.let { album ->
-                                    { onOpenAlbum(album.artists, album.albumtitle) }
-                                }
+                            section.loading -> item(key = "loading_fallback") {
+                                ViewerLoading(modifier = Modifier.padding(top = 14.dp))
                             }
-                            val progress = (row.scrobbles.toFloat() / maxScrobbles.toFloat())
-                                .coerceIn(0f, 1f)
-                            val badgeShape = badgeShapeFor(index)
-                            val badgeTone = badgeToneFor(index)
-                            val rowIcon = when (row.entity) {
-                                TopHistoryEntity.ARTISTS -> Icons.Filled.Person
-                                TopHistoryEntity.TRACKS -> Icons.Filled.MusicNote
-                                TopHistoryEntity.ALBUMS -> Icons.Filled.Album
-                            }
-                            ListRow(
-                                icon = null,
-                                title = row.title.ifBlank { "—" },
-                                summary = row.subtitle,
-                                shape = listGroupShape(index = index, count = rows.size),
-                                badgeShape = badgeShape,
-                                tone = badgeTone,
-                                onClick = onClick,
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                                    placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                                    fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                                ),
-                                leading = {
-                                    ShapedIconBadge(
-                                        icon = rowIcon,
-                                        shape = badgeShape,
-                                        tone = badgeTone,
-                                        modifier = Modifier.size(48.dp),
-                                        contentDescription = row.title,
-                                    )
-                                },
-                                trailing = {
-                                    Text(
-                                        text = row.scrobbles.toString(),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                extra = {
-                                    Text(
-                                        text = row.periodLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
-                                    LinearWavyProgressIndicator(
-                                        progress = { progress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 4.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    )
-                                },
-                            )
                         }
                     }
 
-                    section.loading -> item(key = "loading_fallback") {
-                        ViewerLoading(modifier = Modifier.padding(top = 14.dp))
-                    }
+                    OverlayUpdatingIndicator(
+                        visible = section.loading &&
+                            rows.isNotEmpty() &&
+                            !state.refreshing &&
+                            !section.fromCache,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 16.dp, end = 24.dp),
+                    )
                 }
             }
         }

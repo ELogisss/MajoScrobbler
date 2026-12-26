@@ -943,7 +943,6 @@ private fun SettingsMainContent(
                     ListGroupEntry(
                         icon = Icons.Filled.MusicNote,
                         title = stringResource(R.string.settings_row_manual_scrobble),
-                        summary = stringResource(R.string.settings_row_manual_scrobble_summary),
                         onClick = open,
                     ),
                 )
@@ -953,7 +952,6 @@ private fun SettingsMainContent(
                     ListGroupEntry(
                         icon = Icons.Filled.Album,
                         title = stringResource(R.string.settings_row_albumless_tracks),
-                        summary = stringResource(R.string.settings_row_albumless_tracks_summary),
                         onClick = open,
                     ),
                 )

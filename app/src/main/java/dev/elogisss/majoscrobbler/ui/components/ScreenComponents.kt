@@ -104,12 +104,16 @@ fun badgeToneFor(index: Int): BadgeTone {
 
 /** Etiqueta de sección en color primario, alineada con el contenido de las tarjetas. */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+fun SectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    startPadding: Dp = 16.dp,
+) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 16.dp),
+        modifier = modifier.padding(start = startPadding),
     )
 }
 
@@ -187,6 +191,30 @@ fun SearchHeaderAction(onClick: () -> Unit) {
         Icon(
             imageVector = Icons.Filled.Search,
             contentDescription = stringResource(R.string.search_action),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** Acción de cabecera con icono de 48dp, formas Expressive y descripción accesible. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun HeaderIconAction(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp),
+        shapes = IconButtonDefaults.shapes(),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(24.dp),
         )

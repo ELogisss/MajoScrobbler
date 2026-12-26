@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
 import dev.elogisss.majoscrobbler.maloja.ImageType
+import dev.elogisss.majoscrobbler.maloja.SearchResponse
 import dev.elogisss.majoscrobbler.settings.DEFAULT_CHART_ENTITY
 import dev.elogisss.majoscrobbler.settings.DEFAULT_CHART_PERIOD
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
@@ -23,7 +24,9 @@ import dev.elogisss.majoscrobbler.viewer.ViewerResult
 import dev.elogisss.majoscrobbler.viewer.toRow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +50,8 @@ data class ChartsUiState(
     val images: Map<Long, ImageResolution> = emptyMap(),
     val filter: EntityFilter? = null,
     val separate: Boolean = false,
+    val searchQuery: String = "",
+    val searchSection: ViewerSection<SearchResponse>? = null,
 ) {
     val allRows: List<ChartRow> get() = section.data.orEmpty()
     val visibleCount: Int
@@ -68,6 +73,10 @@ class ChartsViewModel internal constructor(
     private val profileChanges: Flow<String> = emptyFlow(),
     private val filterRequests: Flow<ChartsFilterRequest?> = emptyFlow(),
     private val consumeFilterRequest: () -> Unit = {},
+    private val clearRequests: Flow<Unit> = emptyFlow(),
+    private val search: suspend (String, Int) -> ViewerResult<SearchResponse> = { query, max ->
+        repository.search(query = query, max = max)
+    },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application = application,
@@ -84,12 +93,15 @@ class ChartsViewModel internal constructor(
         consumeFilterRequest = {
             (application as MajoScrobblerApp).container.viewerFilterRequests.consumeCharts()
         },
+        clearRequests = (application as MajoScrobblerApp).container.viewerFilterRequests.clearRequests,
     )
 
     private val _uiState = MutableStateFlow(ChartsUiState())
     val uiState: StateFlow<ChartsUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var searchJob: Job? = null
+    private var searchEpoch = 0L
     private val imageJobs = mutableMapOf<Long, Job>()
     private val imageSemaphore = Semaphore(MAX_CONCURRENT_IMAGES)
     private var profileEpoch = 0L
@@ -118,21 +130,105 @@ class ChartsViewModel internal constructor(
                 applyFilterRequest(request)
             }
         }
+        viewModelScope.launch {
+            defaultsReady.await()
+            clearRequests.collect {
+                clearForTabChange()
+            }
+        }
+    }
+
+    private fun cancelSearchJob() {
+        searchJob?.cancel()
+        searchJob = null
+        searchEpoch += 1
+    }
+
+    private fun clearForTabChange() {
+        val state = _uiState.value
+        val hadFilter = state.filter != null
+        if (!hadFilter && state.searchQuery.isEmpty() && state.searchSection == null) return
+        cancelSearchJob()
+        _uiState.update {
+            it.copy(
+                filter = null,
+                searchQuery = "",
+                searchSection = null,
+                pageIndex = 0,
+                section = if (hadFilter) ViewerSection(loading = true) else it.section,
+                refreshing = false,
+            )
+        }
+        if (hadFilter) load(forceRefresh = true)
+    }
+
+    fun onSearchQueryChange(value: String) {
+        searchJob?.cancel()
+        val trimmed = value.trim()
+        val epoch = ++searchEpoch
+        if (trimmed.isEmpty()) {
+            _uiState.update { it.copy(searchQuery = value, searchSection = null) }
+            return
+        }
+        _uiState.update {
+            it.copy(searchQuery = value, searchSection = ViewerSection(loading = true))
+        }
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            if (epoch != searchEpoch) return@launch
+            val result = try {
+                search(trimmed, SEARCH_SUGGESTIONS_MAX)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                ViewerResult.Failure(dev.elogisss.majoscrobbler.viewer.ViewerError.Network)
+            }
+            if (epoch != searchEpoch) return@launch
+            _uiState.update { state ->
+                val section = state.searchSection ?: ViewerSection(loading = true)
+                state.copy(searchSection = section.withResult(result))
+            }
+        }
+    }
+
+    /** Aplica un filtro de entidad elegido en las sugerencias del buscador. */
+    fun applyFilter(filter: EntityFilter?) {
+        val current = _uiState.value
+        val targetEntity = chartEntityForFilter(filter, current.entity)
+        if (current.filter == filter && current.entity == targetEntity) return
+        val entityChanged = targetEntity != current.entity
+        if (entityChanged) cancelImageJobs()
+        cancelSearchJob()
+        _uiState.update {
+            it.copy(
+                entity = targetEntity,
+                filter = filter,
+                searchQuery = "",
+                searchSection = null,
+                pageIndex = 0,
+                section = ViewerSection(loading = true),
+                refreshing = false,
+                images = if (entityChanged) emptyMap() else it.images,
+            )
+        }
+        load(forceRefresh = true)
     }
 
     private fun applyFilterRequest(request: ChartsFilterRequest) {
-        val entityChanged = _uiState.value.entity != request.entity
+        val current = _uiState.value
+        val entityChanged = current.entity != request.entity
+        val period = request.period ?: current.period
         if (entityChanged) cancelImageJobs()
+        cancelSearchJob()
         _uiState.update {
             it.copy(
                 entity = request.entity,
+                period = period,
                 filter = request.filter,
+                searchQuery = "",
+                searchSection = null,
                 pageIndex = 0,
-                section = if (entityChanged) {
-                    ViewerSection(loading = true)
-                } else {
-                    it.section.copy(loading = true, error = null)
-                },
+                section = ViewerSection(loading = true),
                 refreshing = false,
                 images = if (entityChanged) emptyMap() else it.images,
             )
@@ -145,10 +241,13 @@ class ChartsViewModel internal constructor(
         profileEpoch += 1
         cancelImageJobs()
         loadJob?.cancel()
+        cancelSearchJob()
         _uiState.update {
             it.copy(
                 filter = null,
                 separate = false,
+                searchQuery = "",
+                searchSection = null,
                 pageIndex = 0,
                 section = ViewerSection(loading = true),
                 refreshing = false,
@@ -163,10 +262,13 @@ class ChartsViewModel internal constructor(
         val state = _uiState.value
         if (state.entity == entity && state.filter == null) return
         cancelImageJobs()
+        cancelSearchJob()
         _uiState.update {
             it.copy(
                 entity = entity,
                 filter = null,
+                searchQuery = "",
+                searchSection = null,
                 pageIndex = 0,
                 section = ViewerSection(loading = true),
                 refreshing = false,
@@ -182,7 +284,7 @@ class ChartsViewModel internal constructor(
             it.copy(
                 period = period,
                 pageIndex = 0,
-                section = it.section.copy(loading = true, error = null),
+                section = ViewerSection(loading = true),
                 refreshing = false,
             )
         }
@@ -195,7 +297,7 @@ class ChartsViewModel internal constructor(
             it.copy(
                 separate = separate,
                 pageIndex = 0,
-                section = it.section.copy(loading = true, error = null),
+                section = ViewerSection(loading = true),
                 refreshing = false,
             )
         }
@@ -204,15 +306,7 @@ class ChartsViewModel internal constructor(
 
     fun clearFilter() {
         if (_uiState.value.filter == null) return
-        _uiState.update {
-            it.copy(
-                filter = null,
-                pageIndex = 0,
-                section = it.section.copy(loading = true, error = null),
-                refreshing = false,
-            )
-        }
-        load(forceRefresh = true)
+        applyFilter(null)
     }
 
     fun refresh() {
@@ -299,6 +393,7 @@ class ChartsViewModel internal constructor(
                             updateRows(
                                 epoch = epoch,
                                 entity = entity,
+                                period = period,
                                 filter = filter,
                                 separate = separate,
                                 rows = cached.data.list.map { it.toRow() },
@@ -317,6 +412,7 @@ class ChartsViewModel internal constructor(
                             updateRows(
                                 epoch = epoch,
                                 entity = entity,
+                                period = period,
                                 filter = filter,
                                 separate = separate,
                                 rows = cached.data.list.map { it.toRow() },
@@ -337,6 +433,7 @@ class ChartsViewModel internal constructor(
                             updateRows(
                                 epoch = epoch,
                                 entity = entity,
+                                period = period,
                                 filter = filter,
                                 separate = separate,
                                 rows = cached.data.list.map { it.toRow() },
@@ -365,6 +462,7 @@ class ChartsViewModel internal constructor(
     private fun updateRows(
         epoch: Long,
         entity: ChartEntity,
+        period: ChartPeriod,
         filter: EntityFilter?,
         separate: Boolean,
         rows: List<ChartRow>,
@@ -373,6 +471,7 @@ class ChartsViewModel internal constructor(
         val state = _uiState.value
         if (epoch != profileEpoch ||
             state.entity != entity ||
+            state.period != period ||
             state.filter != filter ||
             state.separate != separate
         ) return
@@ -383,9 +482,20 @@ class ChartsViewModel internal constructor(
         }
     }
 
-    private companion object {
-        const val MAX_CONCURRENT_IMAGES = 3
+    companion object {
+        private const val MAX_CONCURRENT_IMAGES = 3
+        const val SEARCH_DEBOUNCE_MS = 350L
+        const val SEARCH_SUGGESTIONS_MAX = 8
     }
+}
+
+internal fun chartEntityForFilter(
+    filter: EntityFilter?,
+    current: ChartEntity,
+): ChartEntity = when (filter) {
+    is EntityFilter.Artist -> if (current == ChartEntity.ARTISTS) ChartEntity.ALBUMS else current
+    is EntityFilter.Album -> if (current == ChartEntity.TRACKS) current else ChartEntity.TRACKS
+    is EntityFilter.Track, null -> current
 }
 
 private fun ChartEntity.toImageType(): ImageType = when (this) {
