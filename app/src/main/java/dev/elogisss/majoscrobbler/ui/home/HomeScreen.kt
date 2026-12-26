@@ -79,6 +79,7 @@ import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
@@ -126,6 +127,7 @@ fun HomeScreen(
     onOpenAlbum: (List<String>, String) -> Unit = { _, _ -> },
     onOpenPulse: () -> Unit = {},
     onOpenHistory: (HistoryFilterRequest) -> Unit = {},
+    onOpenSearch: (() -> Unit)? = null,
     viewModel: HomeViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -166,6 +168,12 @@ fun HomeScreen(
         }
     }
 
+    val searchAction: (@Composable () -> Unit)? = if (onOpenSearch != null) {
+        { SearchHeaderAction(onClick = onOpenSearch) }
+    } else {
+        null
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
         PathPullToRefreshBox(
@@ -190,6 +198,7 @@ fun HomeScreen(
                 leading = { BrandMark(size = 44.dp) },
                 onRefresh = { startRefresh(false) },
                 refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
+                actions = searchAction,
                 titleStyle = MaterialTheme.typography.titleLarge,
                 titleMaxLines = 2,
             )

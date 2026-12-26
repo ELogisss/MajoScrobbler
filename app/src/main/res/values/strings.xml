@@ -584,4 +584,15 @@
     <string name="insights_empty_message">Prueba con otro rango, paso o modo.</string>
     <string name="insights_no_entity_title">Selecciona una entidad</string>
     <string name="insights_no_entity_message">Performance necesita un artista, canción o álbum. Ábrelo desde su ficha.</string>
+
+    <string name="search_title">Buscar</string>
+    <string name="search_action">Buscar</string>
+    <string name="search_placeholder">Buscar artista, álbum o canción…</string>
+    <string name="search_empty_prompt_title">Búsqueda global</string>
+    <string name="search_empty_prompt_message">Escribe un artista, álbum o canción para buscar en tu biblioteca.</string>
+    <string name="search_empty_title">Sin resultados</string>
+    <string name="search_empty_message">Ningún artista, álbum o canción coincide con la búsqueda.</string>
+    <string name="search_section_artists">Artistas</string>
+    <string name="search_section_tracks">Canciones</string>
+    <string name="search_section_albums">Álbumes</string>
 </resources>

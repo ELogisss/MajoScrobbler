@@ -130,6 +130,7 @@ import dev.elogisss.majoscrobbler.ui.nav.verticalCapsuleWidth
 import dev.elogisss.majoscrobbler.ui.onboarding.OnboardingScreen
 import dev.elogisss.majoscrobbler.ui.pending.PendingScreen
 import dev.elogisss.majoscrobbler.ui.rules.RulesScreen
+import dev.elogisss.majoscrobbler.ui.search.SearchScreen
 import dev.elogisss.majoscrobbler.ui.settings.SettingsScreen
 import dev.elogisss.majoscrobbler.ui.settings.SettingsSection
 import dev.elogisss.majoscrobbler.ui.top.TopHistoryRoutes
@@ -558,6 +559,7 @@ private fun AppNavGraph(
                 farJumpScale = farJumpScale,
                 onOpenPending = { navController.navigate(NavRoutes.PENDING) },
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+                onOpenSearch = { navController.navigate(NavRoutes.SEARCH) },
                 onOpenArtist = { artist ->
                     navController.navigate(DetailRoutes.artist(artist))
                 },
@@ -724,6 +726,27 @@ private fun AppNavGraph(
                 onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
             )
         }
+        composable(NavRoutes.SEARCH) {
+            SearchScreen(
+                onBack = { navController.popBackStack() },
+                onOpenArtist = { artist ->
+                    navController.navigate(DetailRoutes.artist(artist)) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenTrack = { artists, title ->
+                    navController.navigate(DetailRoutes.track(artists, title)) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenAlbum = { artists, title ->
+                    navController.navigate(DetailRoutes.album(artists, title)) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenSettings = { navigateTab(NavRoutes.SETTINGS) },
+            )
+        }
         composable(NavRoutes.PENDING) {
             PendingScreen(onBack = { navController.popBackStack() })
         }
@@ -756,6 +779,7 @@ private fun MainTabsPager(
     farJumpScale: State<Float>,
     onOpenPending: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: (() -> Unit)? = null,
     onOpenArtist: (String) -> Unit,
     onOpenTrack: (List<String>, String) -> Unit,
     onOpenAlbum: (List<String>, String) -> Unit,
@@ -792,6 +816,7 @@ private fun MainTabsPager(
                 0 -> HomeScreen(
                     onOpenPending = onOpenPending,
                     onOpenSettings = onOpenSettings,
+                    onOpenSearch = onOpenSearch,
                     onOpenArtist = onOpenArtist,
                     onOpenTrack = onOpenTrack,
                     onOpenAlbum = onOpenAlbum,
@@ -805,11 +830,13 @@ private fun MainTabsPager(
                     onOpenAlbum = onOpenAlbum,
                     onOpenTopHistory = onOpenTopHistory,
                     onOpenSettings = onOpenSettings,
+                    onOpenSearch = onOpenSearch,
                 )
 
                 2 -> HistoryScreen(
                     onOpenTrack = onOpenTrack,
                     onOpenSettings = onOpenSettings,
+                    onOpenSearch = onOpenSearch,
                 )
 
                 else -> Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {

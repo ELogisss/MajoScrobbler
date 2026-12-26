@@ -67,6 +67,7 @@ import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
 import dev.elogisss.majoscrobbler.ui.components.ShapedBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
@@ -104,10 +105,16 @@ fun ChartsScreen(
     onOpenAlbum: (List<String>, String) -> Unit,
     onOpenTopHistory: (ChartEntity) -> Unit = {},
     onOpenSettings: (() -> Unit)? = null,
+    onOpenSearch: (() -> Unit)? = null,
     viewModel: ChartsViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val section = state.section
+    val searchAction: (@Composable () -> Unit)? = if (onOpenSearch != null) {
+        { SearchHeaderAction(onClick = onOpenSearch) }
+    } else {
+        null
+    }
     val bottomInset = LocalBottomBarInset.current
     val haptics = rememberAppHaptics()
     var lastFilter by remember { mutableStateOf(state.entity to state.period) }
@@ -178,6 +185,7 @@ fun ChartsScreen(
                                 title = stringResource(R.string.charts_title),
                                 onRefresh = { startRefresh(false) },
                                 refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
+                                actions = searchAction,
                             )
 
                             Row(

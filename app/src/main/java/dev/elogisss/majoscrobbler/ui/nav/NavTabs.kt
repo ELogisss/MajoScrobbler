@@ -19,6 +19,7 @@ object NavRoutes {
     const val PENDING = "pending"
     const val SETTINGS = "settings"
     const val RULES = "rules"
+    const val SEARCH = "search"
 }
 
 /** Pestaña principal de la barra de navegación. */

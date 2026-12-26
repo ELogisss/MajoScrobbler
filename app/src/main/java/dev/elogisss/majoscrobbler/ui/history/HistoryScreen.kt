@@ -74,6 +74,7 @@ import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
@@ -114,9 +115,15 @@ import java.time.format.FormatStyle
 fun HistoryScreen(
     onOpenTrack: (List<String>, String) -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    onOpenSearch: (() -> Unit)? = null,
     viewModel: HistoryViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val searchAction: (@Composable () -> Unit)? = if (onOpenSearch != null) {
+        { SearchHeaderAction(onClick = onOpenSearch) }
+    } else {
+        null
+    }
     val visibleScrobbles = state.visibleScrobbles
     val haptics = rememberAppHaptics()
     val bottomInset = LocalBottomBarInset.current
@@ -183,6 +190,7 @@ fun HistoryScreen(
                             title = stringResource(R.string.history_title),
                             onRefresh = { startRefresh(false) },
                             refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
+                            actions = searchAction,
                         )
                     }
 
