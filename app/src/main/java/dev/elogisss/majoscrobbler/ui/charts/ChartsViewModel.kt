@@ -323,7 +323,15 @@ class ChartsViewModel internal constructor(
 
     fun refresh() {
         if (loadJob?.isActive == true) loadJob?.cancel()
-        _uiState.update { it.copy(refreshing = true, pageIndex = 0) }
+        _uiState.update {
+            it.copy(
+                refreshing = true,
+                pageIndex = 0,
+                // Las portadas placeholder/error se vuelven a pedir al refrescar, por si se
+                // activó el respaldo de metadatos o falló una petición transitoria.
+                images = it.images.filterValues { image -> image is ImageResolution.Url },
+            )
+        }
         load(forceRefresh = true)
     }
 
@@ -337,9 +345,15 @@ class ChartsViewModel internal constructor(
      * Pide la imagen de una fila visible. La llama la LazyColumn al componer cada fila, así que
      * las filas fuera de pantalla no se piden. El semáforo limita la concurrencia.
      */
-    fun requestImage(row: ChartRow) {
+    fun requestImage(row: ChartRow, forceMetadataRefresh: Boolean = false) {
         val id = row.entityId?.takeIf { it > 0L } ?: return
-        if (_uiState.value.images.containsKey(id) || imageJobs.containsKey(id)) return
+        val existing = _uiState.value.images[id]
+        if (existing is ImageResolution.Url ||
+            existing is ImageResolution.Error ||
+            imageJobs.containsKey(id)
+        ) {
+            return
+        }
         val entity = _uiState.value.entity
         val epoch = profileEpoch
         val type = entity.toImageType()
@@ -357,9 +371,11 @@ class ChartsViewModel internal constructor(
                             if (fallback is ImageResolution.Url) {
                                 resolution = fallback
                             } else {
-                                metadataFallback
-                                    ?.resolveAlbumImage(albumArtists, albumTitle)
-                                    ?.let { resolution = it }
+                                metadataFallback?.resolveAlbumImage(
+                                    albumArtists,
+                                    albumTitle,
+                                    forceRefresh = forceMetadataRefresh,
+                                )?.let { resolution = it }
                             }
                         }
                     }
@@ -382,7 +398,7 @@ class ChartsViewModel internal constructor(
         if (_uiState.value.entity != entity) return
         imageJobs.remove(id)?.cancel()
         _uiState.update { it.copy(images = it.images - id) }
-        requestImage(row)
+        requestImage(row, forceMetadataRefresh = true)
     }
 
     private fun cancelImageJobs() {

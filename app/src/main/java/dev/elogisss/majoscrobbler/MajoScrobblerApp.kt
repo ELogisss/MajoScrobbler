@@ -207,10 +207,8 @@ class AppContainer(context: Context) {
         externalImagesEnabledProvider = { settingsRepository.loadExternalImagesEnabled() },
     )
     val metadataFallbackRepository = RemoteMetadataFallbackRepository(
-        client = ExternalImageHttpClient.create().newBuilder()
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build(),
+        // Cliente limpio sin cabeceras del servidor, cookies ni redirecciones.
+        client = externalImageHttpClient,
         configProvider = {
             val (enabled, provider) = settingsRepository.currentMetadataFallbackConfig()
             MetadataFallbackConfig(
@@ -218,6 +216,10 @@ class AppContainer(context: Context) {
                 provider = MetadataProvider.fromStorage(provider),
                 lastfmApiKey = withContext(Dispatchers.IO) {
                     settingsRepository.loadLastfmApiKey()
+                }.orEmpty(),
+                spotifyClientId = settingsRepository.currentMetadataSpotifyClientId(),
+                spotifyClientSecret = withContext(Dispatchers.IO) {
+                    settingsRepository.loadSpotifyClientSecret()
                 }.orEmpty(),
             )
         },

@@ -509,6 +509,63 @@ class ChartsViewModelTest {
     }
 
     @Test
+    fun refreshRetriesPlaceholderImagesAfterFallbackIsEnabled() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        var metadataCalls = 0
+        val metadata = object : dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository {
+            override suspend fun resolveAlbumImage(
+                artists: List<String>,
+                albumTitle: String,
+                forceRefresh: Boolean,
+            ): ImageResolution.Url? {
+                metadataCalls += 1
+                return if (metadataCalls >= 2) {
+                    ImageResolution.Url(
+                        "https://img/cover.jpg",
+                        fromCache = false,
+                        external = true,
+                    )
+                } else {
+                    null
+                }
+            }
+        }
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            loadDefaults = { "WEEK" to "ARTISTS" },
+            loadImage = { _, _ -> ImageResolution.Placeholder },
+            loadAlbumImage = { _, _ -> null },
+            metadataFallback = metadata,
+        )
+        advanceUntilIdle()
+        viewModel.selectEntity(ChartEntity.TRACKS)
+        advanceUntilIdle()
+        val row = ChartRow(
+            rank = 1,
+            title = "Chicago",
+            subtitle = "Michael Jackson",
+            scrobbles = 5,
+            entityId = 1008L,
+            artists = listOf("Michael Jackson"),
+            albumArtists = listOf("Michael Jackson"),
+            albumTitle = "XSCAPE",
+        )
+        viewModel.requestImage(row)
+        advanceUntilIdle()
+        assertEquals(ImageResolution.Placeholder, viewModel.uiState.value.images[1008L])
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.images.containsKey(1008L))
+
+        viewModel.requestImage(row)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.images[1008L] is ImageResolution.Url)
+        assertEquals(2, metadataCalls)
+    }
+
+    @Test
     fun requestImageUsesEntityTypeAndIdForArtistsAlbumsAndTracks() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val requested = mutableListOf<Pair<ImageType, Long>>()

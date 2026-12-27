@@ -57,6 +57,7 @@ import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.contentColor
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
@@ -412,8 +413,7 @@ fun InsightsScreen(
                                                     Text(
                                                         text = row.rank?.toString() ?: "—",
                                                         style = MaterialTheme.typography.labelLarge,
-                                                        color = MaterialTheme.colorScheme
-                                                            .onSecondaryContainer,
+                                                        color = badgeToneFor(index).contentColor(),
                                                     )
                                                 }
                                             }

@@ -173,7 +173,7 @@ class DetailExtrasViewModelTest {
                     artists = listOf("Michael Jackson"),
                     title = "Chicago",
                     album = Album(
-                        artists = listOf("Michael Jackson"),
+                        artists = emptyList(),
                         albumtitle = "XSCAPE",
                     ),
                 ),
@@ -219,6 +219,60 @@ class DetailExtrasViewModelTest {
         val refreshed = viewModel.uiState.value.image
         assertTrue(refreshed is DetailImageState.Url)
         assertEquals("$TEST_SERVER/cacheimages/album-2", (refreshed as DetailImageState.Url).url)
+    }
+
+    @Test
+    fun albumDetailFallsBackToMetadataWhenMalojaHasNoCover() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        gateway.albumInfoResult = MalojaResult.Success(
+            AlbumInfo(
+                id = 2L,
+                album = Album(artists = listOf("Michael Jackson"), albumtitle = "XSCAPE"),
+            ),
+        )
+        gateway.imageResolver = { _, _ -> ImageResolution.Placeholder }
+        var metadataCalls = 0
+        val metadata = object : dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository {
+            override suspend fun resolveAlbumImage(
+                artists: List<String>,
+                albumTitle: String,
+                forceRefresh: Boolean,
+            ): ImageResolution.Url? {
+                metadataCalls += 1
+                return ImageResolution.Url(
+                    url = "https://coverartarchive.org/release/demo/front",
+                    fromCache = false,
+                    external = true,
+                )
+            }
+        }
+        val viewModel = AlbumDetailViewModel(
+            application = application,
+            savedStateHandle = SavedStateHandle(
+                mapOf("albumArtists" to "Michael Jackson", "albumTitle" to "XSCAPE"),
+            ),
+            repository = repository,
+            imageRepository = imageRepository,
+            entityAdmin = admin,
+            extrasRepository = extras,
+            metadataFallback = metadata,
+            today = { fixedToday },
+        )
+        advanceUntilIdle()
+
+        val image = viewModel.uiState.value.image
+        assertTrue(image is DetailImageState.Url)
+        assertEquals(
+            "https://coverartarchive.org/release/demo/front",
+            (image as DetailImageState.Url).url,
+        )
+        assertEquals(1, metadataCalls)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.image is DetailImageState.Url)
+        assertEquals(2, metadataCalls)
     }
 
     @Test

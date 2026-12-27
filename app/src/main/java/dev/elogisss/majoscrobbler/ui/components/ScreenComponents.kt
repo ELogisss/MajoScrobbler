@@ -98,6 +98,22 @@ fun badgeShapeFor(index: Int): Shape {
 /** Roles tonales rotativos para las insignias de icono. */
 enum class BadgeTone { PRIMARY, SECONDARY, TERTIARY }
 
+/** Fondo tonal que corresponde a cada rol de insignia. */
+@Composable
+fun BadgeTone.containerColor(): Color = when (this) {
+    BadgeTone.PRIMARY -> MaterialTheme.colorScheme.primaryContainer
+    BadgeTone.SECONDARY -> MaterialTheme.colorScheme.secondaryContainer
+    BadgeTone.TERTIARY -> MaterialTheme.colorScheme.tertiaryContainer
+}
+
+/** Color de contenido que corresponde a cada rol de insignia. */
+@Composable
+fun BadgeTone.contentColor(): Color = when (this) {
+    BadgeTone.PRIMARY -> MaterialTheme.colorScheme.onPrimaryContainer
+    BadgeTone.SECONDARY -> MaterialTheme.colorScheme.onSecondaryContainer
+    BadgeTone.TERTIARY -> MaterialTheme.colorScheme.onTertiaryContainer
+}
+
 fun badgeToneFor(index: Int): BadgeTone {
     val values = BadgeTone.entries
     val normalized = ((index % values.size) + values.size) % values.size
@@ -238,16 +254,8 @@ fun ShapedIconBadge(
     contentDescription: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val container = when (tone) {
-        BadgeTone.PRIMARY -> scheme.primaryContainer
-        BadgeTone.SECONDARY -> scheme.secondaryContainer
-        BadgeTone.TERTIARY -> scheme.tertiaryContainer
-    }
-    val content = when (tone) {
-        BadgeTone.PRIMARY -> scheme.onPrimaryContainer
-        BadgeTone.SECONDARY -> scheme.onSecondaryContainer
-        BadgeTone.TERTIARY -> scheme.onTertiaryContainer
-    }
+    val container = tone.containerColor()
+    val content = tone.contentColor()
     Box(
         modifier = modifier
             .size(48.dp)
@@ -272,11 +280,7 @@ fun ShapedBadge(
     content: @Composable () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val container = when (tone) {
-        BadgeTone.PRIMARY -> scheme.primaryContainer
-        BadgeTone.SECONDARY -> scheme.secondaryContainer
-        BadgeTone.TERTIARY -> scheme.tertiaryContainer
-    }
+    val container = tone.containerColor()
     Box(
         modifier = modifier.size(48.dp),
         contentAlignment = Alignment.Center,

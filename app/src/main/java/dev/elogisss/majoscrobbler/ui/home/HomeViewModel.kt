@@ -616,7 +616,8 @@ class HomeViewModel internal constructor(
                     if (fallback is ImageResolution.Url) {
                         image = fallback
                     } else {
-                        metadataFallback?.resolveAlbumImage(artists, title)?.let { image = it }
+                        metadataFallback?.resolveAlbumImage(artists, title, forceRefresh = true)
+                            ?.let { image = it }
                     }
                 }
             }

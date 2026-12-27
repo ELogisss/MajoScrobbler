@@ -75,6 +75,7 @@ import dev.elogisss.majoscrobbler.ui.components.ShapedBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.contentColor
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.OverlayUpdatingIndicator
@@ -404,7 +405,7 @@ fun ChartsScreen(
                                                     Text(
                                                         text = stringResource(R.string.charts_rank, row.rank),
                                                         style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        color = badgeTone.contentColor(),
                                                     )
                                                 }
                                             },

@@ -133,6 +133,22 @@ class ApiKeyStoreCacheTest {
     }
 
     @Test
+    fun lastfmAndSpotifySecretsAreEncryptedAndClearable() {
+        store.saveLastfmApiKey("lastfm-key")
+        store.saveSpotifyClientSecret("spotify-secret")
+        val cold = freshStore()
+
+        assertEquals("lastfm-key", cold.loadLastfmApiKey())
+        assertEquals("spotify-secret", cold.loadSpotifyClientSecret())
+
+        store.clearLastfmApiKey()
+        store.clearSpotifyClientSecret()
+
+        assertNull(cold.loadLastfmApiKey())
+        assertNull(cold.loadSpotifyClientSecret())
+    }
+
+    @Test
     fun concurrentReadsShareSingleDecryption() {
         store.saveApiKey("api-key-concurrent")
         val cold = freshStore()

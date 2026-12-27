@@ -111,6 +111,7 @@ import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
+import dev.elogisss.majoscrobbler.metadata.MetadataProvider
 import dev.elogisss.majoscrobbler.settings.MetadataProviderNames
 import dev.elogisss.majoscrobbler.ui.admin.AlbumlessTracksScreen
 import dev.elogisss.majoscrobbler.ui.admin.ManualScrobbleScreen
@@ -1518,12 +1519,19 @@ private fun AdminSettingsContent(
 }
 
 @Composable
-private fun metadataFallbackSummary(state: SettingsUiState): String = when {
-    !state.metadataFallbackEnabled -> stringResource(R.string.settings_metadata_status_off)
-    state.metadataProvider == "LASTFM" && !state.hasSavedLastfmApiKey ->
-        stringResource(R.string.settings_metadata_status_lastfm_missing)
-    state.metadataProvider == "LASTFM" -> stringResource(R.string.settings_metadata_status_lastfm)
-    else -> stringResource(R.string.settings_metadata_status_musicbrainz)
+private fun metadataFallbackSummary(state: SettingsUiState): String {
+    val provider = MetadataProvider.fromStorage(state.metadataProvider)
+    return when {
+        !state.metadataFallbackEnabled -> stringResource(R.string.settings_metadata_status_off)
+        provider == MetadataProvider.LASTFM && !state.hasSavedLastfmApiKey ->
+            stringResource(R.string.settings_metadata_status_lastfm_missing)
+        provider == MetadataProvider.LASTFM -> stringResource(R.string.settings_metadata_status_lastfm)
+        provider == MetadataProvider.SPOTIFY && !state.hasSavedSpotifyCredentials ->
+            stringResource(R.string.settings_metadata_status_spotify_missing)
+        provider == MetadataProvider.SPOTIFY -> stringResource(R.string.settings_metadata_status_spotify)
+        provider == MetadataProvider.DEEZER -> stringResource(R.string.settings_metadata_status_deezer)
+        else -> stringResource(R.string.settings_metadata_status_musicbrainz)
+    }
 }
 
 @Composable
@@ -1531,7 +1539,8 @@ private fun MetadataSettingsContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
 ) {
-    val lastfmSelected = state.metadataProvider == "LASTFM"
+    val selectedProvider = MetadataProvider.fromStorage(state.metadataProvider)
+    val providerIndex = MetadataProviderNames.indexOf(selectedProvider.storageName).coerceAtLeast(0)
     SectionLabel(stringResource(R.string.settings_metadata_section))
     SettingsInfoCard(text = stringResource(R.string.settings_metadata_help))
     TonalCard {
@@ -1558,11 +1567,26 @@ private fun MetadataSettingsContent(
     SectionLabel(stringResource(R.string.settings_metadata_provider_label))
     TonalCard {
         OptionToggleGroup(
-            labels = listOf(
-                stringResource(R.string.settings_metadata_provider_musicbrainz),
-                stringResource(R.string.settings_metadata_provider_lastfm),
+            labels = MetadataProviderNames.map { provider ->
+                stringResource(
+                    when (provider) {
+                        MetadataProvider.SPOTIFY.storageName ->
+                            R.string.settings_metadata_provider_spotify
+                        MetadataProvider.DEEZER.storageName ->
+                            R.string.settings_metadata_provider_deezer
+                        MetadataProvider.LASTFM.storageName ->
+                            R.string.settings_metadata_provider_lastfm
+                        else -> R.string.settings_metadata_provider_musicbrainz
+                    },
+                )
+            },
+            icons = listOf(
+                Icons.Filled.Album,
+                Icons.Filled.MusicNote,
+                Icons.Filled.PlayArrow,
+                Icons.Filled.Star,
             ),
-            selectedIndex = if (lastfmSelected) 1 else 0,
+            selectedIndex = providerIndex,
             onSelect = { index ->
                 viewModel.setMetadataFallbackProvider(
                     MetadataProviderNames.getOrElse(index) { MetadataProviderNames.first() },
@@ -1571,66 +1595,147 @@ private fun MetadataSettingsContent(
         )
         Text(
             text = stringResource(
-                if (lastfmSelected) {
-                    R.string.settings_metadata_provider_lastfm_help
-                } else {
-                    R.string.settings_metadata_provider_musicbrainz_help
+                when (selectedProvider) {
+                    MetadataProvider.LASTFM -> R.string.settings_metadata_provider_lastfm_help
+                    MetadataProvider.SPOTIFY -> R.string.settings_metadata_provider_spotify_help
+                    MetadataProvider.DEEZER -> R.string.settings_metadata_provider_deezer_help
+                    MetadataProvider.MUSICBRAINZ ->
+                        R.string.settings_metadata_provider_musicbrainz_help
                 },
             ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (lastfmSelected) {
-        SectionLabel(stringResource(R.string.settings_metadata_lastfm_section))
-        TonalCard {
-            OutlinedTextField(
-                value = state.lastfmApiKeyInput,
-                onValueChange = viewModel::onLastfmApiKeyChange,
-                label = { Text(stringResource(R.string.settings_metadata_lastfm_key_label)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilledTonalButton(
-                    onClick = viewModel::saveLastfmApiKey,
-                    enabled = state.lastfmApiKeyInput.isNotBlank(),
-                    shapes = ButtonDefaults.shapes(),
-                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-                    modifier = Modifier.height(ButtonDefaults.MinHeight),
+    when (selectedProvider) {
+        MetadataProvider.LASTFM -> {
+            SectionLabel(stringResource(R.string.settings_metadata_lastfm_section))
+            TonalCard {
+                OutlinedTextField(
+                    value = state.lastfmApiKeyInput,
+                    onValueChange = viewModel::onLastfmApiKeyChange,
+                    label = { Text(stringResource(R.string.settings_metadata_lastfm_key_label)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.settings_metadata_save_key))
-                }
-                if (state.hasSavedLastfmApiKey) {
-                    TextButton(
-                        onClick = viewModel::clearLastfmApiKey,
+                    FilledTonalButton(
+                        onClick = viewModel::saveLastfmApiKey,
+                        enabled = state.lastfmApiKeyInput.isNotBlank(),
                         shapes = ButtonDefaults.shapes(),
+                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                        modifier = Modifier.height(ButtonDefaults.MinHeight),
                     ) {
-                        Text(stringResource(R.string.settings_metadata_clear_key))
+                        Text(stringResource(R.string.settings_metadata_save_key))
+                    }
+                    if (state.hasSavedLastfmApiKey) {
+                        TextButton(
+                            onClick = viewModel::clearLastfmApiKey,
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(stringResource(R.string.settings_metadata_clear_key))
+                        }
                     }
                 }
+                Text(
+                    text = stringResource(
+                        if (state.hasSavedLastfmApiKey) {
+                            R.string.settings_metadata_lastfm_key_saved
+                        } else {
+                            R.string.settings_metadata_lastfm_key_missing
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Text(
-                text = stringResource(
-                    if (state.hasSavedLastfmApiKey) {
-                        R.string.settings_metadata_lastfm_key_saved
-                    } else {
-                        R.string.settings_metadata_lastfm_key_missing
-                    },
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (state.lastfmKeySavedNotice) {
+                SettingsInfoCard(text = stringResource(R.string.settings_metadata_key_saved_notice))
+            } else if (state.lastfmKeyError) {
+                SettingsInfoCard(
+                    text = stringResource(R.string.settings_metadata_key_save_error),
+                    tone = SettingsInfoTone.WARNING,
+                )
+            }
         }
-    }
-    if (state.lastfmKeySavedNotice) {
-        SettingsInfoCard(text = stringResource(R.string.settings_metadata_key_saved_notice))
+
+        MetadataProvider.SPOTIFY -> {
+            SectionLabel(stringResource(R.string.settings_metadata_spotify_section))
+            SettingsInfoCard(text = stringResource(R.string.settings_metadata_spotify_guide))
+            TonalCard {
+                OutlinedTextField(
+                    value = state.spotifyClientIdInput,
+                    onValueChange = viewModel::onSpotifyClientIdChange,
+                    label = { Text(stringResource(R.string.settings_metadata_spotify_client_id)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = state.spotifyClientSecretInput,
+                    onValueChange = viewModel::onSpotifyClientSecretChange,
+                    label = { Text(stringResource(R.string.settings_metadata_spotify_client_secret)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalButton(
+                        onClick = viewModel::saveSpotifyCredentials,
+                        enabled = state.spotifyClientIdInput.isNotBlank() &&
+                            (state.spotifyClientSecretInput.isNotBlank() ||
+                                state.hasSavedSpotifyCredentials),
+                        shapes = ButtonDefaults.shapes(),
+                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                        modifier = Modifier.height(ButtonDefaults.MinHeight),
+                    ) {
+                        Text(stringResource(R.string.settings_metadata_save_key))
+                    }
+                    if (state.hasSavedSpotifyCredentials) {
+                        TextButton(
+                            onClick = viewModel::clearSpotifyCredentials,
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(stringResource(R.string.settings_metadata_clear_key))
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(
+                        if (state.hasSavedSpotifyCredentials) {
+                            R.string.settings_metadata_spotify_saved
+                        } else {
+                            R.string.settings_metadata_spotify_missing
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.spotifyCredentialsSavedNotice) {
+                SettingsInfoCard(
+                    text = stringResource(R.string.settings_metadata_spotify_saved_notice),
+                )
+            } else if (state.spotifyCredentialsError) {
+                SettingsInfoCard(
+                    text = stringResource(R.string.settings_metadata_spotify_save_error),
+                    tone = SettingsInfoTone.WARNING,
+                )
+            }
+        }
+
+        MetadataProvider.MUSICBRAINZ,
+        MetadataProvider.DEEZER -> Unit
     }
 }
 

@@ -761,6 +761,13 @@ private fun AppNavGraph(
                 onOpenTrackFromSettings = { artists, title ->
                     navigateRoute(DetailRoutes.track(artists, title))
                 },
+                onBackFromFilteredSecondary = if (
+                    filterOriginState.value?.filterActive == true
+                ) {
+                    { guardedBack() }
+                } else {
+                    null
+                },
                 activityViewModelOwner = activityViewModelOwner,
             )
         }
@@ -963,6 +970,7 @@ private fun MainTabsPager(
     onOpenManualScrobble: () -> Unit = {},
     onOpenAlbumlessTracks: () -> Unit = {},
     onOpenTrackFromSettings: (List<String>, String) -> Unit = { _, _ -> },
+    onBackFromFilteredSecondary: (() -> Unit)? = null,
     activityViewModelOwner: ViewModelStoreOwner? = null,
 ) {
     val currentRoute = MainTabs[pagerState.currentPage].route
@@ -1021,6 +1029,7 @@ private fun MainTabsPager(
                     }
                     HistoryScreen(
                         onOpenTrack = onOpenTrack,
+                        onBack = onBackFromFilteredSecondary,
                         onOpenSettings = onOpenSettings,
                         onOpenSearch = onOpenSearch,
                         viewModel = historyViewModel ?: viewModel(),

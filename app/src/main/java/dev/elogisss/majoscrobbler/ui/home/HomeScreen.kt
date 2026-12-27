@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -141,6 +142,8 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val bottomInset = LocalBottomBarInset.current
     val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val topPanelHeight = remember(density.fontScale) { homeTopPanelHeight(density.fontScale) }
     val deviceLocale = remember(configuration) {
         configuration.locales[0]?.let { Locale.forLanguageTag(it.toLanguageTag()) } ?: Locale.getDefault()
     }
@@ -418,7 +421,7 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(HomeTopPanelHeight),
+                            .height(topPanelHeight),
                     ) {
                         when (selectedTopTab) {
                             HomeTopTab.ARTISTS -> HomeTopSection(
@@ -507,6 +510,10 @@ fun HomeScreen(
 
 /** Altura fija del bloque de Top (5 filas de 72 dp + separaciones de 2 dp + margen). */
 internal val HomeTopPanelHeight = 384.dp
+
+/** Escala la altura fija con el tamaño de fuente del sistema para no recortar filas. */
+internal fun homeTopPanelHeight(fontScale: Float): Dp =
+    HomeTopPanelHeight * fontScale.coerceAtLeast(1f)
 
 internal enum class HomeTopTab(val labelRes: Int, val icon: ImageVector) {
     ARTISTS(R.string.home_top_tab_artists, Icons.Filled.Person),
@@ -825,6 +832,8 @@ private fun TopArtistsCard(
                     artist.scrobbles,
                 ),
             ),
+            titleMaxLines = 1,
+            summaryMaxLines = 1,
             onClick = { onOpenArtist(artist.artist) },
             leading = {
                 TopArtistAvatar(
@@ -895,6 +904,8 @@ private fun TopTracksCard(
             icon = null,
             title = track.track.title.ifBlank { "—" },
             summary = summary,
+            titleMaxLines = 1,
+            summaryMaxLines = 1,
             onClick = { onOpenTrack(track.track.artists, track.track.title) },
             leading = {
                 EntityImageBadge(
@@ -947,6 +958,8 @@ private fun TopAlbumsCard(
             icon = null,
             title = album.album.albumtitle.ifBlank { "—" },
             summary = summary,
+            titleMaxLines = 1,
+            summaryMaxLines = 1,
             onClick = { onOpenAlbum(album.album.artists, album.album.albumtitle) },
             leading = {
                 EntityImageBadge(

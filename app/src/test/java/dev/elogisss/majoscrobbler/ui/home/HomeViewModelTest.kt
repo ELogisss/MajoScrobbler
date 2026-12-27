@@ -526,6 +526,7 @@ class HomeViewModelTest {
                 override suspend fun resolveAlbumImage(
                     artists: List<String>,
                     albumTitle: String,
+                    forceRefresh: Boolean,
                 ): ImageResolution.Url? = ImageResolution.Url(
                     "https://coverartarchive.org/release/demo/front",
                     fromCache = false,

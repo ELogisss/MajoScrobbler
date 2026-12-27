@@ -31,7 +31,12 @@ const val DEFAULT_IGNORE_REMOTE_PLAYBACK: Boolean = true
 
 val ChartPeriodNames: List<String> = listOf("TODAY", "WEEK", "MONTH", "YEAR", "ALL")
 val ChartEntityNames: List<String> = listOf("ARTISTS", "ALBUMS", "TRACKS")
-val MetadataProviderNames: List<String> = listOf("MUSICBRAINZ", "LASTFM")
+val MetadataProviderNames: List<String> = listOf(
+    "MUSICBRAINZ",
+    "LASTFM",
+    "SPOTIFY",
+    "DEEZER",
+)
 
 /** Limita la fracción mínima reproducida al rango válido del tracker. */
 fun sanitizeScrobbleFraction(value: Double): Double =
@@ -156,6 +161,11 @@ class SettingsRepository(
         sanitizeMetadataProvider(prefs[KEY_METADATA_PROVIDER])
     }
 
+    /** Client ID de Spotify para el flujo Client Credentials (el secreto va cifrado aparte). */
+    val metadataSpotifyClientId: Flow<String> = appContext.settingsDataStore.data.map { prefs ->
+        prefs[KEY_METADATA_SPOTIFY_CLIENT_ID].orEmpty()
+    }
+
     /** Ignora reproducción remota (Spotify Connect, Cast): no cuenta ni envía nada. */
     val ignoreRemotePlayback: Flow<Boolean> = appContext.settingsDataStore.data.map { prefs ->
         prefs[KEY_IGNORE_REMOTE_PLAYBACK] ?: DEFAULT_IGNORE_REMOTE_PLAYBACK
@@ -211,11 +221,26 @@ class SettingsRepository(
     suspend fun currentMetadataFallbackConfig(): Pair<Boolean, String> =
         metadataFallbackEnabled.first() to metadataFallbackProvider.first()
 
+    suspend fun currentMetadataSpotifyClientId(): String = metadataSpotifyClientId.first()
+
+    suspend fun setMetadataSpotifyClientId(value: String) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_METADATA_SPOTIFY_CLIENT_ID] = value.trim()
+        }
+    }
+
     fun loadLastfmApiKey(): String? = apiKeyStore.loadLastfmApiKey()
 
     fun saveLastfmApiKey(apiKey: String) = apiKeyStore.saveLastfmApiKey(apiKey.trim())
 
     fun clearLastfmApiKey() = apiKeyStore.clearLastfmApiKey()
+
+    fun loadSpotifyClientSecret(): String? = apiKeyStore.loadSpotifyClientSecret()
+
+    fun saveSpotifyClientSecret(secret: String) =
+        apiKeyStore.saveSpotifyClientSecret(secret.trim())
+
+    fun clearSpotifyClientSecret() = apiKeyStore.clearSpotifyClientSecret()
 
     suspend fun setHomePulsePeriod(period: String) {
         appContext.settingsDataStore.edit { prefs ->
@@ -477,6 +502,7 @@ class SettingsRepository(
         val KEY_EXTERNAL_IMAGES = booleanPreferencesKey("external_images")
         val KEY_METADATA_FALLBACK_ENABLED = booleanPreferencesKey("metadata_fallback_enabled")
         val KEY_METADATA_PROVIDER = stringPreferencesKey("metadata_provider")
+        val KEY_METADATA_SPOTIFY_CLIENT_ID = stringPreferencesKey("metadata_spotify_client_id")
         val KEY_IGNORE_REMOTE_PLAYBACK = booleanPreferencesKey("ignore_remote_playback")
     }
 }

@@ -119,6 +119,7 @@ import java.time.format.FormatStyle
 @Composable
 fun HistoryScreen(
     onOpenTrack: (List<String>, String) -> Unit,
+    onBack: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
     viewModel: HistoryViewModel = viewModel(),
@@ -188,6 +189,7 @@ fun HistoryScreen(
                     item(key = "header") {
                         PageHeader(
                             title = stringResource(R.string.history_title),
+                            onBack = onBack,
                             onRefresh = { startRefresh(false) },
                             refreshing = state.refreshing && refreshController.headerRefreshing,
                             actions = searchAction,

@@ -891,7 +891,7 @@ class TrackDetailViewModel internal constructor(
     fun retryImage() {
         val id = currentImageId
         currentImageId = null
-        resolveImage(id)
+        resolveImage(id, forceMetadataRefresh = true)
     }
 
     fun renameEntity(newTitle: String) {
@@ -981,7 +981,7 @@ class TrackDetailViewModel internal constructor(
                             section = it.section.withCached(cached.data, cached.fetchedAt, loading = true),
                         )
                     }
-                    resolveImage(cached.data.id)
+                    resolveImage(cached.data.id, forceMetadataRefresh = forceRefresh)
                 },
             )
             _uiState.update { it.copy(section = it.section.withResult(result)) }
@@ -990,13 +990,13 @@ class TrackDetailViewModel internal constructor(
                 is ViewerResult.Failure -> result.cachedData ?: _uiState.value.section.data
             }
             if (data != null) {
-                resolveImage(data.id)
+                resolveImage(data.id, forceMetadataRefresh = forceRefresh)
                 extrasLoader.load(forceRefresh = forceRefresh)
             }
         }
     }
 
-    private fun resolveImage(id: Long?) {
+    private fun resolveImage(id: Long?, forceMetadataRefresh: Boolean = false) {
         if (id == currentImageId) return
         currentImageId = id
         imageJob?.cancel()
@@ -1013,12 +1013,13 @@ class TrackDetailViewModel internal constructor(
             }
             if (resolution !is ImageResolution.Url) {
                 // Maloja suele no tener imagen propia del track: usa la portada de su álbum.
-                val album = _uiState.value.section.data?.track?.album?.takeIf {
-                    it.albumtitle.isNotBlank() && it.artists.isNotEmpty()
-                }
+                val track = _uiState.value.section.data?.track
+                val rawAlbum = track?.album?.takeIf { it.albumtitle.isNotBlank() }
+                val fallbackArtists = rawAlbum?.artists?.ifEmpty { track.artists }.orEmpty()
+                val album = rawAlbum?.takeIf { fallbackArtists.isNotEmpty() }
                 val albumResolution = album?.let { resolved ->
                     val albumId = when (
-                        val result = repository.albumDetail(resolved.artists, resolved.albumtitle)
+                        val result = repository.albumDetail(fallbackArtists, resolved.albumtitle)
                     ) {
                         is ViewerResult.Success -> result.data.id
                         is ViewerResult.Failure -> result.cachedData?.id
@@ -1028,12 +1029,11 @@ class TrackDetailViewModel internal constructor(
                 if (albumResolution is ImageResolution.Url) {
                     resolution = albumResolution
                 } else if (album != null) {
-                    val fallbackArtists = album.artists.ifEmpty {
-                        _uiState.value.section.data?.track?.artists.orEmpty()
-                    }
-                    metadataFallback?.resolveAlbumImage(fallbackArtists, album.albumtitle)?.let {
-                        resolution = it
-                    }
+                    metadataFallback?.resolveAlbumImage(
+                        fallbackArtists,
+                        album.albumtitle,
+                        forceRefresh = forceMetadataRefresh,
+                    )?.let { resolution = it }
                 }
             }
             _uiState.update { it.copy(image = resolution.toImageState()) }
@@ -1123,7 +1123,7 @@ class AlbumDetailViewModel internal constructor(
     fun retryImage() {
         val id = currentImageId
         currentImageId = null
-        resolveImage(id)
+        resolveImage(id, forceMetadataRefresh = true)
     }
 
     fun renameEntity(newTitle: String) {
@@ -1213,7 +1213,7 @@ class AlbumDetailViewModel internal constructor(
                             section = it.section.withCached(cached.data, cached.fetchedAt, loading = true),
                         )
                     }
-                    resolveImage(cached.data.id)
+                    resolveImage(cached.data.id, forceMetadataRefresh = forceRefresh)
                 },
             )
             _uiState.update { it.copy(section = it.section.withResult(result)) }
@@ -1222,27 +1222,34 @@ class AlbumDetailViewModel internal constructor(
                 is ViewerResult.Failure -> result.cachedData ?: _uiState.value.section.data
             }
             if (data != null) {
-                resolveImage(data.id)
+                resolveImage(data.id, forceMetadataRefresh = forceRefresh)
                 extrasLoader.load(forceRefresh = forceRefresh)
             }
         }
     }
 
-    private fun resolveImage(id: Long?) {
+    private fun resolveImage(id: Long?, forceMetadataRefresh: Boolean = false) {
         if (id == currentImageId) return
         currentImageId = id
         imageJob?.cancel()
-        if (id == null || id <= 0L) {
-            _uiState.update { it.copy(image = DetailImageState.Placeholder) }
-            return
-        }
         _uiState.update { state ->
             state.copy(
                 image = if (state.image is DetailImageState.Url) state.image else DetailImageState.Loading,
             )
         }
         imageJob = viewModelScope.launch {
-            val resolution = imageRepository.resolve(ImageType.ALBUM, id)
+            var resolution = if (id != null && id > 0L) {
+                imageRepository.resolve(ImageType.ALBUM, id)
+            } else {
+                ImageResolution.Placeholder
+            }
+            if (resolution !is ImageResolution.Url) {
+                metadataFallback?.resolveAlbumImage(
+                    albumArtists,
+                    albumTitle,
+                    forceRefresh = forceMetadataRefresh,
+                )?.let { resolution = it }
+            }
             _uiState.update { it.copy(image = resolution.toImageState()) }
         }
     }
