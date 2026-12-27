@@ -1,16 +1,15 @@
-# MajoScrobbler v0.3.0-beta.5
+# MajoScrobbler v0.3.0-beta.6
 
-Quinta beta de la serie 0.3 con pulido de UI, navegación, filtros, refresco e imágenes reales en búsqueda y fichas.
+Sexta beta de la serie 0.3 con correcciones de navegación, filtros, buscadores, transiciones, diálogos y avisos.
 
 ## Cambios
 
-- **Interfaz:** filas compactas, cabeceras y secciones compartidas, placeholders tonales, indicadores superpuestos sin ocupar altura, textos y plurales revisados.
-- **Búsqueda y filtros:** campo compartido con `InputChip` y sugerencias en Historial y Charts; filtro de entidad aplicado desde fichas; imágenes reales de artistas, canciones y álbumes en Buscar.
-- **Refresco:** pull-to-refresh en las 9 pantallas, con cabecera solo cuando lo pide el usuario, háptico al terminar y gesto disponible también en estados vacío/error.
-- **Navegación:** al volver de una ficha a Historial/Charts se conserva origen y scroll; al cambiar de pestaña se limpia el filtro; transiciones ficha-ficha sin solapamientos y atrás recorre el historial de fichas.
-- **Datos e imágenes:** carga silenciosa con caché y actualización en segundo plano; imágenes sin doble spinner; Últimos scrobbles de fichas resuelven la portada del álbum o de la canción.
-- **Controles:** DatePicker/TimePicker, Switch en fila completa y Snackbar en Scrobble manual; selectores de periodo compactos, contadores de Inicio conectados y ajustes de Históricos #1 e Insights.
-- **Cliente Maloja:** parser de referencias `/image?...` para resolver imágenes desde las respuestas de la API.
+- **Navegación:** volver de una pestaña filtrada abierta desde una ficha limpia el filtro y restaura la pestaña de origen; toque y gesto solo olvidan filtros originados en fichas, conservando los manuales. Atrás y abrir rutas sin argumentos quedan protegidos contra dobles pulsaciones.
+- **Transiciones:** todas las rutas transparentes evitan solapamientos; Scrobble manual y Sin álbum se abren como submenús de Ajustes con la misma transición y barra; el editor de reglas usa la transición común y predictive back; las pestañas internas comparten la animación de las principales.
+- **Menús y controles:** selector de periodo con menú expresivo y selección tonal; menú de desbordamiento de Scrobble manual respeta `enabled`; contadores de Inicio con botones conectados no conmutables e indicador superpuesto.
+- **Buscadores y chips:** campo de búsqueda compartido con limpieza, acción Buscar, cierre de teclado y Atrás para cerrar sugerencias; sugerencias animadas y visibles sobre el teclado; botón Reintentar en error; chips sin acción no interactivos y solo la X borra.
+- **Diálogos y avisos:** `ConfirmDialog` común con estilo destructivo e iconos consistentes; selector de hora con `TimePickerDialog`; estado de diálogos y campos con `rememberSaveable`; Snackbar común en Administrar, Scrobble manual y Reglas; estado deshabilitado visible en acciones de cabecera.
+- **Ajustes y reglas:** recarga y filtros sincronizados entre pestañas; predictive back cancelado restaura la animación correctamente.
 
 ## Problemas conocidos
 
