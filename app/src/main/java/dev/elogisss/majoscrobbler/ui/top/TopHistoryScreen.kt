@@ -42,6 +42,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
+import dev.elogisss.majoscrobbler.ui.components.LabeledPeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
@@ -132,49 +133,69 @@ fun TopHistoryScreen(
                                 TonalCard {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Bottom,
                                     ) {
-                                        PeriodDropdown(
-                                            options = ChartPeriod.entries.map { period ->
-                                                PeriodOption(
-                                                    value = period,
-                                                    label = stringResource(
-                                                        when (period) {
-                                                            ChartPeriod.TODAY -> R.string.charts_period_today
-                                                            ChartPeriod.WEEK -> R.string.charts_period_week
-                                                            ChartPeriod.MONTH -> R.string.charts_period_month
-                                                            ChartPeriod.YEAR -> R.string.charts_period_year
-                                                            ChartPeriod.ALL -> R.string.charts_period_all
-                                                        },
-                                                    ),
-                                                    icon = chartPeriodIcon(period),
-                                                )
-                                            },
-                                            selected = state.params.range,
-                                            onSelect = viewModel::selectRange,
-                                            modifier = Modifier.weight(1f),
-                                            compact = true,
-                                            contentDescription = stringResource(
+                                        LabeledPeriodDropdown(
+                                            label = stringResource(
                                                 R.string.top_history_range_label,
                                             ),
-                                        )
-                                        PeriodDropdown(
-                                            options = ReportStep.entries.map { step ->
-                                                PeriodOption(
-                                                    value = step,
-                                                    label = TopHistoryStepLabels(step),
-                                                    icon = reportStepIcon(step),
-                                                )
-                                            },
-                                            selected = state.params.step,
-                                            onSelect = viewModel::selectStep,
                                             modifier = Modifier.weight(1f),
-                                            compact = true,
-                                            contentDescription = stringResource(
+                                        ) {
+                                            PeriodDropdown(
+                                                options = ChartPeriod.entries.map { period ->
+                                                    PeriodOption(
+                                                        value = period,
+                                                        label = stringResource(
+                                                            when (period) {
+                                                                ChartPeriod.TODAY -> R.string.charts_period_today
+                                                                ChartPeriod.WEEK -> R.string.charts_period_week
+                                                                ChartPeriod.MONTH -> R.string.charts_period_month
+                                                                ChartPeriod.YEAR -> R.string.charts_period_year
+                                                                ChartPeriod.ALL -> R.string.charts_period_all
+                                                            },
+                                                        ),
+                                                        icon = chartPeriodIcon(period),
+                                                    )
+                                                },
+                                                selected = state.params.range,
+                                                onSelect = viewModel::selectRange,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                compact = true,
+                                                contentDescription = stringResource(
+                                                    R.string.top_history_range_label,
+                                                ),
+                                            )
+                                        }
+                                        LabeledPeriodDropdown(
+                                            label = stringResource(
                                                 R.string.top_history_step_label,
                                             ),
-                                        )
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            PeriodDropdown(
+                                                options = ReportStep.entries.map { step ->
+                                                    PeriodOption(
+                                                        value = step,
+                                                        label = TopHistoryStepLabels(step),
+                                                        icon = reportStepIcon(step),
+                                                    )
+                                                },
+                                                selected = state.params.step,
+                                                onSelect = viewModel::selectStep,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                compact = true,
+                                                contentDescription = stringResource(
+                                                    R.string.top_history_step_label,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    LabeledPeriodDropdown(
+                                        label = stringResource(
+                                            R.string.top_history_mode_label,
+                                        ),
+                                    ) {
                                         PeriodDropdown(
                                             options = ReportMode.entries.map { mode ->
                                                 PeriodOption(
@@ -185,7 +206,6 @@ fun TopHistoryScreen(
                                             },
                                             selected = state.params.mode,
                                             onSelect = viewModel::selectMode,
-                                            modifier = Modifier.weight(1f),
                                             compact = true,
                                             contentDescription = stringResource(
                                                 R.string.top_history_mode_label,
@@ -201,6 +221,14 @@ fun TopHistoryScreen(
                                             ),
                                             selectedIndex = if (state.params.separate) 1 else 0,
                                             onSelect = { index -> viewModel.setSeparate(index == 1) },
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                R.string.charts_artist_grouping_help,
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 4.dp),
                                         )
                                     }
                                 }

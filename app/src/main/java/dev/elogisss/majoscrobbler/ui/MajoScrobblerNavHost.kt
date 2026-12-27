@@ -200,6 +200,7 @@ fun MajoScrobblerNavHost(
             portrait = portrait,
             onSettingsTab = selectedTabRoute == NavRoutes.SETTINGS,
             settingsInSubmenu = settingsInSubmenu,
+            inFilteredSecondary = filterOriginState.value?.filterActive == true,
         )
     val haptics = rememberAppHaptics()
     val density = LocalDensity.current

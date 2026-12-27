@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -46,14 +44,19 @@ import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.ActiveFilterChip
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import dev.elogisss.majoscrobbler.ui.components.HeaderIconAction
+import dev.elogisss.majoscrobbler.ui.components.LabeledPeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
+import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.ShapedBadge
+import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
+import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
@@ -185,49 +188,63 @@ fun InsightsScreen(
                                 TonalCard {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Bottom,
                                     ) {
-                                        PeriodDropdown(
-                                            options = ChartPeriod.entries.map { period ->
-                                                PeriodOption(
-                                                    value = period,
-                                                    label = stringResource(
-                                                        when (period) {
-                                                            ChartPeriod.TODAY -> R.string.charts_period_today
-                                                            ChartPeriod.WEEK -> R.string.charts_period_week
-                                                            ChartPeriod.MONTH -> R.string.charts_period_month
-                                                            ChartPeriod.YEAR -> R.string.charts_period_year
-                                                            ChartPeriod.ALL -> R.string.charts_period_all
-                                                        },
-                                                    ),
-                                                    icon = insightsChartPeriodIcon(period),
-                                                )
-                                            },
-                                            selected = state.params.range,
-                                            onSelect = viewModel::selectRange,
+                                        LabeledPeriodDropdown(
+                                            label = stringResource(R.string.insights_range_label),
                                             modifier = Modifier.weight(1f),
-                                            compact = true,
-                                            contentDescription = stringResource(
-                                                R.string.insights_range_label,
-                                            ),
-                                        )
-                                        PeriodDropdown(
-                                            options = ReportStep.entries.map { step ->
-                                                PeriodOption(
-                                                    value = step,
-                                                    label = InsightsStepLabels(step),
-                                                    icon = insightsReportStepIcon(step),
-                                                )
-                                            },
-                                            selected = state.params.step,
-                                            onSelect = viewModel::selectStep,
+                                        ) {
+                                            PeriodDropdown(
+                                                options = ChartPeriod.entries.map { period ->
+                                                    PeriodOption(
+                                                        value = period,
+                                                        label = stringResource(
+                                                            when (period) {
+                                                                ChartPeriod.TODAY -> R.string.charts_period_today
+                                                                ChartPeriod.WEEK -> R.string.charts_period_week
+                                                                ChartPeriod.MONTH -> R.string.charts_period_month
+                                                                ChartPeriod.YEAR -> R.string.charts_period_year
+                                                                ChartPeriod.ALL -> R.string.charts_period_all
+                                                            },
+                                                        ),
+                                                        icon = insightsChartPeriodIcon(period),
+                                                    )
+                                                },
+                                                selected = state.params.range,
+                                                onSelect = viewModel::selectRange,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                compact = true,
+                                                contentDescription = stringResource(
+                                                    R.string.insights_range_label,
+                                                ),
+                                            )
+                                        }
+                                        LabeledPeriodDropdown(
+                                            label = stringResource(R.string.insights_step_label),
                                             modifier = Modifier.weight(1f),
-                                            compact = true,
-                                            contentDescription = stringResource(
-                                                R.string.insights_step_label,
-                                            ),
-                                        )
+                                        ) {
+                                            PeriodDropdown(
+                                                options = ReportStep.entries.map { step ->
+                                                    PeriodOption(
+                                                        value = step,
+                                                        label = InsightsStepLabels(step),
+                                                        icon = insightsReportStepIcon(step),
+                                                    )
+                                                },
+                                                selected = state.params.step,
+                                                onSelect = viewModel::selectStep,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                compact = true,
+                                                contentDescription = stringResource(
+                                                    R.string.insights_step_label,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    LabeledPeriodDropdown(
+                                        label = stringResource(R.string.insights_mode_label),
+                                    ) {
                                         PeriodDropdown(
                                             options = ReportMode.entries.map { mode ->
                                                 PeriodOption(
@@ -238,7 +255,6 @@ fun InsightsScreen(
                                             },
                                             selected = state.params.mode,
                                             onSelect = viewModel::selectMode,
-                                            modifier = Modifier.weight(1f),
                                             compact = true,
                                             contentDescription = stringResource(
                                                 R.string.insights_mode_label,
@@ -326,7 +342,19 @@ fun InsightsScreen(
 
                             rows.isNotEmpty() -> {
                                 item(key = "rows_top_gap") {
-                                    Spacer(Modifier.height(14.dp))
+                                    Column(
+                                        modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+                                    ) {
+                                        SectionLabel(
+                                            stringResource(
+                                                if (state.kind == InsightsKind.PULSE) {
+                                                    R.string.insights_section_pulse_rows
+                                                } else {
+                                                    R.string.insights_section_performance_rows
+                                                },
+                                            ),
+                                        )
+                                    }
                                 }
                                 itemsIndexed(
                                     items = rows,
@@ -356,10 +384,40 @@ fun InsightsScreen(
                                     ListRow(
                                         icon = null,
                                         title = row.label.ifBlank { "—" },
-                                        summary = null,
+                                        summary = stringResource(
+                                            if (state.kind == InsightsKind.PULSE) {
+                                                R.string.insights_pulse_row_summary
+                                            } else {
+                                                R.string.insights_performance_row_summary
+                                            },
+                                        ),
                                         shape = listGroupShape(index = index, count = rows.size),
                                         badgeShape = badgeShape,
+                                        tone = badgeToneFor(index),
                                         onClick = null,
+                                        leading = if (state.kind == InsightsKind.PULSE) {
+                                            {
+                                                ShapedIconBadge(
+                                                    icon = insightsReportStepIcon(state.params.step),
+                                                    shape = badgeShape,
+                                                    tone = badgeToneFor(index),
+                                                )
+                                            }
+                                        } else {
+                                            {
+                                                ShapedBadge(
+                                                    shape = badgeShape,
+                                                    tone = badgeToneFor(index),
+                                                ) {
+                                                    Text(
+                                                        text = row.rank?.toString() ?: "—",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = MaterialTheme.colorScheme
+                                                            .onSecondaryContainer,
+                                                    )
+                                                }
+                                            }
+                                        },
                                         modifier = Modifier.animateItem(
                                             fadeInSpec = MaterialTheme.motionScheme
                                                 .defaultEffectsSpec(),

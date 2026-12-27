@@ -21,6 +21,7 @@ import dev.elogisss.majoscrobbler.maloja.NumScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.RangeInfo
+import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.maloja.TrackInfo
@@ -93,6 +94,9 @@ class HomeViewModelTest {
         saveTopPeriod: suspend (String) -> Unit = {},
         imageCalls: MutableList<Pair<ImageType, Long?>>? = null,
         loadArtistImage: (suspend (ImageType, Long?) -> ImageResolution)? = null,
+        loadAlbumImage: (suspend (List<String>, String) -> ImageResolution?)? = null,
+        loadRecentImage: (suspend (Track) -> ImageResolution)? = null,
+        metadataFallback: dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository? = null,
         profileChanges: kotlinx.coroutines.flow.Flow<String> = flowOf(),
         pendingQueue: kotlinx.coroutines.flow.Flow<List<PendingScrobble>> = flowOf(emptyList()),
     ): HomeViewModel = HomeViewModel(
@@ -111,6 +115,9 @@ class HomeViewModelTest {
             )
         },
         profileChanges = profileChanges,
+        loadAlbumImage = loadAlbumImage ?: { _, _ -> null },
+        loadRecentImage = loadRecentImage ?: { ImageResolution.Placeholder },
+        metadataFallback = metadataFallback,
         today = { fixedToday },
     )
 
@@ -489,6 +496,57 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun topTrackImageFallsBackToAlbumCoverAndRecentScrobblesResolveArtwork() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        gateway.trackIds = listOf(11L)
+        gateway.trackAlbum = Album(artists = listOf("Michael Jackson"), albumtitle = "XSCAPE")
+        gateway.scrobbles = listOf(
+            Scrobble(
+                time = 10L,
+                track = Track(
+                    artists = listOf("Michael Jackson"),
+                    title = "Chicago",
+                    album = Album(artists = listOf("Michael Jackson"), albumtitle = "XSCAPE"),
+                ),
+            ),
+        )
+        val viewModel = createViewModel(
+            loadArtistImage = { type, _ ->
+                if (type == ImageType.TRACK) ImageResolution.Placeholder else ImageResolution.Placeholder
+            },
+            loadAlbumImage = { artists, title ->
+                if (artists == listOf("Michael Jackson") && title == "XSCAPE") {
+                    ImageResolution.Url("https://maloja.example/cacheimages/album-21", fromCache = false)
+                } else {
+                    null
+                }
+            },
+            loadRecentImage = { ImageResolution.Placeholder },
+            metadataFallback = object : dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository {
+                override suspend fun resolveAlbumImage(
+                    artists: List<String>,
+                    albumTitle: String,
+                ): ImageResolution.Url? = ImageResolution.Url(
+                    "https://coverartarchive.org/release/demo/front",
+                    fromCache = false,
+                    external = true,
+                )
+            },
+        )
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect { }
+        }
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.topTrackImages[11L] is ImageResolution.Url)
+        val recent = state.recentImages.values.single()
+        assertTrue(recent is ImageResolution.Url)
+        assertTrue((recent as ImageResolution.Url).external)
+        collector.cancel()
+    }
+
+    @Test
     fun profileChangeClearsOldStateAndReloads() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val profiles = MutableStateFlow("default")
@@ -591,6 +649,8 @@ class HomeViewModelTest {
         val chartAlbumQueries = mutableListOf<ChartQuery>()
         val scrobbleRequests = mutableListOf<Pair<Int, Int>>()
         val numScrobbleQueries = mutableListOf<ScrobblesQuery>()
+        var scrobbles: List<Scrobble> = emptyList()
+        var trackAlbum: Album? = null
         var artistIds: List<Long> = listOf(7L)
         var trackIds: List<Long> = emptyList()
         var albumIds: List<Long> = emptyList()
@@ -654,7 +714,11 @@ class HomeViewModelTest {
                 ChartsTracksResponse(
                     list = trackIds.mapIndexed { index, id ->
                         ChartTrack(
-                            track = Track(artists = listOf("Track Artist $id"), title = "Track $id"),
+                            track = Track(
+                                artists = listOf("Track Artist $id"),
+                                title = "Track $id",
+                                album = trackAlbum,
+                            ),
                             trackId = id,
                             rank = index + 1,
                             scrobbles = 2,
@@ -698,7 +762,7 @@ class HomeViewModelTest {
         ): MalojaResult<ScrobblesResponse> {
             scrobbleRequests += page to perpage
             scrobbleGate?.await()
-            return MalojaResult.Success(ScrobblesResponse())
+            return MalojaResult.Success(ScrobblesResponse(list = scrobbles))
         }
 
         override suspend fun numScrobbles(query: ScrobblesQuery): MalojaResult<NumScrobblesResponse> {

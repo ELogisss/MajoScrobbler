@@ -7,12 +7,15 @@ import androidx.test.core.app.ApplicationProvider
 import dev.elogisss.majoscrobbler.data.MajoScrobblerDatabase
 import dev.elogisss.majoscrobbler.maloja.AdminSession
 import dev.elogisss.majoscrobbler.maloja.Album
+import dev.elogisss.majoscrobbler.maloja.AlbumInfo
 import dev.elogisss.majoscrobbler.maloja.ChartsAlbumsResponse
+import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Track
+import dev.elogisss.majoscrobbler.maloja.TrackInfo
 import dev.elogisss.majoscrobbler.security.AdminEntityService
 import dev.elogisss.majoscrobbler.security.AdminSessionManager
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
@@ -158,6 +161,64 @@ class DetailExtrasViewModelTest {
         } else {
             assertNotNull(state.extras.lastScrobbles.data)
         }
+    }
+
+    @Test
+    fun trackDetailFallsBackToAlbumCoverWhenTrackImageIsMissing() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        gateway.trackInfoResult = MalojaResult.Success(
+            TrackInfo(
+                id = 3L,
+                track = Track(
+                    artists = listOf("Michael Jackson"),
+                    title = "Chicago",
+                    album = Album(
+                        artists = listOf("Michael Jackson"),
+                        albumtitle = "XSCAPE",
+                    ),
+                ),
+            ),
+        )
+        gateway.albumInfoResult = MalojaResult.Success(
+            AlbumInfo(
+                id = 2L,
+                album = Album(artists = listOf("Michael Jackson"), albumtitle = "XSCAPE"),
+            ),
+        )
+        gateway.imageResolver = { type, id ->
+            when (type) {
+                ImageType.TRACK -> ImageResolution.Placeholder
+                ImageType.ALBUM -> ImageResolution.Url(
+                    url = "$TEST_SERVER/cacheimages/album-$id",
+                    fromCache = false,
+                )
+                ImageType.ARTIST -> ImageResolution.Placeholder
+            }
+        }
+        val viewModel = TrackDetailViewModel(
+            application = application,
+            savedStateHandle = SavedStateHandle(
+                mapOf("artists" to "Michael Jackson", "title" to "Chicago"),
+            ),
+            repository = repository,
+            imageRepository = imageRepository,
+            entityAdmin = admin,
+            extrasRepository = extras,
+            today = { fixedToday },
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            DetailImageState.Url("$TEST_SERVER/cacheimages/album-2"),
+            viewModel.uiState.value.image,
+        )
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val refreshed = viewModel.uiState.value.image
+        assertTrue(refreshed is DetailImageState.Url)
+        assertEquals("$TEST_SERVER/cacheimages/album-2", (refreshed as DetailImageState.Url).url)
     }
 
     @Test

@@ -15,13 +15,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -48,6 +53,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -69,6 +75,8 @@ import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
+import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
+import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
@@ -190,21 +198,17 @@ fun HistoryScreen(
                         Box(modifier = Modifier.padding(top = 14.dp)) {
                             TonalCard {
                                 val periods = HistoryPeriod.entries
-                                OptionToggleGroup(
-                                    labels = periods.map { period ->
-                                        stringResource(
-                                            when (period) {
-                                                HistoryPeriod.DAY -> R.string.history_period_today
-                                                HistoryPeriod.WEEK -> R.string.history_period_week
-                                                HistoryPeriod.MONTH -> R.string.history_period_month
-                                                HistoryPeriod.YEAR -> R.string.history_period_year
-                                                HistoryPeriod.ALL -> R.string.history_period_all
-                                            },
+                                PeriodDropdown(
+                                    options = periods.map { period ->
+                                        PeriodOption(
+                                            value = period,
+                                            label = stringResource(historyPeriodLabelRes(period)),
+                                            icon = historyPeriodIcon(period),
                                         )
                                     },
-                                    selectedIndex = periods.indexOf(state.range.period),
-                                    onSelect = { index -> viewModel.selectPeriod(periods[index]) },
-                                    compact = true,
+                                    selected = state.range.period,
+                                    onSelect = viewModel::selectPeriod,
+                                    contentDescription = stringResource(R.string.history_range_label),
                                 )
                                 if (state.range.period != HistoryPeriod.ALL) {
                                     Row(
@@ -546,6 +550,22 @@ private fun ScrobbleRow(
             null
         },
     )
+}
+
+private fun historyPeriodLabelRes(period: HistoryPeriod): Int = when (period) {
+    HistoryPeriod.DAY -> R.string.history_period_today
+    HistoryPeriod.WEEK -> R.string.history_period_week
+    HistoryPeriod.MONTH -> R.string.history_period_month
+    HistoryPeriod.YEAR -> R.string.history_period_year
+    HistoryPeriod.ALL -> R.string.history_period_all
+}
+
+private fun historyPeriodIcon(period: HistoryPeriod): ImageVector = when (period) {
+    HistoryPeriod.DAY -> Icons.Filled.Today
+    HistoryPeriod.WEEK -> Icons.Filled.ViewWeek
+    HistoryPeriod.MONTH -> Icons.Filled.CalendarMonth
+    HistoryPeriod.YEAR -> Icons.Filled.DateRange
+    HistoryPeriod.ALL -> Icons.Filled.AllInclusive
 }
 
 @Composable

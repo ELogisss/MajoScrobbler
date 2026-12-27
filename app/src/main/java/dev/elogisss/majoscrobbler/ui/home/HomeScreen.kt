@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
@@ -72,11 +73,13 @@ import dev.elogisss.majoscrobbler.maloja.ChartArtist
 import dev.elogisss.majoscrobbler.maloja.ChartTrack
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.Scrobble
+import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
+import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.HeaderIconAction
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
@@ -157,6 +160,10 @@ fun HomeScreen(
         }, hemisphere, rotation = greetingRotation)
     }
     val refreshController = rememberUserRefreshController(isRefreshing = state.refreshing)
+    var selectedTopTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val selectedTopTab = HomeTopTab.entries[
+        selectedTopTabIndex.coerceIn(0, HomeTopTab.entries.lastIndex)
+    ]
     val startRefresh: (Boolean) -> Unit = { pull ->
         greetingRotation += 1
         refreshController.start(pull)
@@ -395,55 +402,73 @@ fun HomeScreen(
                         )
                     }
 
-                    SectionLabel(stringResource(R.string.home_top_artists_title))
-                    HomeViewerSection(
-                        section = state.topArtists,
-                        title = stringResource(R.string.home_top_artists_title),
-                        emptyMessage = stringResource(R.string.home_top_empty),
-                        onRetry = { startRefresh(false) },
-                        onOpenSettings = onOpenSettings,
-                        isEmpty = { it.list.isEmpty() },
-                    ) { data ->
-                        TopArtistsCard(
-                            artists = data.list.take(5),
-                            images = state.topArtistImages,
-                            onOpenArtist = onOpenArtist,
-                            onRetryArtistImage = viewModel::retryArtistImage,
-                        )
-                    }
+                    OptionToggleGroup(
+                        labels = HomeTopTab.entries.map { tab ->
+                            stringResource(tab.labelRes)
+                        },
+                        icons = HomeTopTab.entries.map { it.icon },
+                        selectedIndex = selectedTopTab.ordinal,
+                        onSelect = { index ->
+                            selectedTopTabIndex = index.coerceIn(0, HomeTopTab.entries.lastIndex)
+                        },
+                    )
 
-                    SectionLabel(stringResource(R.string.home_top_tracks_title))
-                    HomeViewerSection(
-                        section = state.topTracks,
-                        title = stringResource(R.string.home_top_tracks_title),
-                        emptyMessage = stringResource(R.string.home_top_tracks_empty),
-                        onRetry = { startRefresh(false) },
-                        onOpenSettings = onOpenSettings,
-                        isEmpty = { it.list.isEmpty() },
-                    ) { data ->
-                        TopTracksCard(
-                            tracks = data.list.take(5),
-                            images = state.topTrackImages,
-                            onOpenTrack = onOpenTrack,
-                            onRetryTrackImage = viewModel::retryTrackImage,
-                        )
-                    }
+                    // Altura fija para las tres subpestañas: «Últimos scrobbles» no se mueve al
+                    // cambiar entre artistas, canciones y álbumes.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(HomeTopPanelHeight),
+                    ) {
+                        when (selectedTopTab) {
+                            HomeTopTab.ARTISTS -> HomeTopSection(
+                                section = state.topArtists,
+                                title = stringResource(R.string.home_top_artists_title),
+                                emptyMessage = stringResource(R.string.home_top_empty),
+                                onRetry = { startRefresh(false) },
+                                onOpenSettings = onOpenSettings,
+                                isEmpty = { it.list.isEmpty() },
+                            ) { data ->
+                                TopArtistsCard(
+                                    artists = data.list.take(5),
+                                    images = state.topArtistImages,
+                                    onOpenArtist = onOpenArtist,
+                                    onRetryArtistImage = viewModel::retryArtistImage,
+                                )
+                            }
 
-                    SectionLabel(stringResource(R.string.home_top_albums_title))
-                    HomeViewerSection(
-                        section = state.topAlbums,
-                        title = stringResource(R.string.home_top_albums_title),
-                        emptyMessage = stringResource(R.string.home_top_albums_empty),
-                        onRetry = { startRefresh(false) },
-                        onOpenSettings = onOpenSettings,
-                        isEmpty = { it.list.isEmpty() },
-                    ) { data ->
-                        TopAlbumsCard(
-                            albums = data.list.take(5),
-                            images = state.topAlbumImages,
-                            onOpenAlbum = onOpenAlbum,
-                            onRetryAlbumImage = viewModel::retryAlbumImage,
-                        )
+                            HomeTopTab.TRACKS -> HomeTopSection(
+                                section = state.topTracks,
+                                title = stringResource(R.string.home_top_tracks_title),
+                                emptyMessage = stringResource(R.string.home_top_tracks_empty),
+                                onRetry = { startRefresh(false) },
+                                onOpenSettings = onOpenSettings,
+                                isEmpty = { it.list.isEmpty() },
+                            ) { data ->
+                                TopTracksCard(
+                                    tracks = data.list.take(5),
+                                    images = state.topTrackImages,
+                                    onOpenTrack = onOpenTrack,
+                                    onRetryTrackImage = viewModel::retryTrackImage,
+                                )
+                            }
+
+                            HomeTopTab.ALBUMS -> HomeTopSection(
+                                section = state.topAlbums,
+                                title = stringResource(R.string.home_top_albums_title),
+                                emptyMessage = stringResource(R.string.home_top_albums_empty),
+                                onRetry = { startRefresh(false) },
+                                onOpenSettings = onOpenSettings,
+                                isEmpty = { it.list.isEmpty() },
+                            ) { data ->
+                                TopAlbumsCard(
+                                    albums = data.list.take(5),
+                                    images = state.topAlbumImages,
+                                    onOpenAlbum = onOpenAlbum,
+                                    onRetryAlbumImage = viewModel::retryAlbumImage,
+                                )
+                            }
+                        }
                     }
 
                     SectionLabel(stringResource(R.string.home_recent_title))
@@ -468,6 +493,7 @@ fun HomeScreen(
                     ) { data ->
                         RecentScrobblesCard(
                             scrobbles = data.list.take(ViewerRepository.HOME_SCROBBLES_LIMIT),
+                            images = state.recentImages,
                             onOpenTrack = onOpenTrack,
                         )
                     }
@@ -477,6 +503,15 @@ fun HomeScreen(
         }
     
         }}
+}
+
+/** Altura fija del bloque de Top (5 filas de 72 dp + separaciones de 2 dp + margen). */
+internal val HomeTopPanelHeight = 384.dp
+
+internal enum class HomeTopTab(val labelRes: Int, val icon: ImageVector) {
+    ARTISTS(R.string.home_top_tab_artists, Icons.Filled.Person),
+    TRACKS(R.string.home_top_tab_tracks, Icons.Filled.MusicNote),
+    ALBUMS(R.string.home_top_tab_albums, Icons.Filled.Album),
 }
 
 private fun ChartPeriod.labelRes(): Int = when (this) {
@@ -493,6 +528,50 @@ private fun ChartPeriod.icon(): ImageVector = when (this) {
     ChartPeriod.MONTH -> Icons.Filled.CalendarMonth
     ChartPeriod.YEAR -> Icons.Filled.DateRange
     ChartPeriod.ALL -> Icons.Filled.AllInclusive
+}
+
+@Composable
+private fun <T> HomeTopSection(
+    section: ViewerSection<T>,
+    title: String,
+    emptyMessage: String,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
+    isEmpty: (T) -> Boolean,
+    content: @Composable (T) -> Unit,
+) {
+    val data = section.data
+    when {
+        data != null && !isEmpty(data) -> content(data)
+        section.loading -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ViewerLoading()
+        }
+        section.error != null && data == null -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ViewerErrorState(
+                error = section.error ?: ViewerError.Network,
+                onRetry = onRetry,
+                onOpenSettings = onOpenSettings,
+            )
+        }
+        data != null -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ViewerEmptyState(title = title, message = emptyMessage)
+        }
+        else -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ViewerLoading()
+        }
+    }
 }
 
 @Composable
@@ -897,8 +976,10 @@ private fun TopAlbumsCard(
 @Composable
 private fun RecentScrobblesCard(
     scrobbles: List<Scrobble>,
+    images: Map<Track, ImageResolution>,
     onOpenTrack: (List<String>, String) -> Unit,
 ) {
+    val coverShape = MaterialShapes.Cookie9Sided.toShape()
     val entries = scrobbles.map { scrobble ->
         val artists = scrobble.track.artists.joinToString(", ")
         val album = scrobble.track.album?.albumtitle?.takeIf { it.isNotBlank() }
@@ -907,11 +988,30 @@ private fun RecentScrobblesCard(
             artists.takeIf { it.isNotBlank() },
             album,
         ).joinToString(" · ")
+        val image = images[scrobble.track]
         ListGroupEntry(
-            icon = Icons.Filled.PlayArrow,
+            icon = null,
             title = scrobble.track.title.ifBlank { "—" },
             summary = supporting.takeIf { it.isNotBlank() },
             onClick = { onOpenTrack(scrobble.track.artists, scrobble.track.title) },
+            leading = {
+                EntityImageBadge(
+                    resolution = image,
+                    hasImageId = image != null,
+                    contentDescription = scrobble.track.title,
+                    shape = coverShape,
+                    modifier = Modifier.size(44.dp),
+                    loadingSize = 20.dp,
+                    placeholder = {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
+                )
+            },
         )
     }
     ListGroup(entries = entries)

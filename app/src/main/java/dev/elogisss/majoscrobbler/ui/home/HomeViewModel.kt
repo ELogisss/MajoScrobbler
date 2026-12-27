@@ -11,7 +11,10 @@ import dev.elogisss.majoscrobbler.maloja.ChartsArtistsResponse
 import dev.elogisss.majoscrobbler.maloja.ChartsTracksResponse
 import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
+import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.Track
+import dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository
 import dev.elogisss.majoscrobbler.send.ScrobbleSender
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.withCached
@@ -59,6 +62,7 @@ data class HomeUiState(
     val topArtistImages: Map<Long, ImageResolution> = emptyMap(),
     val topTrackImages: Map<Long, ImageResolution> = emptyMap(),
     val topAlbumImages: Map<Long, ImageResolution> = emptyMap(),
+    val recentImages: Map<Track, ImageResolution> = emptyMap(),
     val scrobbleCounts: Map<ChartPeriod, Int> = emptyMap(),
     val countsLoading: Boolean = false,
 ) {
@@ -101,6 +105,11 @@ class HomeViewModel internal constructor(
     private val saveTopPeriod: suspend (String) -> Unit = {},
     private val loadArtistImage: suspend (ImageType, Long?) -> ImageResolution,
     private val profileChanges: Flow<String> = emptyFlow(),
+    private val loadAlbumImage: suspend (List<String>, String) -> ImageResolution? = { _, _ -> null },
+    private val loadRecentImage: suspend (Track) -> ImageResolution = {
+        ImageResolution.Placeholder
+    },
+    private val metadataFallback: MetadataFallbackRepository? = null,
     private val today: () -> LocalDate = { LocalDate.now() },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
@@ -123,15 +132,58 @@ class HomeViewModel internal constructor(
             (application as MajoScrobblerApp).container.viewerImageRepository.resolve(type, id)
         },
         profileChanges = (application as MajoScrobblerApp).container.settingsRepository.activeProfileId,
+        loadAlbumImage = { artists, title ->
+            val container = (application as MajoScrobblerApp).container
+            val albumId = when (val result = container.viewerRepository.albumDetail(artists, title)) {
+                is ViewerResult.Success -> result.data.id
+                is ViewerResult.Failure -> result.cachedData?.id
+            }?.takeIf { it > 0L }
+            albumId?.let { container.viewerImageRepository.resolve(ImageType.ALBUM, it) }
+        },
+        loadRecentImage = { track ->
+            val container = (application as MajoScrobblerApp).container
+            val album = track.album?.takeIf {
+                it.albumtitle.isNotBlank() && it.artists.isNotEmpty()
+            }
+            val albumId = album?.let {
+                when (val result = container.viewerRepository.albumDetail(it.artists, it.albumtitle)) {
+                    is ViewerResult.Success -> result.data.id
+                    is ViewerResult.Failure -> result.cachedData?.id
+                }
+            }?.takeIf { it > 0L }
+            val albumImage = albumId?.let {
+                container.viewerImageRepository.resolve(ImageType.ALBUM, it)
+            }
+            if (albumImage is ImageResolution.Url) {
+                albumImage
+            } else {
+                val trackId = when (
+                    val result = container.viewerRepository.trackDetail(
+                        track.artists,
+                        track.title,
+                    )
+                ) {
+                    is ViewerResult.Success -> result.data.id
+                    is ViewerResult.Failure -> result.cachedData?.id
+                }?.takeIf { it > 0L }
+                trackId?.let { container.viewerImageRepository.resolve(ImageType.TRACK, it) }
+                    ?: albumImage
+                    ?: ImageResolution.Placeholder
+            }
+        },
+        metadataFallback = (application as MajoScrobblerApp).container.metadataFallbackRepository,
     )
 
     private val content = MutableStateFlow(HomeUiState())
     private var refreshJob: Job? = null
     private var pulseJob: Job? = null
     private var topJob: Job? = null
+    private var recentImageJob: Job? = null
+    private var recentTracks: Set<Track> = emptySet()
     private val imageJobs = mutableMapOf<ImageType, Job?>()
     private val resolvedImageIds = mutableMapOf<ImageType, List<Long>>()
     private val failedImageIds = mutableMapOf<ImageType, Set<Long>>()
+    private val albumFallbacksByType = mutableMapOf<ImageType, Map<Long, Pair<List<String>, String>>>()
     private var profileEpoch = 0L
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -173,10 +225,13 @@ class HomeViewModel internal constructor(
         refreshJob?.cancel()
         pulseJob?.cancel()
         topJob?.cancel()
+        recentImageJob?.cancel()
+        recentTracks = emptySet()
         imageJobs.values.toList().forEach { it?.cancel() }
         imageJobs.clear()
         resolvedImageIds.clear()
         failedImageIds.clear()
+        albumFallbacksByType.clear()
         val period = content.value.pulsePeriod
         val topPeriod = content.value.topPeriod
         content.value = HomeUiState(pulsePeriod = period, topPeriod = topPeriod)
@@ -355,6 +410,7 @@ class HomeViewModel internal constructor(
                     ImageType.TRACK,
                     cached.data.list.take(5).mapNotNull { it.trackId?.takeIf { id -> id > 0L } },
                     epoch,
+                    albumFallbacks(cached.data.list),
                 )
             },
         )
@@ -372,9 +428,23 @@ class HomeViewModel internal constructor(
                 ImageType.TRACK,
                 tracks.take(5).mapNotNull { it.trackId?.takeIf { id -> id > 0L } },
                 epoch,
+                albumFallbacks(tracks),
             )
         }
     }
+
+    /** Álbum de cada track del top para usar su portada si Maloja no tiene imagen del track. */
+    private fun albumFallbacks(
+        tracks: List<dev.elogisss.majoscrobbler.maloja.ChartTrack>,
+    ): Map<Long, Pair<List<String>, String>> = tracks
+        .mapNotNull { chartTrack ->
+            val id = chartTrack.trackId?.takeIf { it > 0L } ?: return@mapNotNull null
+            val album = chartTrack.track.album?.takeIf { it.albumtitle.isNotBlank() }
+                ?: return@mapNotNull null
+            val artists = album.artists.ifEmpty { chartTrack.track.artists }
+            if (artists.isEmpty()) null else id to (artists to album.albumtitle)
+        }
+        .toMap()
 
     private suspend fun loadTopAlbums(epoch: Long = profileEpoch) {
         val period = content.value.topPeriod
@@ -399,6 +469,7 @@ class HomeViewModel internal constructor(
                     ImageType.ALBUM,
                     cached.data.list.take(5).mapNotNull { it.albumId?.takeIf { id -> id > 0L } },
                     epoch,
+                    albumFallbacksFromAlbums(cached.data.list),
                 )
             },
         )
@@ -416,9 +487,22 @@ class HomeViewModel internal constructor(
                 ImageType.ALBUM,
                 albums.take(5).mapNotNull { it.albumId?.takeIf { id -> id > 0L } },
                 epoch,
+                albumFallbacksFromAlbums(albums),
             )
         }
     }
+
+    private fun albumFallbacksFromAlbums(
+        albums: List<dev.elogisss.majoscrobbler.maloja.ChartAlbum>,
+    ): Map<Long, Pair<List<String>, String>> = albums
+        .mapNotNull { chartAlbum ->
+            val id = chartAlbum.albumId?.takeIf { it > 0L } ?: return@mapNotNull null
+            val title = chartAlbum.album.albumtitle.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val artists = chartAlbum.album.artists
+            if (artists.isEmpty()) null else id to (artists to title)
+        }
+        .toMap()
 
     private fun imagesFor(type: ImageType): Map<Long, ImageResolution> = when (type) {
         ImageType.ARTIST -> content.value.topArtistImages
@@ -443,6 +527,7 @@ class HomeViewModel internal constructor(
         type: ImageType,
         ids: List<Long>,
         epoch: Long = profileEpoch,
+        albumFallbacks: Map<Long, Pair<List<String>, String>> = emptyMap(),
     ) {
         if (epoch != profileEpoch) return
         if (ids.isEmpty()) {
@@ -453,25 +538,49 @@ class HomeViewModel internal constructor(
             updateImages(type) { emptyMap() }
             return
         }
-        if (ids == resolvedImageIds[type] && failedImageIds[type].orEmpty().isEmpty()) return
+        albumFallbacksByType[type] = albumFallbacks
+        val existing = imagesFor(type)
+        val allResolvedUrls = ids.all { existing[it] is ImageResolution.Url }
+        if (ids == resolvedImageIds[type] && failedImageIds[type].orEmpty().isEmpty() &&
+            allResolvedUrls
+        ) {
+            return
+        }
         resolvedImageIds[type] = ids
         failedImageIds[type] = emptySet()
         val idSet = ids.toSet()
         updateImages(type) { current ->
             if (current.keys.all { it in idSet }) current else current.filterKeys { it in idSet }
         }
-        val existing = imagesFor(type)
         imageJobs[type]?.cancel()
         imageJobs[type] = viewModelScope.launch {
             coroutineScope {
                 ids.forEach { id ->
                     launch {
                         val cached = existing[id]?.takeIf { it !is ImageResolution.Error }
-                        val image = cached ?: withTimeoutOrNull(
+                        var image = cached ?: withTimeoutOrNull(
                             ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
                         ) {
                             loadArtistImage(type, id)
                         } ?: ImageResolution.Error
+                        if (image !is ImageResolution.Url) {
+                            val album = albumFallbacks[id]
+                            if (album != null) {
+                                val (artists, title) = album
+                                val fallback = withTimeoutOrNull(
+                                    ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
+                                ) {
+                                    loadAlbumImage(artists, title)
+                                }
+                                if (fallback is ImageResolution.Url) {
+                                    image = fallback
+                                } else {
+                                    metadataFallback
+                                        ?.resolveAlbumImage(artists, title)
+                                        ?.let { image = it }
+                                }
+                            }
+                        }
                         if (epoch != profileEpoch) return@launch
                         if (image is ImageResolution.Error) {
                             failedImageIds[type] = failedImageIds[type].orEmpty() + id
@@ -492,9 +601,25 @@ class HomeViewModel internal constructor(
         failedImageIds[type] = failedImageIds[type].orEmpty() - id
         updateImages(type) { it - id }
         viewModelScope.launch {
-            val image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+            var image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
                 loadArtistImage(type, id)
             } ?: ImageResolution.Error
+            if (image !is ImageResolution.Url) {
+                val album = albumFallbacksByType[type]?.get(id)
+                if (album != null) {
+                    val (artists, title) = album
+                    val fallback = withTimeoutOrNull(
+                        ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
+                    ) {
+                        loadAlbumImage(artists, title)
+                    }
+                    if (fallback is ImageResolution.Url) {
+                        image = fallback
+                    } else {
+                        metadataFallback?.resolveAlbumImage(artists, title)?.let { image = it }
+                    }
+                }
+            }
             if (epoch != profileEpoch) return@launch
             if (image is ImageResolution.Error) {
                 failedImageIds[type] = failedImageIds[type].orEmpty() + id
@@ -524,11 +649,62 @@ class HomeViewModel internal constructor(
                         ),
                     )
                 }
+                resolveRecentImages(cached.data.list, epoch)
             },
         )
         if (epoch != profileEpoch) return
         content.update { state ->
             state.copy(recentScrobbles = state.recentScrobbles.withResult(result))
+        }
+        val rows = when (result) {
+            is ViewerResult.Success -> result.data.list
+            is ViewerResult.Failure -> result.cachedData?.list
+        }
+        if (rows != null) resolveRecentImages(rows, epoch)
+    }
+
+    private fun resolveRecentImages(rows: List<Scrobble>, epoch: Long = profileEpoch) {
+        if (epoch != profileEpoch) return
+        val tracks = rows.take(ViewerRepository.HOME_SCROBBLES_LIMIT)
+            .map { it.track }
+            .filter { it.title.isNotBlank() && it.artists.isNotEmpty() }
+            .distinct()
+        recentTracks = tracks.toSet()
+        recentImageJob?.cancel()
+        content.update { state ->
+            state.copy(recentImages = state.recentImages.filterKeys { it in recentTracks })
+        }
+        if (tracks.isEmpty()) return
+        val existing = content.value.recentImages
+        val pending = tracks.filter { existing[it] !is ImageResolution.Url }
+        if (pending.isEmpty()) return
+        recentImageJob = viewModelScope.launch {
+            coroutineScope {
+                pending.forEach { track ->
+                    launch {
+                        var image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                            loadRecentImage(track)
+                        } ?: ImageResolution.Error
+                        if (image !is ImageResolution.Url) {
+                            val album = track.album?.takeIf { it.albumtitle.isNotBlank() }
+                            if (album != null) {
+                                metadataFallback?.resolveAlbumImage(
+                                    album.artists.ifEmpty { track.artists },
+                                    album.albumtitle,
+                                )?.let { image = it }
+                            }
+                        }
+                        if (epoch != profileEpoch) return@launch
+                        content.update { state ->
+                            if (track !in recentTracks) {
+                                state
+                            } else {
+                                state.copy(recentImages = state.recentImages + (track to image))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

@@ -469,6 +469,46 @@ class ChartsViewModelTest {
     }
 
     @Test
+    fun trackImageFallsBackToAlbumCoverInCharts() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            loadDefaults = { "WEEK" to "ARTISTS" },
+            loadImage = { _, _ -> ImageResolution.Placeholder },
+            loadAlbumImage = { artists, title ->
+                if (artists == listOf("Michael Jackson") && title == "XSCAPE") {
+                    ImageResolution.Url(
+                        "https://maloja.example/cacheimages/album-21",
+                        fromCache = false,
+                    )
+                } else {
+                    null
+                }
+            },
+        )
+        advanceUntilIdle()
+        viewModel.selectEntity(ChartEntity.TRACKS)
+        advanceUntilIdle()
+
+        viewModel.requestImage(
+            ChartRow(
+                rank = 1,
+                title = "Chicago",
+                subtitle = "Michael Jackson",
+                scrobbles = 5,
+                entityId = 1008L,
+                artists = listOf("Michael Jackson"),
+                albumArtists = listOf("Michael Jackson"),
+                albumTitle = "XSCAPE",
+            ),
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.images[1008L] is ImageResolution.Url)
+    }
+
+    @Test
     fun requestImageUsesEntityTypeAndIdForArtistsAlbumsAndTracks() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val requested = mutableListOf<Pair<ImageType, Long>>()

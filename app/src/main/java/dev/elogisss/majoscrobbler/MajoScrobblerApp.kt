@@ -17,6 +17,9 @@ import dev.elogisss.majoscrobbler.data.PendingScrobbleDao
 import dev.elogisss.majoscrobbler.maloja.MalojaApiError
 import dev.elogisss.majoscrobbler.maloja.MalojaClient
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
+import dev.elogisss.majoscrobbler.metadata.MetadataFallbackConfig
+import dev.elogisss.majoscrobbler.metadata.MetadataProvider
+import dev.elogisss.majoscrobbler.metadata.RemoteMetadataFallbackRepository
 import dev.elogisss.majoscrobbler.network.ExternalImageHttpClient
 import dev.elogisss.majoscrobbler.network.ServerHttpClient
 import dev.elogisss.majoscrobbler.network.ServerImageCallFactory
@@ -202,6 +205,22 @@ class AppContainer(context: Context) {
         gatewayProvider = { viewerGatewayProvider.currentGateway() },
         baseUrlProvider = { settingsRepository.currentServerUrl().trim().trimEnd('/') },
         externalImagesEnabledProvider = { settingsRepository.loadExternalImagesEnabled() },
+    )
+    val metadataFallbackRepository = RemoteMetadataFallbackRepository(
+        client = ExternalImageHttpClient.create().newBuilder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build(),
+        configProvider = {
+            val (enabled, provider) = settingsRepository.currentMetadataFallbackConfig()
+            MetadataFallbackConfig(
+                enabled = enabled,
+                provider = MetadataProvider.fromStorage(provider),
+                lastfmApiKey = withContext(Dispatchers.IO) {
+                    settingsRepository.loadLastfmApiKey()
+                }.orEmpty(),
+            )
+        },
     )
 
     val syncScheduler: SyncScheduler = WorkManagerSyncScheduler(appContext)

@@ -171,9 +171,11 @@ internal class FakeDetailGateway : ViewerGateway {
         ),
     )
     var failFirstImage: Boolean = true
+    var imageResolver: (suspend (ImageType, Long) -> ImageResolution)? = null
     private val imageCalls = mutableMapOf<Pair<ImageType, Long>, Int>()
 
     override suspend fun resolveImage(type: ImageType, id: Long): ImageResolution {
+        imageResolver?.let { resolver -> resolver(type, id) }?.let { return it }
         val key = type to id
         val call = (imageCalls[key] ?: 0) + 1
         imageCalls[key] = call

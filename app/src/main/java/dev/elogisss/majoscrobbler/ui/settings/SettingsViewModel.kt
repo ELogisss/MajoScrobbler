@@ -72,6 +72,11 @@ data class SettingsUiState(
     val chartPeriod: String = "WEEK",
     val chartEntity: String = "ARTISTS",
     val externalImagesEnabled: Boolean = false,
+    val metadataFallbackEnabled: Boolean = false,
+    val metadataProvider: String = "MUSICBRAINZ",
+    val lastfmApiKeyInput: String = "",
+    val hasSavedLastfmApiKey: Boolean = false,
+    val lastfmKeySavedNotice: Boolean = false,
     val scrobbleFraction: Double = 0.5,
     val minTrackDurationSeconds: Int = 30,
     val ignoreRemotePlayback: Boolean = true,
@@ -112,6 +117,8 @@ internal fun SettingsUiState.withPreferences(
     chartPeriod = preferences.chartPeriod,
     chartEntity = preferences.chartEntity,
     externalImagesEnabled = preferences.externalImagesEnabled,
+    metadataFallbackEnabled = preferences.metadataFallbackEnabled,
+    metadataProvider = preferences.metadataProvider,
     scrobbleFraction = preferences.scrobbleFraction,
     minTrackDurationSeconds = preferences.minTrackDurationSeconds,
     ignoreRemotePlayback = preferences.ignoreRemotePlayback,
@@ -131,6 +138,7 @@ private data class SettingsSnapshot(
     val hasSavedApiKey: Boolean,
     val loadedHeaders: LoadedCustomHeaders,
     val hasSavedAdminPassword: Boolean,
+    val hasSavedLastfmApiKey: Boolean,
 )
 
 internal fun List<HeaderDraft>.withBasicAuth(user: String, password: String): List<HeaderDraft> {
@@ -222,6 +230,55 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setExternalImagesEnabled(enabled: Boolean) {
         viewModelScope.launch { container.settingsRepository.setExternalImagesEnabled(enabled) }
+    }
+
+    fun setMetadataFallbackEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(metadataFallbackEnabled = enabled) }
+        viewModelScope.launch {
+            container.settingsRepository.setMetadataFallbackEnabled(enabled)
+        }
+    }
+
+    fun setMetadataFallbackProvider(provider: String) {
+        _uiState.update { it.copy(metadataProvider = provider) }
+        viewModelScope.launch {
+            container.settingsRepository.setMetadataFallbackProvider(provider)
+        }
+    }
+
+    fun onLastfmApiKeyChange(value: String) {
+        _uiState.update { it.copy(lastfmApiKeyInput = value, lastfmKeySavedNotice = false) }
+    }
+
+    fun saveLastfmApiKey() {
+        val key = _uiState.value.lastfmApiKeyInput.trim()
+        if (key.isEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { container.settingsRepository.saveLastfmApiKey(key) }
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        lastfmApiKeyInput = "",
+                        hasSavedLastfmApiKey = true,
+                        lastfmKeySavedNotice = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearLastfmApiKey() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { container.settingsRepository.clearLastfmApiKey() }
+            _uiState.update {
+                it.copy(
+                    lastfmApiKeyInput = "",
+                    hasSavedLastfmApiKey = false,
+                    lastfmKeySavedNotice = false,
+                )
+            }
+        }
     }
 
     fun setScrobbleFraction(fraction: Double) {
@@ -650,6 +707,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 hasSavedApiKey = container.settingsRepository.loadApiKey() != null,
                 loadedHeaders = container.settingsRepository.loadCustomHeadersResult(),
                 hasSavedAdminPassword = container.settingsRepository.loadAdminPassword() != null,
+                hasSavedLastfmApiKey = container.settingsRepository.loadLastfmApiKey() != null,
             )
         }
         val savedAdminPassword = snapshot.hasSavedAdminPassword
@@ -662,6 +720,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 },
                 unreadableHeadersCount = snapshot.loadedHeaders.unreadableCount,
                 hasSavedAdminPassword = savedAdminPassword,
+                hasSavedLastfmApiKey = snapshot.hasSavedLastfmApiKey,
                 adminRememberPassword = savedAdminPassword,
                 adminState = if (container.adminSessionManager.hasActiveSession()) {
                     AdminUiState.Active

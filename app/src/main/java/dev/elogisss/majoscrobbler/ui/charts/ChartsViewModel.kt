@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
 import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.SearchResponse
+import dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository
 import dev.elogisss.majoscrobbler.settings.DEFAULT_CHART_ENTITY
 import dev.elogisss.majoscrobbler.settings.DEFAULT_CHART_PERIOD
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
@@ -70,6 +71,8 @@ class ChartsViewModel internal constructor(
     private val loadImage: suspend (ImageType, Long) -> ImageResolution = { _, _ ->
         ImageResolution.Placeholder
     },
+    private val loadAlbumImage: suspend (List<String>, String) -> ImageResolution? = { _, _ -> null },
+    private val metadataFallback: MetadataFallbackRepository? = null,
     private val profileChanges: Flow<String> = emptyFlow(),
     private val filterRequests: Flow<ChartsFilterRequest?> = emptyFlow(),
     private val consumeFilterRequest: () -> Unit = {},
@@ -88,6 +91,15 @@ class ChartsViewModel internal constructor(
         loadImage = { type, id ->
             (application as MajoScrobblerApp).container.viewerImageRepository.resolve(type, id)
         },
+        loadAlbumImage = { artists, title ->
+            val container = (application as MajoScrobblerApp).container
+            val albumId = when (val result = container.viewerRepository.albumDetail(artists, title)) {
+                is ViewerResult.Success -> result.data.id
+                is ViewerResult.Failure -> result.cachedData?.id
+            }?.takeIf { it > 0L }
+            albumId?.let { container.viewerImageRepository.resolve(ImageType.ALBUM, it) }
+        },
+        metadataFallback = (application as MajoScrobblerApp).container.metadataFallbackRepository,
         profileChanges = (application as MajoScrobblerApp).container.settingsRepository.activeProfileId,
         filterRequests = (application as MajoScrobblerApp).container.viewerFilterRequests.charts,
         consumeFilterRequest = {
@@ -336,7 +348,21 @@ class ChartsViewModel internal constructor(
             try {
                 imageSemaphore.withPermit {
                     if (epoch != profileEpoch || _uiState.value.entity != entity) return@withPermit
-                    val resolution = loadImage(type, id)
+                    var resolution = loadImage(type, id)
+                    if (resolution !is ImageResolution.Url) {
+                        val albumArtists = row.albumArtists.ifEmpty { row.artists }
+                        val albumTitle = row.albumTitle
+                        if (albumArtists.isNotEmpty() && !albumTitle.isNullOrBlank()) {
+                            val fallback = loadAlbumImage(albumArtists, albumTitle)
+                            if (fallback is ImageResolution.Url) {
+                                resolution = fallback
+                            } else {
+                                metadataFallback
+                                    ?.resolveAlbumImage(albumArtists, albumTitle)
+                                    ?.let { resolution = it }
+                            }
+                        }
+                    }
                     if (epoch == profileEpoch && _uiState.value.entity == entity) {
                         _uiState.update { it.copy(images = it.images + (id to resolution)) }
                     }

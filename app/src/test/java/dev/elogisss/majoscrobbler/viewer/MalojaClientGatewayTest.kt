@@ -414,6 +414,21 @@ class MalojaClientGatewayTest {
     }
 
     @Test
+    fun combinedArtistsChartOmitsSeparateParameter() = runTest {
+        val chartGateway = gateway()
+        enqueueJson("charts_artists.json")
+        assertTrue(
+            chartGateway.chartArtists(
+                ChartQuery(inRange = "2026", separate = false),
+            ) is MalojaResult.Success,
+        )
+        val artistsRequest = server.takeRequest().requestUrl
+        assertEquals("/apis/mlj_1/charts/artists", artistsRequest?.encodedPath)
+        assertEquals("2026", artistsRequest?.queryParameter("in"))
+        assertNull(artistsRequest?.queryParameter("separate"))
+    }
+
+    @Test
     fun typedChartsForwardCompatibleFiltersAndSeparate() = runTest {
         val chartGateway = gateway()
 

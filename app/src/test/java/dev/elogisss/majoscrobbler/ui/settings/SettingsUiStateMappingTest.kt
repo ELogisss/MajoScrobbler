@@ -30,6 +30,8 @@ class SettingsUiStateMappingTest {
             chartPeriod = "MONTH",
             chartEntity = "TRACKS",
             externalImagesEnabled = true,
+            metadataFallbackEnabled = true,
+            metadataProvider = "LASTFM",
             scrobbleFraction = 0.8,
             minTrackDurationSeconds = 45,
             ignoreRemotePlayback = false,
@@ -41,6 +43,8 @@ class SettingsUiStateMappingTest {
         assertEquals("MONTH", mapped.chartPeriod)
         assertEquals("TRACKS", mapped.chartEntity)
         assertEquals(true, mapped.externalImagesEnabled)
+        assertEquals(true, mapped.metadataFallbackEnabled)
+        assertEquals("LASTFM", mapped.metadataProvider)
         assertEquals(0.8, mapped.scrobbleFraction, 0.0001)
         assertEquals(45, mapped.minTrackDurationSeconds)
         assertEquals(false, mapped.ignoreRemotePlayback)
@@ -51,6 +55,8 @@ class SettingsUiStateMappingTest {
                 chartPeriod = "MONTH",
                 chartEntity = "TRACKS",
                 externalImagesEnabled = true,
+                metadataFallbackEnabled = true,
+                metadataProvider = "LASTFM",
                 scrobbleFraction = 0.8,
                 minTrackDurationSeconds = 45,
                 ignoreRemotePlayback = false,

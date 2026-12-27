@@ -147,7 +147,7 @@ class MalojaClientGateway(private val client: MalojaClient) : ViewerGateway {
             stepN = query.stepN,
             trail = query.trail,
             cumulative = query.cumulative,
-            separate = query.separate,
+            separate = query.separate?.takeIf { it },
         )
     }
 
@@ -160,7 +160,7 @@ class MalojaClientGateway(private val client: MalojaClient) : ViewerGateway {
             stepN = query.stepN,
             trail = query.trail,
             cumulative = query.cumulative,
-            separate = query.separate,
+            separate = query.separate?.takeIf { it },
             page = query.page,
             perpage = query.perpage,
         )
@@ -224,7 +224,12 @@ class MalojaClientGateway(private val client: MalojaClient) : ViewerGateway {
     }
 
     override suspend fun chartArtists(query: ChartQuery): MalojaResult<ChartsArtistsResponse> =
-        client.chartArtists(inRange = query.inRange, separate = query.separate)
+        client.chartArtists(
+            inRange = query.inRange,
+            // Maloja web solo envía separate=yes al separar colaboraciones; sin el parámetro
+            // usa el modo combinado (evita respuestas vacías con separate=no en algunos servers).
+            separate = query.separate?.takeIf { it },
+        )
 
     override suspend fun chartAlbums(query: ChartQuery): MalojaResult<ChartsAlbumsResponse> {
         val artistFilter = query.filter as? EntityFilter.Artist

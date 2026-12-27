@@ -26,10 +26,12 @@ const val DEFAULT_HOME_PULSE_PERIOD: String = "MONTH"
 const val DEFAULT_HOME_TOP_PERIOD: String = "WEEK"
 const val DEFAULT_CHART_PERIOD: String = "WEEK"
 const val DEFAULT_CHART_ENTITY: String = "ARTISTS"
+const val DEFAULT_METADATA_PROVIDER: String = "MUSICBRAINZ"
 const val DEFAULT_IGNORE_REMOTE_PLAYBACK: Boolean = true
 
 val ChartPeriodNames: List<String> = listOf("TODAY", "WEEK", "MONTH", "YEAR", "ALL")
 val ChartEntityNames: List<String> = listOf("ARTISTS", "ALBUMS", "TRACKS")
+val MetadataProviderNames: List<String> = listOf("MUSICBRAINZ", "LASTFM")
 
 /** Limita la fracción mínima reproducida al rango válido del tracker. */
 fun sanitizeScrobbleFraction(value: Double): Double =
@@ -44,6 +46,9 @@ fun sanitizeChartPeriod(value: String?): String =
 fun sanitizeChartEntity(value: String?): String =
     value?.takeIf { it in ChartEntityNames } ?: DEFAULT_CHART_ENTITY
 
+fun sanitizeMetadataProvider(value: String?): String =
+    value?.takeIf { it in MetadataProviderNames } ?: DEFAULT_METADATA_PROVIDER
+
 /** Preferencias de Ajustes que se muestran y actualizan en vivo en una sola emisión. */
 data class SettingsPreferences(
     val homePulsePeriod: String = DEFAULT_HOME_PULSE_PERIOD,
@@ -51,6 +56,8 @@ data class SettingsPreferences(
     val chartPeriod: String = DEFAULT_CHART_PERIOD,
     val chartEntity: String = DEFAULT_CHART_ENTITY,
     val externalImagesEnabled: Boolean = false,
+    val metadataFallbackEnabled: Boolean = false,
+    val metadataProvider: String = DEFAULT_METADATA_PROVIDER,
     val scrobbleFraction: Double = DEFAULT_SCROBBLE_FRACTION,
     val minTrackDurationSeconds: Int = DEFAULT_MIN_TRACK_DURATION_SECONDS,
     val ignoreRemotePlayback: Boolean = DEFAULT_IGNORE_REMOTE_PLAYBACK,
@@ -140,6 +147,15 @@ class SettingsRepository(
         prefs[KEY_EXTERNAL_IMAGES] ?: false
     }
 
+    /** Usa fuentes alternativas (MusicBrainz/Cover Art Archive o Last.fm) si Maloja no da portada. */
+    val metadataFallbackEnabled: Flow<Boolean> = appContext.settingsDataStore.data.map { prefs ->
+        prefs[KEY_METADATA_FALLBACK_ENABLED] ?: false
+    }
+
+    val metadataFallbackProvider: Flow<String> = appContext.settingsDataStore.data.map { prefs ->
+        sanitizeMetadataProvider(prefs[KEY_METADATA_PROVIDER])
+    }
+
     /** Ignora reproducción remota (Spotify Connect, Cast): no cuenta ni envía nada. */
     val ignoreRemotePlayback: Flow<Boolean> = appContext.settingsDataStore.data.map { prefs ->
         prefs[KEY_IGNORE_REMOTE_PLAYBACK] ?: DEFAULT_IGNORE_REMOTE_PLAYBACK
@@ -156,6 +172,8 @@ class SettingsRepository(
             chartPeriod = sanitizeChartPeriod(prefs[KEY_CHART_PERIOD]),
             chartEntity = sanitizeChartEntity(prefs[KEY_CHART_ENTITY]),
             externalImagesEnabled = prefs[KEY_EXTERNAL_IMAGES] ?: false,
+            metadataFallbackEnabled = prefs[KEY_METADATA_FALLBACK_ENABLED] ?: false,
+            metadataProvider = sanitizeMetadataProvider(prefs[KEY_METADATA_PROVIDER]),
             scrobbleFraction = sanitizeScrobbleFraction(
                 prefs[KEY_SCROBBLE_FRACTION] ?: DEFAULT_SCROBBLE_FRACTION,
             ),
@@ -177,6 +195,27 @@ class SettingsRepository(
             prefs[KEY_EXTERNAL_IMAGES] = enabled
         }
     }
+
+    suspend fun setMetadataFallbackEnabled(enabled: Boolean) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_METADATA_FALLBACK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setMetadataFallbackProvider(provider: String) {
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_METADATA_PROVIDER] = sanitizeMetadataProvider(provider)
+        }
+    }
+
+    suspend fun currentMetadataFallbackConfig(): Pair<Boolean, String> =
+        metadataFallbackEnabled.first() to metadataFallbackProvider.first()
+
+    fun loadLastfmApiKey(): String? = apiKeyStore.loadLastfmApiKey()
+
+    fun saveLastfmApiKey(apiKey: String) = apiKeyStore.saveLastfmApiKey(apiKey.trim())
+
+    fun clearLastfmApiKey() = apiKeyStore.clearLastfmApiKey()
 
     suspend fun setHomePulsePeriod(period: String) {
         appContext.settingsDataStore.edit { prefs ->
@@ -436,6 +475,8 @@ class SettingsRepository(
         val KEY_CHART_PERIOD = stringPreferencesKey("chart_period")
         val KEY_CHART_ENTITY = stringPreferencesKey("chart_entity")
         val KEY_EXTERNAL_IMAGES = booleanPreferencesKey("external_images")
+        val KEY_METADATA_FALLBACK_ENABLED = booleanPreferencesKey("metadata_fallback_enabled")
+        val KEY_METADATA_PROVIDER = stringPreferencesKey("metadata_provider")
         val KEY_IGNORE_REMOTE_PLAYBACK = booleanPreferencesKey("ignore_remote_playback")
     }
 }

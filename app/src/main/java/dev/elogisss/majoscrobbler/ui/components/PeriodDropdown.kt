@@ -1,10 +1,14 @@
 package dev.elogisss.majoscrobbler.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -43,9 +47,37 @@ data class PeriodOption<T>(
     val icon: ImageVector,
 )
 
+/** Ancho mínimo para que un selector compacto muestre icono y texto algo mayor. */
+internal val CompactPeriodDropdownRoomyWidth = 120.dp
+
+/** Selector de periodo con una etiqueta visible encima para cabeceras de filtros. */
+@Composable
+fun LabeledPeriodDropdown(
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+        content()
+    }
+}
+
 /**
  * Selector de periodo único: botón tonal con el icono del periodo actual, su texto y una flecha;
  * al pulsarlo abre un desplegable con icono, texto y marca en la opción elegida.
+ *
+ * En modo compacto se adapta al ancho disponible: cuando hay sitio (Pulse/Top de Inicio) muestra
+ * el icono y una etiqueta más legible; en filas de tres selectores muy ajustadas oculta el icono
+ * para no cortar el texto. El menú desplegable siempre enseña el icono de cada opción.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -61,37 +93,42 @@ fun <T> PeriodDropdown(
     val current = options.firstOrNull { it.value == selected } ?: options.first()
     var expanded by remember { mutableStateOf(false) }
     val selectedDescription = stringResource(R.string.period_selected)
-    val containerHeight = ButtonDefaults.MinHeight
-    val compactHeight = ButtonDefaults.ExtraSmallContainerHeight
-    val buttonTextStyle = if (compact) {
-        MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
-    } else {
-        ButtonDefaults.textStyleFor(containerHeight)
-    }
-    val buttonContentPadding = if (compact) {
-        val compactPadding = ButtonDefaults.contentPaddingFor(compactHeight)
-        androidx.compose.foundation.layout.PaddingValues(
-            start = 2.dp,
-            top = compactPadding.calculateTopPadding(),
-            end = 2.dp,
-            bottom = compactPadding.calculateBottomPadding(),
-        )
-    } else {
-        ButtonDefaults.contentPaddingFor(containerHeight)
-    }
-    val trailingIconSize = if (compact) {
-        16.dp
-    } else {
-        ButtonDefaults.iconSizeFor(containerHeight)
-    }
     val boxModifier = if (compact) modifier else modifier.fillMaxWidth()
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "periodArrowRotation",
-    )
+    BoxWithConstraints(modifier = boxModifier) {
+        val roomyCompact = maxWidth >= CompactPeriodDropdownRoomyWidth
+        val showLeadingIcon = !compact || roomyCompact
+        val containerHeight = ButtonDefaults.MinHeight
+        val compactHeight = ButtonDefaults.ExtraSmallContainerHeight
+        val buttonTextStyle = when {
+            !compact -> ButtonDefaults.textStyleFor(containerHeight)
+            roomyCompact -> MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp)
+            else -> MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
+        }
+        val buttonContentPadding = if (compact) {
+            val compactPadding = ButtonDefaults.contentPaddingFor(compactHeight)
+            val horizontal = if (roomyCompact) 8.dp else 2.dp
+            PaddingValues(
+                start = horizontal,
+                top = compactPadding.calculateTopPadding(),
+                end = horizontal,
+                bottom = compactPadding.calculateBottomPadding(),
+            )
+        } else {
+            ButtonDefaults.contentPaddingFor(containerHeight)
+        }
+        val leadingIconSize = if (compact) 16.dp else ButtonDefaults.iconSizeFor(containerHeight)
+        val leadingIconSpacing = if (compact) 4.dp else ButtonDefaults.iconSpacingFor(containerHeight)
+        val trailingIconSize = if (compact) {
+            16.dp
+        } else {
+            ButtonDefaults.iconSizeFor(containerHeight)
+        }
+        val arrowRotation by animateFloatAsState(
+            targetValue = if (expanded) 180f else 0f,
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            label = "periodArrowRotation",
+        )
 
-    Box(modifier = boxModifier) {
         FilledTonalButton(
             onClick = { expanded = true },
             modifier = Modifier
@@ -107,13 +144,13 @@ fun <T> PeriodDropdown(
             shapes = ButtonDefaults.shapes(),
             contentPadding = buttonContentPadding,
         ) {
-            if (!compact) {
+            if (showLeadingIcon) {
                 Icon(
                     imageVector = current.icon,
                     contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.iconSizeFor(containerHeight)),
+                    modifier = Modifier.size(leadingIconSize),
                 )
-                Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(containerHeight)))
+                Spacer(Modifier.size(leadingIconSpacing))
             }
             Text(
                 text = current.label,

@@ -18,6 +18,7 @@ import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.maloja.TrackInfo
+import dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository
 import dev.elogisss.majoscrobbler.security.AdminEntityService
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.withCached
@@ -179,6 +180,7 @@ internal class DetailExtrasLoader(
     private val filter: () -> EntityFilter,
     private val read: () -> DetailExtrasState,
     private val write: ((DetailExtrasState) -> DetailExtrasState) -> Unit,
+    private val metadataFallback: MetadataFallbackRepository? = null,
     private val today: () -> LocalDate = { LocalDate.now() },
 ) {
     private var extrasJob: Job? = null
@@ -474,7 +476,13 @@ internal class DetailExtrasLoader(
         }
         val albumId = album?.let { repository.albumDetail(it.artists, it.albumtitle)?.id }
             ?.takeIf { it > 0L }
-        if (albumId != null) return imageRepository.resolve(ImageType.ALBUM, albumId)
+        if (albumId != null) {
+            val image = imageRepository.resolve(ImageType.ALBUM, albumId)
+            if (image is ImageResolution.Url) return image
+        }
+        if (album != null) {
+            metadataFallback?.resolveAlbumImage(album.artists, album.albumtitle)?.let { return it }
+        }
         val trackId = repository.trackDetail(track.artists, track.title)?.id?.takeIf { it > 0L }
         if (trackId != null) return imageRepository.resolve(ImageType.TRACK, trackId)
         return ImageResolution.Placeholder
@@ -485,7 +493,15 @@ internal class DetailExtrasLoader(
         val ids = rows.take(10)
             .mapNotNull { it.albumId?.takeIf { id -> id > 0L } }
             .distinct()
-        albumIds = ids.toSet()
+        val idSet = ids.toSet()
+        val fallbacks = rows.take(10)
+            .mapNotNull { row ->
+                val id = row.albumId?.takeIf { it in idSet } ?: return@mapNotNull null
+                val title = row.album.albumtitle.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                if (row.album.artists.isEmpty()) null else id to (row.album.artists to title)
+            }
+            .toMap()
+        albumIds = idSet
         albumImageJob?.cancel()
         write { state ->
             state.copy(albumImages = state.albumImages.filterKeys { it in albumIds })
@@ -498,9 +514,19 @@ internal class DetailExtrasLoader(
             coroutineScope {
                 pending.forEach { id ->
                     launch {
-                        val image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                        var image = withTimeoutOrNull(
+                            ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
+                        ) {
                             imageRepository.resolve(ImageType.ALBUM, id)
                         } ?: ImageResolution.Error
+                        if (image !is ImageResolution.Url) {
+                            val album = fallbacks[id]
+                            if (album != null) {
+                                metadataFallback?.resolveAlbumImage(album.first, album.second)?.let {
+                                    image = it
+                                }
+                            }
+                        }
                         if (gen != extrasGeneration) return@launch
                         write { state ->
                             if (id !in albumIds) {
@@ -520,7 +546,17 @@ internal class DetailExtrasLoader(
         val ids = rows.take(10)
             .mapNotNull { it.trackId?.takeIf { id -> id > 0L } }
             .distinct()
-        trackIds = ids.toSet()
+        val idSet = ids.toSet()
+        val fallbacks = rows.take(10)
+            .mapNotNull { row ->
+                val id = row.trackId?.takeIf { it in idSet } ?: return@mapNotNull null
+                val album = row.track.album?.takeIf { it.albumtitle.isNotBlank() }
+                    ?: return@mapNotNull null
+                val artists = album.artists.ifEmpty { row.track.artists }
+                if (artists.isEmpty()) null else id to (artists to album.albumtitle)
+            }
+            .toMap()
+        trackIds = idSet
         trackImageJob?.cancel()
         write { state ->
             state.copy(topTrackImages = state.topTrackImages.filterKeys { it in trackIds })
@@ -533,9 +569,31 @@ internal class DetailExtrasLoader(
             coroutineScope {
                 pending.forEach { id ->
                     launch {
-                        val image = withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                        var image = withTimeoutOrNull(
+                            ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
+                        ) {
                             imageRepository.resolve(ImageType.TRACK, id)
                         } ?: ImageResolution.Error
+                        if (image !is ImageResolution.Url) {
+                            val album = fallbacks[id]
+                            if (album != null) {
+                                val albumId = repository.albumDetail(album.first, album.second)
+                                    ?.id?.takeIf { it > 0L }
+                                if (albumId != null) {
+                                    val cover = withTimeoutOrNull(
+                                        ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
+                                    ) {
+                                        imageRepository.resolve(ImageType.ALBUM, albumId)
+                                    }
+                                    if (cover is ImageResolution.Url) image = cover
+                                }
+                                if (image !is ImageResolution.Url) {
+                                    metadataFallback
+                                        ?.resolveAlbumImage(album.first, album.second)
+                                        ?.let { image = it }
+                                }
+                            }
+                        }
                         if (gen != extrasGeneration) return@launch
                         write { state ->
                             if (id !in trackIds) {
@@ -566,6 +624,7 @@ class ArtistDetailViewModel internal constructor(
     private val imageRepository: ViewerImageRepository,
     private val entityAdmin: AdminEntityService,
     extrasRepository: DetailExtrasRepository = ViewerDetailExtrasRepository(repository),
+    private val metadataFallback: MetadataFallbackRepository? = null,
     private val today: () -> LocalDate = { LocalDate.now() },
     private val cacheInvalidator: suspend () -> Unit = {
         (application as MajoScrobblerApp).container.viewerCache.invalidateData()
@@ -577,6 +636,7 @@ class ArtistDetailViewModel internal constructor(
         repository = (application as MajoScrobblerApp).container.viewerRepository,
         imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
         entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
+        metadataFallback = (application as MajoScrobblerApp).container.metadataFallbackRepository,
     )
 
     private var artist: String = savedStateHandle.get<String>("artist").orEmpty()
@@ -594,6 +654,7 @@ class ArtistDetailViewModel internal constructor(
         filter = { EntityFilter.Artist(artist) },
         read = { _uiState.value.extras },
         write = { transform -> _uiState.update { it.copy(extras = transform(it.extras)) } },
+        metadataFallback = metadataFallback,
         today = today,
     )
 
@@ -759,6 +820,7 @@ class TrackDetailViewModel internal constructor(
     private val imageRepository: ViewerImageRepository,
     private val entityAdmin: AdminEntityService,
     extrasRepository: DetailExtrasRepository = ViewerDetailExtrasRepository(repository),
+    private val metadataFallback: MetadataFallbackRepository? = null,
     private val today: () -> LocalDate = { LocalDate.now() },
     private val cacheInvalidator: suspend () -> Unit = {
         (application as MajoScrobblerApp).container.viewerCache.invalidateData()
@@ -770,6 +832,7 @@ class TrackDetailViewModel internal constructor(
         repository = (application as MajoScrobblerApp).container.viewerRepository,
         imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
         entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
+        metadataFallback = (application as MajoScrobblerApp).container.metadataFallbackRepository,
     )
 
     private var artists: List<String> =
@@ -796,6 +859,7 @@ class TrackDetailViewModel internal constructor(
         filter = { EntityFilter.Track(artists = artists, title = title) },
         read = { _uiState.value.extras },
         write = { transform -> _uiState.update { it.copy(extras = transform(it.extras)) } },
+        metadataFallback = metadataFallback,
         today = today,
     )
 
@@ -936,17 +1000,42 @@ class TrackDetailViewModel internal constructor(
         if (id == currentImageId) return
         currentImageId = id
         imageJob?.cancel()
-        if (id == null || id <= 0L) {
-            _uiState.update { it.copy(image = DetailImageState.Placeholder) }
-            return
-        }
         _uiState.update { state ->
             state.copy(
                 image = if (state.image is DetailImageState.Url) state.image else DetailImageState.Loading,
             )
         }
         imageJob = viewModelScope.launch {
-            val resolution = imageRepository.resolve(ImageType.TRACK, id)
+            var resolution = if (id != null && id > 0L) {
+                imageRepository.resolve(ImageType.TRACK, id)
+            } else {
+                ImageResolution.Placeholder
+            }
+            if (resolution !is ImageResolution.Url) {
+                // Maloja suele no tener imagen propia del track: usa la portada de su álbum.
+                val album = _uiState.value.section.data?.track?.album?.takeIf {
+                    it.albumtitle.isNotBlank() && it.artists.isNotEmpty()
+                }
+                val albumResolution = album?.let { resolved ->
+                    val albumId = when (
+                        val result = repository.albumDetail(resolved.artists, resolved.albumtitle)
+                    ) {
+                        is ViewerResult.Success -> result.data.id
+                        is ViewerResult.Failure -> result.cachedData?.id
+                    }?.takeIf { it > 0L }
+                    albumId?.let { imageRepository.resolve(ImageType.ALBUM, it) }
+                }
+                if (albumResolution is ImageResolution.Url) {
+                    resolution = albumResolution
+                } else if (album != null) {
+                    val fallbackArtists = album.artists.ifEmpty {
+                        _uiState.value.section.data?.track?.artists.orEmpty()
+                    }
+                    metadataFallback?.resolveAlbumImage(fallbackArtists, album.albumtitle)?.let {
+                        resolution = it
+                    }
+                }
+            }
             _uiState.update { it.copy(image = resolution.toImageState()) }
         }
     }
@@ -959,6 +1048,7 @@ class AlbumDetailViewModel internal constructor(
     private val imageRepository: ViewerImageRepository,
     private val entityAdmin: AdminEntityService,
     extrasRepository: DetailExtrasRepository = ViewerDetailExtrasRepository(repository),
+    private val metadataFallback: MetadataFallbackRepository? = null,
     private val today: () -> LocalDate = { LocalDate.now() },
     private val cacheInvalidator: suspend () -> Unit = {
         (application as MajoScrobblerApp).container.viewerCache.invalidateData()
@@ -970,6 +1060,7 @@ class AlbumDetailViewModel internal constructor(
         repository = (application as MajoScrobblerApp).container.viewerRepository,
         imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
         entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
+        metadataFallback = (application as MajoScrobblerApp).container.metadataFallbackRepository,
     )
 
     private var albumArtists: List<String> =
@@ -996,6 +1087,7 @@ class AlbumDetailViewModel internal constructor(
         filter = { EntityFilter.Album(artists = albumArtists, title = albumTitle) },
         read = { _uiState.value.extras },
         write = { transform -> _uiState.update { it.copy(extras = transform(it.extras)) } },
+        metadataFallback = metadataFallback,
         today = today,
     )
 

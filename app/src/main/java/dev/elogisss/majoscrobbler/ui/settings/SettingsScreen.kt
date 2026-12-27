@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -110,6 +111,7 @@ import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
+import dev.elogisss.majoscrobbler.settings.MetadataProviderNames
 import dev.elogisss.majoscrobbler.ui.admin.AlbumlessTracksScreen
 import dev.elogisss.majoscrobbler.ui.admin.ManualScrobbleScreen
 import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
@@ -164,6 +166,7 @@ import kotlin.math.roundToInt
 internal enum class SettingsSection(val titleRes: Int) {
     MAIN(R.string.settings_title),
     CONNECTION(R.string.settings_label_connection),
+    METADATA(R.string.settings_metadata_title),
     SCROBBLING(R.string.settings_scrobble_title),
     APPS(R.string.settings_apps_title),
     APPEARANCE(R.string.appearance_title),
@@ -178,6 +181,7 @@ internal enum class SettingsSection(val titleRes: Int) {
 
 private val settingsSectionOrder = listOf(
     SettingsSection.CONNECTION,
+    SettingsSection.METADATA,
     SettingsSection.SCROBBLING,
     SettingsSection.APPS,
     SettingsSection.RULES,
@@ -487,6 +491,11 @@ fun SettingsScreen(
             )
 
             SettingsSection.SCROBBLING -> ScrobblingSettingsContent(
+                state = state,
+                viewModel = viewModel,
+            )
+
+            SettingsSection.METADATA -> MetadataSettingsContent(
                 state = state,
                 viewModel = viewModel,
             )
@@ -879,6 +888,15 @@ private fun SettingsMainContent(
                     onClick = { onOpenSection(SettingsSection.CONNECTION) },
                 ),
                 SettingsSection.CONNECTION,
+            ),
+            select(
+                ListGroupEntry(
+                    icon = Icons.Filled.Search,
+                    title = stringResource(R.string.settings_metadata_title),
+                    summary = metadataFallbackSummary(state),
+                    onClick = { onOpenSection(SettingsSection.METADATA) },
+                ),
+                SettingsSection.METADATA,
             ),
         ),
         firstTone = 0,
@@ -1496,6 +1514,123 @@ private fun AdminSettingsContent(
                 isError = true,
             )
         }
+    }
+}
+
+@Composable
+private fun metadataFallbackSummary(state: SettingsUiState): String = when {
+    !state.metadataFallbackEnabled -> stringResource(R.string.settings_metadata_status_off)
+    state.metadataProvider == "LASTFM" && !state.hasSavedLastfmApiKey ->
+        stringResource(R.string.settings_metadata_status_lastfm_missing)
+    state.metadataProvider == "LASTFM" -> stringResource(R.string.settings_metadata_status_lastfm)
+    else -> stringResource(R.string.settings_metadata_status_musicbrainz)
+}
+
+@Composable
+private fun MetadataSettingsContent(
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+) {
+    val lastfmSelected = state.metadataProvider == "LASTFM"
+    SectionLabel(stringResource(R.string.settings_metadata_section))
+    SettingsInfoCard(text = stringResource(R.string.settings_metadata_help))
+    TonalCard {
+        ListGroup(
+            entries = listOf(
+                ListGroupEntry(
+                    icon = Icons.Filled.Search,
+                    title = stringResource(R.string.settings_metadata_enable_title),
+                    summary = stringResource(R.string.settings_metadata_enable_summary),
+                    badgeShape = badgeShapeFor(0),
+                    tone = badgeToneFor(0),
+                    switchChecked = state.metadataFallbackEnabled,
+                    onSwitchChange = viewModel::setMetadataFallbackEnabled,
+                ),
+            ),
+            firstTone = 1,
+        )
+        Text(
+            text = metadataFallbackSummary(state),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+    SectionLabel(stringResource(R.string.settings_metadata_provider_label))
+    TonalCard {
+        OptionToggleGroup(
+            labels = listOf(
+                stringResource(R.string.settings_metadata_provider_musicbrainz),
+                stringResource(R.string.settings_metadata_provider_lastfm),
+            ),
+            selectedIndex = if (lastfmSelected) 1 else 0,
+            onSelect = { index ->
+                viewModel.setMetadataFallbackProvider(
+                    MetadataProviderNames.getOrElse(index) { MetadataProviderNames.first() },
+                )
+            },
+        )
+        Text(
+            text = stringResource(
+                if (lastfmSelected) {
+                    R.string.settings_metadata_provider_lastfm_help
+                } else {
+                    R.string.settings_metadata_provider_musicbrainz_help
+                },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (lastfmSelected) {
+        SectionLabel(stringResource(R.string.settings_metadata_lastfm_section))
+        TonalCard {
+            OutlinedTextField(
+                value = state.lastfmApiKeyInput,
+                onValueChange = viewModel::onLastfmApiKeyChange,
+                label = { Text(stringResource(R.string.settings_metadata_lastfm_key_label)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalButton(
+                    onClick = viewModel::saveLastfmApiKey,
+                    enabled = state.lastfmApiKeyInput.isNotBlank(),
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                    modifier = Modifier.height(ButtonDefaults.MinHeight),
+                ) {
+                    Text(stringResource(R.string.settings_metadata_save_key))
+                }
+                if (state.hasSavedLastfmApiKey) {
+                    TextButton(
+                        onClick = viewModel::clearLastfmApiKey,
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(stringResource(R.string.settings_metadata_clear_key))
+                    }
+                }
+            }
+            Text(
+                text = stringResource(
+                    if (state.hasSavedLastfmApiKey) {
+                        R.string.settings_metadata_lastfm_key_saved
+                    } else {
+                        R.string.settings_metadata_lastfm_key_missing
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (state.lastfmKeySavedNotice) {
+        SettingsInfoCard(text = stringResource(R.string.settings_metadata_key_saved_notice))
     }
 }
 
