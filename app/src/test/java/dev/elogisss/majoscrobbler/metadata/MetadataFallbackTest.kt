@@ -117,7 +117,7 @@ class MetadataFallbackTest {
             configProvider = {
                 MetadataFallbackConfig(
                     enabled = true,
-                    provider = MetadataProvider.LASTFM,
+                    sources = listOf(MetadataProvider.LASTFM),
                     lastfmApiKey = "",
                 )
             },
@@ -202,7 +202,7 @@ class MetadataFallbackTest {
                 configProvider = {
                     MetadataFallbackConfig(
                         enabled = true,
-                        provider = MetadataProvider.SPOTIFY,
+                        sources = listOf(MetadataProvider.SPOTIFY),
                         spotifyClientId = "client-id",
                         spotifyClientSecret = "client-secret",
                     )
@@ -230,7 +230,7 @@ class MetadataFallbackTest {
             val repository = RemoteMetadataFallbackRepository(
                 client = cleanClient(),
                 configProvider = {
-                    MetadataFallbackConfig(enabled = true, provider = MetadataProvider.DEEZER)
+                    MetadataFallbackConfig(enabled = true, sources = listOf(MetadataProvider.DEEZER))
                 },
                 deezerBaseUrl = base,
             )
@@ -242,6 +242,81 @@ class MetadataFallbackTest {
                 "artist:\"Michael Jackson\" album:\"XSCAPE\"",
                 request.requestUrl?.queryParameter("q"),
             )
+        }
+    }
+
+    @Test
+    fun multipleSourcesTryInPriorityOrderAndFallThroughOnMiss() = runBlocking {
+        withServer { server, base ->
+            enqueueJson(server, """{"error":6}""")
+            enqueueJson(server, """{"data":[{"cover_xl":"https://img/deezer.jpg"}]}""")
+            val repository = RemoteMetadataFallbackRepository(
+                client = cleanClient(),
+                configProvider = {
+                    MetadataFallbackConfig(
+                        enabled = true,
+                        sources = listOf(MetadataProvider.LASTFM, MetadataProvider.DEEZER),
+                        lastfmApiKey = "lastfm-key",
+                    )
+                },
+                lastFmBaseUrl = base,
+                deezerBaseUrl = base,
+            )
+            val result = repository.resolveAlbumImage(listOf("Michael Jackson"), "XSCAPE")
+            assertEquals("https://img/deezer.jpg", result?.url)
+            assertEquals(2, server.requestCount)
+            assertEquals(
+                "2.0",
+                server.takeRequest().requestUrl?.encodedPath?.trimStart('/'),
+            )
+            assertEquals(
+                "search/album",
+                server.takeRequest().requestUrl?.encodedPath?.trimStart('/'),
+            )
+        }
+    }
+
+    @Test
+    fun missingCredentialsSkipThatSourceAndContinueToNext() = runBlocking {
+        withServer { server, base ->
+            enqueueJson(server, """{"data":[{"cover_xl":"https://img/deezer.jpg"}]}""")
+            val repository = RemoteMetadataFallbackRepository(
+                client = cleanClient(),
+                configProvider = {
+                    MetadataFallbackConfig(
+                        enabled = true,
+                        sources = listOf(MetadataProvider.SPOTIFY, MetadataProvider.DEEZER),
+                    )
+                },
+                spotifyAccountsBaseUrl = base,
+                spotifyApiBaseUrl = base,
+                deezerBaseUrl = base,
+            )
+            val result = repository.resolveAlbumImage(listOf("Michael Jackson"), "XSCAPE")
+            assertEquals("https://img/deezer.jpg", result?.url)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun higherPrioritySourceWinsWithoutCallingLowerPriority() = runBlocking {
+        withServer { server, base ->
+            enqueueJson(server, """{"data":[{"cover_xl":"https://img/deezer.jpg"}]}""")
+            val repository = RemoteMetadataFallbackRepository(
+                client = cleanClient(),
+                configProvider = {
+                    MetadataFallbackConfig(
+                        enabled = true,
+                        sources = listOf(MetadataProvider.DEEZER, MetadataProvider.MUSICBRAINZ),
+                    )
+                },
+                deezerBaseUrl = base,
+                musicBrainzBaseUrl = base,
+                coverArtBaseUrl = base,
+            )
+            val result = repository.resolveAlbumImage(listOf("Michael Jackson"), "XSCAPE")
+            assertEquals("https://img/deezer.jpg", result?.url)
+            assertEquals(1, server.requestCount)
         }
     }
 
@@ -282,7 +357,7 @@ class MetadataFallbackTest {
         return RemoteMetadataFallbackRepository(
             client = cleanClient(),
             configProvider = {
-                MetadataFallbackConfig(enabled = true, provider = MetadataProvider.MUSICBRAINZ)
+                MetadataFallbackConfig(enabled = true, sources = listOf(MetadataProvider.MUSICBRAINZ))
             },
             musicBrainzBaseUrl = base,
             coverArtBaseUrl = base,

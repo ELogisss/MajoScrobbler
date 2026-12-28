@@ -142,7 +142,7 @@ fun TonalCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().expressiveContentSize(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
@@ -325,7 +325,7 @@ fun ListGroup(
     firstTone: Int = 0,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().expressiveContentSize(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         entries.forEachIndexed { index, entry ->
@@ -411,7 +411,7 @@ fun OptionCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().expressiveContentSize(),
         shape = shape,
         color = scheme.surfaceContainer,
     ) {
@@ -493,6 +493,7 @@ fun ListRow(
     val rowModifier = modifier
         .fillMaxWidth()
         .heightIn(min = 72.dp)
+        .expressiveContentSize()
     val body: @Composable () -> Unit = {
         Row(
             modifier = Modifier

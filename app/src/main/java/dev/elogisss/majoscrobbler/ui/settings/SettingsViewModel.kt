@@ -15,7 +15,9 @@ import dev.elogisss.majoscrobbler.rules.AppFilterConfig
 import dev.elogisss.majoscrobbler.security.AdminLoginResult
 import dev.elogisss.majoscrobbler.security.LoadedCustomHeaders
 import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
+import dev.elogisss.majoscrobbler.settings.MetadataProviderNames
 import dev.elogisss.majoscrobbler.settings.SettingsPreferences
+import dev.elogisss.majoscrobbler.settings.sanitizeMetadataSources
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,7 +76,7 @@ data class SettingsUiState(
     val chartEntity: String = "ARTISTS",
     val externalImagesEnabled: Boolean = false,
     val metadataFallbackEnabled: Boolean = false,
-    val metadataProvider: String = "MUSICBRAINZ",
+    val metadataSources: List<String> = MetadataProviderNames,
     val lastfmApiKeyInput: String = "",
     val hasSavedLastfmApiKey: Boolean = false,
     val lastfmKeySavedNotice: Boolean = false,
@@ -125,7 +127,7 @@ internal fun SettingsUiState.withPreferences(
     chartEntity = preferences.chartEntity,
     externalImagesEnabled = preferences.externalImagesEnabled,
     metadataFallbackEnabled = preferences.metadataFallbackEnabled,
-    metadataProvider = preferences.metadataProvider,
+    metadataSources = preferences.metadataSources,
     scrobbleFraction = preferences.scrobbleFraction,
     minTrackDurationSeconds = preferences.minTrackDurationSeconds,
     ignoreRemotePlayback = preferences.ignoreRemotePlayback,
@@ -248,11 +250,32 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setMetadataFallbackProvider(provider: String) {
-        val sanitized = MetadataProvider.fromStorage(provider).storageName
-        _uiState.update { it.copy(metadataProvider = sanitized) }
+    fun setMetadataSourceEnabled(provider: MetadataProvider, enabled: Boolean) {
+        val current = _uiState.value.metadataSources
+        val updated = if (enabled) {
+            if (provider.storageName in current) current else current + provider.storageName
+        } else {
+            current - provider.storageName
+        }
+        updateMetadataSources(updated)
+    }
+
+    /** Mueve una fuente en la prioridad (-1 = más arriba, +1 = más abajo). */
+    fun moveMetadataSource(provider: MetadataProvider, offset: Int) {
+        val current = _uiState.value.metadataSources.toMutableList()
+        val from = current.indexOf(provider.storageName)
+        val to = from + offset
+        if (from < 0 || to !in current.indices) return
+        val item = current.removeAt(from)
+        current.add(to, item)
+        updateMetadataSources(current)
+    }
+
+    private fun updateMetadataSources(sources: List<String>) {
+        val normalized = sanitizeMetadataSources(sources)
+        _uiState.update { it.copy(metadataSources = normalized) }
         viewModelScope.launch {
-            container.settingsRepository.setMetadataFallbackProvider(sanitized)
+            container.settingsRepository.setMetadataFallbackSources(normalized)
         }
     }
 

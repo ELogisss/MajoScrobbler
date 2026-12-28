@@ -210,10 +210,10 @@ class AppContainer(context: Context) {
         // Cliente limpio sin cabeceras del servidor, cookies ni redirecciones.
         client = externalImageHttpClient,
         configProvider = {
-            val (enabled, provider) = settingsRepository.currentMetadataFallbackConfig()
+            val (enabled, sources) = settingsRepository.currentMetadataFallbackSelection()
             MetadataFallbackConfig(
                 enabled = enabled,
-                provider = MetadataProvider.fromStorage(provider),
+                sources = sources.map(MetadataProvider::fromStorage),
                 lastfmApiKey = withContext(Dispatchers.IO) {
                     settingsRepository.loadLastfmApiKey()
                 }.orEmpty(),

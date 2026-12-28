@@ -76,6 +76,8 @@ import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.contentColor
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
+import dev.elogisss.majoscrobbler.ui.components.expressiveItemModifier
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.OverlayUpdatingIndicator
@@ -193,7 +195,13 @@ fun ChartsScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     item(key = "top") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(expressiveItemModifier())
+                                .expressiveContentSize(),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
                             PageHeader(
                                 title = stringResource(R.string.charts_title),
                                 onRefresh = { startRefresh(false) },
@@ -292,22 +300,30 @@ fun ChartsScreen(
 
                     when {
                         section.loading && section.data == null -> item(key = "loading") {
-                            ViewerLoading(modifier = Modifier.padding(top = sectionSpacing))
+                            Box(modifier = Modifier.then(expressiveItemModifier())) {
+                                ViewerLoading(modifier = Modifier.padding(top = sectionSpacing))
+                            }
                         }
 
                         section.error != null && section.data == null -> item(key = "error") {
-                            ViewerErrorState(
-                                error = section.error ?: dev.elogisss.majoscrobbler.viewer.ViewerError.Network,
-                                onRetry = { startRefresh(false) },
-                                onOpenSettings = onOpenSettings,
-                                modifier = Modifier.padding(top = sectionSpacing),
-                            )
+                            Box(modifier = Modifier.then(expressiveItemModifier())) {
+                                ViewerErrorState(
+                                    error = section.error ?: dev.elogisss.majoscrobbler.viewer.ViewerError.Network,
+                                    onRetry = { startRefresh(false) },
+                                    onOpenSettings = onOpenSettings,
+                                    modifier = Modifier.padding(top = sectionSpacing),
+                                )
+                            }
                         }
 
                         section.data != null && state.allRows.isEmpty() && !section.loading -> item(
                             key = "empty",
                         ) {
-                            TonalCard(modifier = Modifier.padding(top = sectionSpacing)) {
+                            TonalCard(
+                                modifier = Modifier
+                                    .then(expressiveItemModifier())
+                                    .padding(top = sectionSpacing),
+                            ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -325,10 +341,14 @@ fun ChartsScreen(
                         state.allRows.isNotEmpty() -> {
                             item(key = "results_header") {
                                 Column(
-                                    modifier = Modifier.padding(
-                                        top = sectionSpacing,
-                                        bottom = sectionSpacing,
-                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(expressiveItemModifier())
+                                        .expressiveContentSize()
+                                        .padding(
+                                            top = sectionSpacing,
+                                            bottom = sectionSpacing,
+                                        ),
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
                                 ) {
                                     SectionLabel(stringResource(R.string.charts_section_results))
@@ -434,6 +454,7 @@ fun ChartsScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .then(expressiveItemModifier())
                                             .padding(top = sectionSpacing),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -460,7 +481,9 @@ fun ChartsScreen(
                         }
 
                         section.loading -> item(key = "loading_fallback") {
-                            ViewerLoading(modifier = Modifier.padding(top = sectionSpacing))
+                            Box(modifier = Modifier.then(expressiveItemModifier())) {
+                                ViewerLoading(modifier = Modifier.padding(top = sectionSpacing))
+                            }
                         }
                     }
                 }

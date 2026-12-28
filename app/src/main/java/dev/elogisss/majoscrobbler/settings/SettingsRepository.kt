@@ -54,6 +54,26 @@ fun sanitizeChartEntity(value: String?): String =
 fun sanitizeMetadataProvider(value: String?): String =
     value?.takeIf { it in MetadataProviderNames } ?: DEFAULT_METADATA_PROVIDER
 
+/** Ordena/valida la lista de fuentes activas; una lista vacía significa «ninguna fuente». */
+fun sanitizeMetadataSources(sources: List<String>): List<String> =
+    sources.mapNotNull { value ->
+        MetadataProviderNames.firstOrNull { it.equals(value.trim(), ignoreCase = true) }
+    }.distinct()
+
+/** Migra la preferencia antigua de una sola fuente y usa todas por defecto si no hay ninguna. */
+fun parseMetadataSources(rawSources: String?, legacyProvider: String?): List<String> {
+    if (rawSources != null) {
+        val values = if (rawSources.isBlank()) emptyList() else rawSources.split(',')
+        return sanitizeMetadataSources(values)
+    }
+    val legacy = legacyProvider?.takeIf { it in MetadataProviderNames }
+    return if (legacy != null) {
+        listOf(legacy) + MetadataProviderNames.filterNot { it == legacy }
+    } else {
+        MetadataProviderNames
+    }
+}
+
 /** Preferencias de Ajustes que se muestran y actualizan en vivo en una sola emisión. */
 data class SettingsPreferences(
     val homePulsePeriod: String = DEFAULT_HOME_PULSE_PERIOD,
@@ -62,7 +82,7 @@ data class SettingsPreferences(
     val chartEntity: String = DEFAULT_CHART_ENTITY,
     val externalImagesEnabled: Boolean = false,
     val metadataFallbackEnabled: Boolean = false,
-    val metadataProvider: String = DEFAULT_METADATA_PROVIDER,
+    val metadataSources: List<String> = MetadataProviderNames,
     val scrobbleFraction: Double = DEFAULT_SCROBBLE_FRACTION,
     val minTrackDurationSeconds: Int = DEFAULT_MIN_TRACK_DURATION_SECONDS,
     val ignoreRemotePlayback: Boolean = DEFAULT_IGNORE_REMOTE_PLAYBACK,
@@ -157,8 +177,12 @@ class SettingsRepository(
         prefs[KEY_METADATA_FALLBACK_ENABLED] ?: false
     }
 
-    val metadataFallbackProvider: Flow<String> = appContext.settingsDataStore.data.map { prefs ->
-        sanitizeMetadataProvider(prefs[KEY_METADATA_PROVIDER])
+    /** Fuentes activas en orden de prioridad (vacía = ninguna fuente). */
+    val metadataFallbackSources: Flow<List<String>> = appContext.settingsDataStore.data.map { prefs ->
+        parseMetadataSources(
+            rawSources = prefs[KEY_METADATA_SOURCES],
+            legacyProvider = prefs[KEY_METADATA_PROVIDER],
+        )
     }
 
     /** Client ID de Spotify para el flujo Client Credentials (el secreto va cifrado aparte). */
@@ -183,7 +207,10 @@ class SettingsRepository(
             chartEntity = sanitizeChartEntity(prefs[KEY_CHART_ENTITY]),
             externalImagesEnabled = prefs[KEY_EXTERNAL_IMAGES] ?: false,
             metadataFallbackEnabled = prefs[KEY_METADATA_FALLBACK_ENABLED] ?: false,
-            metadataProvider = sanitizeMetadataProvider(prefs[KEY_METADATA_PROVIDER]),
+            metadataSources = parseMetadataSources(
+                rawSources = prefs[KEY_METADATA_SOURCES],
+                legacyProvider = prefs[KEY_METADATA_PROVIDER],
+            ),
             scrobbleFraction = sanitizeScrobbleFraction(
                 prefs[KEY_SCROBBLE_FRACTION] ?: DEFAULT_SCROBBLE_FRACTION,
             ),
@@ -212,14 +239,15 @@ class SettingsRepository(
         }
     }
 
-    suspend fun setMetadataFallbackProvider(provider: String) {
+    suspend fun setMetadataFallbackSources(sources: List<String>) {
+        val normalized = sanitizeMetadataSources(sources).joinToString(",")
         appContext.settingsDataStore.edit { prefs ->
-            prefs[KEY_METADATA_PROVIDER] = sanitizeMetadataProvider(provider)
+            prefs[KEY_METADATA_SOURCES] = normalized
         }
     }
 
-    suspend fun currentMetadataFallbackConfig(): Pair<Boolean, String> =
-        metadataFallbackEnabled.first() to metadataFallbackProvider.first()
+    suspend fun currentMetadataFallbackSelection(): Pair<Boolean, List<String>> =
+        metadataFallbackEnabled.first() to metadataFallbackSources.first()
 
     suspend fun currentMetadataSpotifyClientId(): String = metadataSpotifyClientId.first()
 
@@ -502,6 +530,7 @@ class SettingsRepository(
         val KEY_EXTERNAL_IMAGES = booleanPreferencesKey("external_images")
         val KEY_METADATA_FALLBACK_ENABLED = booleanPreferencesKey("metadata_fallback_enabled")
         val KEY_METADATA_PROVIDER = stringPreferencesKey("metadata_provider")
+        val KEY_METADATA_SOURCES = stringPreferencesKey("metadata_sources")
         val KEY_METADATA_SPOTIFY_CLIENT_ID = stringPreferencesKey("metadata_spotify_client_id")
         val KEY_IGNORE_REMOTE_PLAYBACK = booleanPreferencesKey("ignore_remote_playback")
     }

@@ -82,6 +82,34 @@ class SettingsRepositoryPreferencesTest {
     }
 
     @Test
+    fun metadataSourcesPersistOrderAndSanitize() = runTest {
+        repository.setMetadataFallbackSources(listOf("DEEZER", "SPOTIFY", "DEEZER", "NOPE"))
+        assertEquals(listOf("DEEZER", "SPOTIFY"), repository.metadataFallbackSources.first())
+        assertEquals(listOf("DEEZER", "SPOTIFY"), repository.uiPreferences.first().metadataSources)
+
+        repository.setMetadataFallbackSources(listOf("SPOTIFY", "DEEZER"))
+        assertEquals(listOf("SPOTIFY", "DEEZER"), repository.metadataFallbackSources.first())
+
+        repository.setMetadataFallbackSources(emptyList())
+        assertEquals(emptyList<String>(), repository.metadataFallbackSources.first())
+        repository.setMetadataFallbackSources(MetadataProviderNames)
+    }
+
+    @Test
+    fun legacySingleMetadataProviderMigratesToOrderedSources() {
+        assertEquals(
+            listOf("LASTFM", "MUSICBRAINZ", "SPOTIFY", "DEEZER"),
+            parseMetadataSources(null, "LASTFM"),
+        )
+        assertEquals(MetadataProviderNames, parseMetadataSources(null, null))
+        assertEquals(emptyList<String>(), parseMetadataSources("", "LASTFM"))
+        assertEquals(
+            listOf("DEEZER", "MUSICBRAINZ"),
+            parseMetadataSources("DEEZER, MUSICBRAINZ, DEEZER", "LASTFM"),
+        )
+    }
+
+    @Test
     fun externalImagesAreDisabledByDefaultAndCanBeEnabled() = runTest {
         assertEquals(false, repository.loadExternalImagesEnabled())
         repository.setExternalImagesEnabled(true)

@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 
 enum class SettingsInfoTone { NEUTRAL, WARNING }
 
@@ -35,7 +36,7 @@ fun SettingsInfoCard(
         SettingsInfoTone.WARNING -> scheme.onTertiaryContainer
     }
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().expressiveContentSize(),
         shape = MaterialTheme.shapes.large,
         color = container,
         contentColor = content,

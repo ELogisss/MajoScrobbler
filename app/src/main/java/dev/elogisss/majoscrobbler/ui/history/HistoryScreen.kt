@@ -83,6 +83,8 @@ import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
+import dev.elogisss.majoscrobbler.ui.components.expressiveItemModifier
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
@@ -197,7 +199,7 @@ fun HistoryScreen(
                     }
 
                     item(key = "range_filters") {
-                        Box(modifier = Modifier.padding(top = 14.dp)) {
+                        Box(modifier = Modifier.then(expressiveItemModifier()).padding(top = 14.dp)) {
                             TonalCard {
                                 val periods = HistoryPeriod.entries
                                 PeriodDropdown(
@@ -286,6 +288,8 @@ fun HistoryScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .then(expressiveItemModifier())
+                                .expressiveContentSize()
                                 .padding(top = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -319,13 +323,23 @@ fun HistoryScreen(
 
                     if (state.offline) {
                         item(key = "offline") {
-                            Box(modifier = Modifier.padding(top = 14.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(expressiveItemModifier())
+                                    .padding(top = 14.dp),
+                            ) {
                                 OfflineBanner(onRetry = { startRefresh(false) })
                             }
                         }
                     } else if (state.scrobbles.isNotEmpty() && state.error != null) {
                         item(key = "cached_error") {
-                            Box(modifier = Modifier.padding(top = 14.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(expressiveItemModifier())
+                                    .padding(top = 14.dp),
+                            ) {
                                 OfflineBanner(
                                     onRetry = { startRefresh(false) },
                                     notice = stringResource(R.string.state_error_cached_notice),
@@ -336,14 +350,24 @@ fun HistoryScreen(
 
                     if (state.scrobbles.isNotEmpty() && !state.adminAvailable) {
                         item(key = "admin_required") {
-                            Box(modifier = Modifier.padding(top = 14.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(expressiveItemModifier())
+                                    .padding(top = 14.dp),
+                            ) {
                                 AdminRequiredBanner(onOpenSettings = onOpenSettings)
                             }
                         }
                     }
                     state.deleteMessage?.let { message ->
                         item(key = "delete_message") {
-                            Box(modifier = Modifier.padding(top = 14.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(expressiveItemModifier())
+                                    .padding(top = 14.dp),
+                            ) {
                                 DeleteMessageBanner(
                                     message = message,
                                     onDismiss = viewModel::clearDeleteMessage,
@@ -353,7 +377,12 @@ fun HistoryScreen(
                     }
 
                     item(key = "scrobbles_label") {
-                        Box(modifier = Modifier.padding(top = 14.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(expressiveItemModifier())
+                                .padding(top = 14.dp),
+                        ) {
                             SectionLabel(stringResource(R.string.history_section_scrobbles))
                         }
                     }
@@ -361,7 +390,12 @@ fun HistoryScreen(
                     when {
                         state.initialLoading && visibleScrobbles.isEmpty() && state.scrobbles.isEmpty() -> {
                             item(key = "loading") {
-                                Box(modifier = Modifier.padding(top = 14.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(expressiveItemModifier())
+                                        .padding(top = 14.dp),
+                                ) {
                                     ViewerLoading()
                                 }
                             }
@@ -369,7 +403,12 @@ fun HistoryScreen(
 
                         state.error != null && state.scrobbles.isEmpty() -> {
                             item(key = "error") {
-                                Box(modifier = Modifier.padding(top = 14.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(expressiveItemModifier())
+                                        .padding(top = 14.dp),
+                                ) {
                                     ViewerErrorState(
                                         error = state.error ?: ViewerError.Network,
                                         onRetry = { startRefresh(false) },
@@ -384,6 +423,7 @@ fun HistoryScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .then(expressiveItemModifier())
                                         .padding(top = 14.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -418,7 +458,12 @@ fun HistoryScreen(
 
                         state.initialLoading && visibleScrobbles.isEmpty() -> {
                             item(key = "loading") {
-                                Box(modifier = Modifier.padding(top = 14.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(expressiveItemModifier())
+                                        .padding(top = 14.dp),
+                                ) {
                                     ViewerLoading()
                                 }
                             }
@@ -447,12 +492,18 @@ fun HistoryScreen(
                                 )
                             }
                             item(key = "footer") {
-                                HistoryFooter(
-                                    loadingMore = state.loadingMore,
-                                    endReached = state.endReached,
-                                    loadMoreError = state.loadMoreError,
-                                    onLoadMore = viewModel::loadMore,
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(expressiveItemModifier()),
+                                ) {
+                                    HistoryFooter(
+                                        loadingMore = state.loadingMore,
+                                        endReached = state.endReached,
+                                        loadMoreError = state.loadMoreError,
+                                        onLoadMore = viewModel::loadMore,
+                                    )
+                                }
                             }
                         }
                     }

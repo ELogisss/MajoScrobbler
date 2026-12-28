@@ -51,6 +51,8 @@ import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
+import dev.elogisss.majoscrobbler.ui.components.expressiveItemModifier
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
@@ -121,7 +123,13 @@ fun TopHistoryScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         item(key = "top") {
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(expressiveItemModifier())
+                                    .expressiveContentSize(),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
                                 PageHeader(
                                     title = stringResource(R.string.top_history_title),
                                     onBack = onBack,
@@ -246,7 +254,9 @@ fun TopHistoryScreen(
 
                         when {
                             section.loading && section.data == null -> item(key = "loading") {
-                                ViewerLoading(modifier = Modifier.padding(top = 14.dp))
+                                Box(modifier = Modifier.then(expressiveItemModifier())) {
+                                    ViewerLoading(modifier = Modifier.padding(top = 14.dp))
+                                }
                             }
 
                             section.error != null && section.data == null -> item(key = "error") {
@@ -255,7 +265,9 @@ fun TopHistoryScreen(
                                         ?: dev.elogisss.majoscrobbler.viewer.ViewerError.Network,
                                     onRetry = { startRefresh(false) },
                                     onOpenSettings = onOpenSettings,
-                                    modifier = Modifier.padding(top = 14.dp),
+                                    modifier = Modifier
+                                        .then(expressiveItemModifier())
+                                        .padding(top = 14.dp),
                                 )
                             }
 
@@ -264,13 +276,19 @@ fun TopHistoryScreen(
                             ) {
                                 ViewerEmptyState(
                                     title = stringResource(R.string.top_history_empty_title),
-                                    modifier = Modifier.padding(top = 14.dp),
+                                    modifier = Modifier
+                                        .then(expressiveItemModifier())
+                                        .padding(top = 14.dp),
                                 )
                             }
 
                             rows.isNotEmpty() -> {
                                 item(key = "rows_top_gap") {
-                                    Spacer(Modifier.height(14.dp))
+                                    Spacer(
+                                        Modifier
+                                            .then(expressiveItemModifier())
+                                            .height(14.dp),
+                                    )
                                 }
                                 itemsIndexed(
                                     items = rows,
@@ -333,7 +351,9 @@ fun TopHistoryScreen(
                             }
 
                             section.loading -> item(key = "loading_fallback") {
-                                ViewerLoading(modifier = Modifier.padding(top = 14.dp))
+                                Box(modifier = Modifier.then(expressiveItemModifier())) {
+                                    ViewerLoading(modifier = Modifier.padding(top = 14.dp))
+                                }
                             }
                         }
                     }

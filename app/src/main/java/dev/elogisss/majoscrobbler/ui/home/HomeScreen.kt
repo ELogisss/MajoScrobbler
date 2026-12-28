@@ -1,5 +1,9 @@
 package dev.elogisss.majoscrobbler.ui.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +82,7 @@ import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
+import dev.elogisss.majoscrobbler.ui.components.ExpressiveAnimatedVisibility
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
@@ -90,6 +95,7 @@ import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
 import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
@@ -163,10 +169,7 @@ fun HomeScreen(
         }, hemisphere, rotation = greetingRotation)
     }
     val refreshController = rememberUserRefreshController(isRefreshing = state.refreshing)
-    var selectedTopTabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val selectedTopTab = HomeTopTab.entries[
-        selectedTopTabIndex.coerceIn(0, HomeTopTab.entries.lastIndex)
-    ]
+    val motionScheme = MaterialTheme.motionScheme
     val startRefresh: (Boolean) -> Unit = { pull ->
         greetingRotation += 1
         refreshController.start(pull)
@@ -208,16 +211,18 @@ fun HomeScreen(
                 titleMaxLines = 2,
             )
 
-            if (state.anyOffline) {
-                OfflineBanner(onRetry = { startRefresh(false) })
-            } else if (state.hasCachedError) {
-                OfflineBanner(
-                    onRetry = { startRefresh(false) },
-                    notice = stringResource(R.string.state_error_cached_notice),
-                )
+            ExpressiveAnimatedVisibility(visible = state.anyOffline || state.hasCachedError) {
+                if (state.anyOffline) {
+                    OfflineBanner(onRetry = { startRefresh(false) })
+                } else {
+                    OfflineBanner(
+                        onRetry = { startRefresh(false) },
+                        notice = stringResource(R.string.state_error_cached_notice),
+                    )
+                }
             }
 
-            if (state.showAuthWarning) {
+            ExpressiveAnimatedVisibility(visible = state.showAuthWarning) {
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -231,7 +236,7 @@ fun HomeScreen(
                 }
             }
 
-            if (state.showProxyAuthWarning) {
+            ExpressiveAnimatedVisibility(visible = state.showProxyAuthWarning) {
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -245,7 +250,7 @@ fun HomeScreen(
                 }
             }
 
-            if (state.pendingCountLoaded && state.queueCount > 0) {
+            ExpressiveAnimatedVisibility(visible = state.pendingCountLoaded && state.queueCount > 0) {
                 val queueShape = MaterialShapes.Cookie9Sided.toShape()
                 val pendingSummary = if (state.pendingCount > 0) {
                     pluralStringResource(
@@ -325,20 +330,6 @@ fun HomeScreen(
                 }
             }
 
-            when {
-                !state.hasAnyData && state.anyLoading -> {
-                    ViewerLoading()
-                }
-
-                !state.hasAnyData && state.firstError != null -> {
-                    ViewerErrorState(
-                        error = state.firstError ?: ViewerError.Network,
-                        onRetry = { startRefresh(false) },
-                        onOpenSettings = onOpenSettings,
-                    )
-                }
-
-                else -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -374,7 +365,7 @@ fun HomeScreen(
                         section = state.pulse,
                         title = stringResource(R.string.home_pulse_title),
                         emptyMessage = stringResource(R.string.home_pulse_empty),
-                        onRetry = { startRefresh(false) },
+                        onRetry = viewModel::retryPulse,
                         onOpenSettings = onOpenSettings,
                         isEmpty = { it.list.isEmpty() },
                     ) { pulse ->
@@ -410,9 +401,9 @@ fun HomeScreen(
                             stringResource(tab.labelRes)
                         },
                         icons = HomeTopTab.entries.map { it.icon },
-                        selectedIndex = selectedTopTab.ordinal,
+                        selectedIndex = state.topTab.ordinal,
                         onSelect = { index ->
-                            selectedTopTabIndex = index.coerceIn(0, HomeTopTab.entries.lastIndex)
+                            HomeTopTab.entries.getOrNull(index)?.let(viewModel::selectTopTab)
                         },
                     )
 
@@ -423,53 +414,63 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .height(topPanelHeight),
                     ) {
-                        when (selectedTopTab) {
-                            HomeTopTab.ARTISTS -> HomeTopSection(
-                                section = state.topArtists,
-                                title = stringResource(R.string.home_top_artists_title),
-                                emptyMessage = stringResource(R.string.home_top_empty),
-                                onRetry = { startRefresh(false) },
-                                onOpenSettings = onOpenSettings,
-                                isEmpty = { it.list.isEmpty() },
-                            ) { data ->
-                                TopArtistsCard(
-                                    artists = data.list.take(5),
-                                    images = state.topArtistImages,
-                                    onOpenArtist = onOpenArtist,
-                                    onRetryArtistImage = viewModel::retryArtistImage,
-                                )
-                            }
+                        AnimatedContent(
+                            targetState = state.topTab,
+                            transitionSpec = {
+                                fadeIn(motionScheme.defaultEffectsSpec()) togetherWith
+                                    fadeOut(motionScheme.defaultEffectsSpec())
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            label = "homeTopTab",
+                        ) { topTab ->
+                            when (topTab) {
+                                HomeTopTab.ARTISTS -> HomeTopSection(
+                                    section = state.topArtists,
+                                    title = stringResource(R.string.home_top_artists_title),
+                                    emptyMessage = stringResource(R.string.home_top_empty),
+                                    onRetry = viewModel::retryTop,
+                                    onOpenSettings = onOpenSettings,
+                                    isEmpty = { it.list.isEmpty() },
+                                ) { data ->
+                                    TopArtistsCard(
+                                        artists = data.list.take(5),
+                                        images = state.topArtistImages,
+                                        onOpenArtist = onOpenArtist,
+                                        onRetryArtistImage = viewModel::retryArtistImage,
+                                    )
+                                }
 
-                            HomeTopTab.TRACKS -> HomeTopSection(
-                                section = state.topTracks,
-                                title = stringResource(R.string.home_top_tracks_title),
-                                emptyMessage = stringResource(R.string.home_top_tracks_empty),
-                                onRetry = { startRefresh(false) },
-                                onOpenSettings = onOpenSettings,
-                                isEmpty = { it.list.isEmpty() },
-                            ) { data ->
-                                TopTracksCard(
-                                    tracks = data.list.take(5),
-                                    images = state.topTrackImages,
-                                    onOpenTrack = onOpenTrack,
-                                    onRetryTrackImage = viewModel::retryTrackImage,
-                                )
-                            }
+                                HomeTopTab.TRACKS -> HomeTopSection(
+                                    section = state.topTracks,
+                                    title = stringResource(R.string.home_top_tracks_title),
+                                    emptyMessage = stringResource(R.string.home_top_tracks_empty),
+                                    onRetry = viewModel::retryTop,
+                                    onOpenSettings = onOpenSettings,
+                                    isEmpty = { it.list.isEmpty() },
+                                ) { data ->
+                                    TopTracksCard(
+                                        tracks = data.list.take(5),
+                                        images = state.topTrackImages,
+                                        onOpenTrack = onOpenTrack,
+                                        onRetryTrackImage = viewModel::retryTrackImage,
+                                    )
+                                }
 
-                            HomeTopTab.ALBUMS -> HomeTopSection(
-                                section = state.topAlbums,
-                                title = stringResource(R.string.home_top_albums_title),
-                                emptyMessage = stringResource(R.string.home_top_albums_empty),
-                                onRetry = { startRefresh(false) },
-                                onOpenSettings = onOpenSettings,
-                                isEmpty = { it.list.isEmpty() },
-                            ) { data ->
-                                TopAlbumsCard(
-                                    albums = data.list.take(5),
-                                    images = state.topAlbumImages,
-                                    onOpenAlbum = onOpenAlbum,
-                                    onRetryAlbumImage = viewModel::retryAlbumImage,
-                                )
+                                HomeTopTab.ALBUMS -> HomeTopSection(
+                                    section = state.topAlbums,
+                                    title = stringResource(R.string.home_top_albums_title),
+                                    emptyMessage = stringResource(R.string.home_top_albums_empty),
+                                    onRetry = viewModel::retryTop,
+                                    onOpenSettings = onOpenSettings,
+                                    isEmpty = { it.list.isEmpty() },
+                                ) { data ->
+                                    TopAlbumsCard(
+                                        albums = data.list.take(5),
+                                        images = state.topAlbumImages,
+                                        onOpenAlbum = onOpenAlbum,
+                                        onRetryAlbumImage = viewModel::retryAlbumImage,
+                                    )
+                                }
                             }
                         }
                     }
@@ -490,7 +491,7 @@ fun HomeScreen(
                         section = state.recentScrobbles,
                         title = stringResource(R.string.home_recent_title),
                         emptyMessage = stringResource(R.string.home_recent_empty),
-                        onRetry = { startRefresh(false) },
+                        onRetry = viewModel::retryRecent,
                         onOpenSettings = onOpenSettings,
                         isEmpty = { it.list.isEmpty() },
                     ) { data ->
@@ -501,8 +502,6 @@ fun HomeScreen(
                         )
                     }
                 }
-            }
-        }
         }
     
         }}
@@ -515,7 +514,7 @@ internal val HomeTopPanelHeight = 384.dp
 internal fun homeTopPanelHeight(fontScale: Float): Dp =
     HomeTopPanelHeight * fontScale.coerceAtLeast(1f)
 
-internal enum class HomeTopTab(val labelRes: Int, val icon: ImageVector) {
+enum class HomeTopTab(val labelRes: Int, val icon: ImageVector) {
     ARTISTS(R.string.home_top_tab_artists, Icons.Filled.Person),
     TRACKS(R.string.home_top_tab_tracks, Icons.Filled.MusicNote),
     ALBUMS(R.string.home_top_tab_albums, Icons.Filled.Album),
@@ -592,15 +591,17 @@ private fun <T> HomeViewerSection(
     content: @Composable (T) -> Unit,
 ) {
     val data = section.data
-    when {
-        data != null && !isEmpty(data) -> content(data)
-        section.loading -> ViewerLoading()
-        section.error != null && data == null -> ViewerErrorState(
-            error = section.error ?: ViewerError.Network,
-            onRetry = onRetry,
-            onOpenSettings = onOpenSettings,
-        )
-        data != null -> ViewerEmptyState(title = title, message = emptyMessage)
+    Box(modifier = Modifier.fillMaxWidth().expressiveContentSize()) {
+        when {
+            data != null && !isEmpty(data) -> content(data)
+            section.loading -> ViewerLoading()
+            section.error != null && data == null -> ViewerErrorState(
+                error = section.error ?: ViewerError.Network,
+                onRetry = onRetry,
+                onOpenSettings = onOpenSettings,
+            )
+            data != null -> ViewerEmptyState(title = title, message = emptyMessage)
+        }
     }
 }
 

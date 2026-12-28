@@ -34,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
@@ -61,8 +63,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -135,9 +139,12 @@ import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.ShapedBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.contentColor
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.components.optionCardShape
 import dev.elogisss.majoscrobbler.ui.nav.CapsuleNavBar
 import dev.elogisss.majoscrobbler.ui.nav.horizontalEnter
@@ -1519,19 +1526,51 @@ private fun AdminSettingsContent(
 }
 
 @Composable
-private fun metadataFallbackSummary(state: SettingsUiState): String {
-    val provider = MetadataProvider.fromStorage(state.metadataProvider)
-    return when {
-        !state.metadataFallbackEnabled -> stringResource(R.string.settings_metadata_status_off)
-        provider == MetadataProvider.LASTFM && !state.hasSavedLastfmApiKey ->
-            stringResource(R.string.settings_metadata_status_lastfm_missing)
-        provider == MetadataProvider.LASTFM -> stringResource(R.string.settings_metadata_status_lastfm)
-        provider == MetadataProvider.SPOTIFY && !state.hasSavedSpotifyCredentials ->
-            stringResource(R.string.settings_metadata_status_spotify_missing)
-        provider == MetadataProvider.SPOTIFY -> stringResource(R.string.settings_metadata_status_spotify)
-        provider == MetadataProvider.DEEZER -> stringResource(R.string.settings_metadata_status_deezer)
-        else -> stringResource(R.string.settings_metadata_status_musicbrainz)
+private fun metadataProviderLabel(provider: MetadataProvider): String = stringResource(
+    when (provider) {
+        MetadataProvider.MUSICBRAINZ -> R.string.settings_metadata_provider_musicbrainz
+        MetadataProvider.LASTFM -> R.string.settings_metadata_provider_lastfm
+        MetadataProvider.SPOTIFY -> R.string.settings_metadata_provider_spotify
+        MetadataProvider.DEEZER -> R.string.settings_metadata_provider_deezer
+    },
+)
+
+private fun metadataProviderIcon(provider: MetadataProvider): androidx.compose.ui.graphics.vector.ImageVector =
+    when (provider) {
+        MetadataProvider.MUSICBRAINZ -> Icons.Filled.Album
+        MetadataProvider.LASTFM -> Icons.Filled.MusicNote
+        MetadataProvider.SPOTIFY -> Icons.Filled.PlayArrow
+        MetadataProvider.DEEZER -> Icons.Filled.Star
     }
+
+@Composable
+private fun metadataSourceStatus(
+    provider: MetadataProvider,
+    state: SettingsUiState,
+): String = stringResource(
+    when {
+        provider == MetadataProvider.LASTFM && !state.hasSavedLastfmApiKey ->
+            R.string.settings_metadata_source_lastfm_missing
+        provider == MetadataProvider.SPOTIFY && !state.hasSavedSpotifyCredentials ->
+            R.string.settings_metadata_source_spotify_missing
+        else -> R.string.settings_metadata_source_ready
+    },
+)
+
+@Composable
+private fun metadataFallbackSummary(state: SettingsUiState): String {
+    if (!state.metadataFallbackEnabled) return stringResource(R.string.settings_metadata_status_off)
+    if (state.metadataSources.isEmpty()) {
+        return stringResource(R.string.settings_metadata_status_no_sources)
+    }
+    val names = mutableListOf<String>()
+    state.metadataSources.forEach { storage ->
+        names += metadataProviderLabel(MetadataProvider.fromStorage(storage))
+    }
+    return stringResource(
+        R.string.settings_metadata_status_active_sources,
+        names.joinToString(" → "),
+    )
 }
 
 @Composable
@@ -1539,8 +1578,10 @@ private fun MetadataSettingsContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
 ) {
-    val selectedProvider = MetadataProvider.fromStorage(state.metadataProvider)
-    val providerIndex = MetadataProviderNames.indexOf(selectedProvider.storageName).coerceAtLeast(0)
+    val enabledSources = state.metadataSources
+    val lastfmEnabled = MetadataProvider.LASTFM.storageName in enabledSources
+    val spotifyEnabled = MetadataProvider.SPOTIFY.storageName in enabledSources
+    val motionScheme = MaterialTheme.motionScheme
     SectionLabel(stringResource(R.string.settings_metadata_section))
     SettingsInfoCard(text = stringResource(R.string.settings_metadata_help))
     TonalCard {
@@ -1564,178 +1605,241 @@ private fun MetadataSettingsContent(
             color = MaterialTheme.colorScheme.primary,
         )
     }
-    SectionLabel(stringResource(R.string.settings_metadata_provider_label))
+
+    SectionLabel(stringResource(R.string.settings_metadata_priority_section))
+    if (enabledSources.isEmpty()) {
+        SettingsInfoCard(
+            text = stringResource(R.string.settings_metadata_no_sources_help),
+            tone = SettingsInfoTone.WARNING,
+        )
+    } else {
+        SettingsInfoCard(text = stringResource(R.string.settings_metadata_priority_help))
+        AnimatedContent(
+            targetState = enabledSources,
+            transitionSpec = {
+                androidx.compose.animation.fadeIn(
+                    motionScheme.defaultEffectsSpec(),
+                ) togetherWith androidx.compose.animation.fadeOut(
+                    motionScheme.defaultEffectsSpec(),
+                )
+            },
+            modifier = Modifier.expressiveContentSize(),
+            label = "metadataPriority",
+        ) { sources ->
+            ListGroup(
+                entries = sources.mapIndexed { index, storage ->
+                    val provider = MetadataProvider.fromStorage(storage)
+                    val tone = badgeToneFor(index)
+                    ListGroupEntry(
+                        icon = null,
+                        title = metadataProviderLabel(provider),
+                        summary = stringResource(
+                            R.string.settings_metadata_priority_rank,
+                            index + 1,
+                            metadataSourceStatus(provider, state),
+                        ),
+                        leading = {
+                            ShapedBadge(
+                                shape = badgeShapeFor(index),
+                                tone = tone,
+                            ) {
+                                Text(
+                                    text = (index + 1).toString(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = tone.contentColor(),
+                                )
+                            }
+                        },
+                        trailing = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FilledTonalIconButton(
+                                    onClick = { viewModel.moveMetadataSource(provider, -1) },
+                                    enabled = index > 0,
+                                    modifier = Modifier.size(48.dp),
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowUpward,
+                                        contentDescription = stringResource(
+                                            R.string.settings_metadata_move_up,
+                                        ),
+                                    )
+                                }
+                                FilledTonalIconButton(
+                                    onClick = { viewModel.moveMetadataSource(provider, 1) },
+                                    enabled = index < sources.lastIndex,
+                                    modifier = Modifier.size(48.dp),
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ArrowDownward,
+                                        contentDescription = stringResource(
+                                            R.string.settings_metadata_move_down,
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                        badgeShape = badgeShapeFor(index),
+                        tone = tone,
+                    )
+                },
+            )
+        }
+    }
+
+    SectionLabel(stringResource(R.string.settings_metadata_available_section))
     TonalCard {
-        OptionToggleGroup(
-            labels = MetadataProviderNames.map { provider ->
-                stringResource(
-                    when (provider) {
-                        MetadataProvider.SPOTIFY.storageName ->
-                            R.string.settings_metadata_provider_spotify
-                        MetadataProvider.DEEZER.storageName ->
-                            R.string.settings_metadata_provider_deezer
-                        MetadataProvider.LASTFM.storageName ->
-                            R.string.settings_metadata_provider_lastfm
-                        else -> R.string.settings_metadata_provider_musicbrainz
+        ListGroup(
+            entries = MetadataProvider.entries.mapIndexed { index, provider ->
+                val enabled = provider.storageName in enabledSources
+                val priority = enabledSources.indexOf(provider.storageName)
+                ListGroupEntry(
+                    icon = metadataProviderIcon(provider),
+                    title = metadataProviderLabel(provider),
+                    summary = if (enabled) {
+                        stringResource(R.string.settings_metadata_source_enabled_summary, priority + 1)
+                    } else {
+                        stringResource(R.string.settings_metadata_source_disabled_summary)
+                    },
+                    badgeShape = badgeShapeFor(index),
+                    tone = badgeToneFor(index),
+                    switchChecked = enabled,
+                    onSwitchChange = { checked ->
+                        viewModel.setMetadataSourceEnabled(provider, checked)
                     },
                 )
             },
-            icons = listOf(
-                Icons.Filled.Album,
-                Icons.Filled.MusicNote,
-                Icons.Filled.PlayArrow,
-                Icons.Filled.Star,
-            ),
-            selectedIndex = providerIndex,
-            onSelect = { index ->
-                viewModel.setMetadataFallbackProvider(
-                    MetadataProviderNames.getOrElse(index) { MetadataProviderNames.first() },
-                )
-            },
-        )
-        Text(
-            text = stringResource(
-                when (selectedProvider) {
-                    MetadataProvider.LASTFM -> R.string.settings_metadata_provider_lastfm_help
-                    MetadataProvider.SPOTIFY -> R.string.settings_metadata_provider_spotify_help
-                    MetadataProvider.DEEZER -> R.string.settings_metadata_provider_deezer_help
-                    MetadataProvider.MUSICBRAINZ ->
-                        R.string.settings_metadata_provider_musicbrainz_help
-                },
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            firstTone = 3,
         )
     }
-    when (selectedProvider) {
-        MetadataProvider.LASTFM -> {
-            SectionLabel(stringResource(R.string.settings_metadata_lastfm_section))
-            TonalCard {
-                OutlinedTextField(
-                    value = state.lastfmApiKeyInput,
-                    onValueChange = viewModel::onLastfmApiKeyChange,
-                    label = { Text(stringResource(R.string.settings_metadata_lastfm_key_label)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+
+    if (lastfmEnabled) {
+        SectionLabel(stringResource(R.string.settings_metadata_lastfm_section))
+        TonalCard {
+            OutlinedTextField(
+                value = state.lastfmApiKeyInput,
+                onValueChange = viewModel::onLastfmApiKeyChange,
+                label = { Text(stringResource(R.string.settings_metadata_lastfm_key_label)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalButton(
+                    onClick = viewModel::saveLastfmApiKey,
+                    enabled = state.lastfmApiKeyInput.isNotBlank(),
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                    modifier = Modifier.height(ButtonDefaults.MinHeight),
                 ) {
-                    FilledTonalButton(
-                        onClick = viewModel::saveLastfmApiKey,
-                        enabled = state.lastfmApiKeyInput.isNotBlank(),
+                    Text(stringResource(R.string.settings_metadata_save_key))
+                }
+                if (state.hasSavedLastfmApiKey) {
+                    TextButton(
+                        onClick = viewModel::clearLastfmApiKey,
                         shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-                        modifier = Modifier.height(ButtonDefaults.MinHeight),
                     ) {
-                        Text(stringResource(R.string.settings_metadata_save_key))
+                        Text(stringResource(R.string.settings_metadata_clear_key))
                     }
+                }
+            }
+            Text(
+                text = stringResource(
                     if (state.hasSavedLastfmApiKey) {
-                        TextButton(
-                            onClick = viewModel::clearLastfmApiKey,
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Text(stringResource(R.string.settings_metadata_clear_key))
-                        }
-                    }
-                }
-                Text(
-                    text = stringResource(
-                        if (state.hasSavedLastfmApiKey) {
-                            R.string.settings_metadata_lastfm_key_saved
-                        } else {
-                            R.string.settings_metadata_lastfm_key_missing
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (state.lastfmKeySavedNotice) {
-                SettingsInfoCard(text = stringResource(R.string.settings_metadata_key_saved_notice))
-            } else if (state.lastfmKeyError) {
-                SettingsInfoCard(
-                    text = stringResource(R.string.settings_metadata_key_save_error),
-                    tone = SettingsInfoTone.WARNING,
-                )
-            }
+                        R.string.settings_metadata_lastfm_key_saved
+                    } else {
+                        R.string.settings_metadata_lastfm_key_missing
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        if (state.lastfmKeySavedNotice) {
+            SettingsInfoCard(text = stringResource(R.string.settings_metadata_key_saved_notice))
+        } else if (state.lastfmKeyError) {
+            SettingsInfoCard(
+                text = stringResource(R.string.settings_metadata_key_save_error),
+                tone = SettingsInfoTone.WARNING,
+            )
+        }
+    }
 
-        MetadataProvider.SPOTIFY -> {
-            SectionLabel(stringResource(R.string.settings_metadata_spotify_section))
-            SettingsInfoCard(text = stringResource(R.string.settings_metadata_spotify_guide))
-            TonalCard {
-                OutlinedTextField(
-                    value = state.spotifyClientIdInput,
-                    onValueChange = viewModel::onSpotifyClientIdChange,
-                    label = { Text(stringResource(R.string.settings_metadata_spotify_client_id)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = state.spotifyClientSecretInput,
-                    onValueChange = viewModel::onSpotifyClientSecretChange,
-                    label = { Text(stringResource(R.string.settings_metadata_spotify_client_secret)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+    if (spotifyEnabled) {
+        SectionLabel(stringResource(R.string.settings_metadata_spotify_section))
+        SettingsInfoCard(text = stringResource(R.string.settings_metadata_spotify_guide))
+        TonalCard {
+            OutlinedTextField(
+                value = state.spotifyClientIdInput,
+                onValueChange = viewModel::onSpotifyClientIdChange,
+                label = { Text(stringResource(R.string.settings_metadata_spotify_client_id)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = state.spotifyClientSecretInput,
+                onValueChange = viewModel::onSpotifyClientSecretChange,
+                label = { Text(stringResource(R.string.settings_metadata_spotify_client_secret)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalButton(
+                    onClick = viewModel::saveSpotifyCredentials,
+                    enabled = state.spotifyClientIdInput.isNotBlank() &&
+                        (state.spotifyClientSecretInput.isNotBlank() ||
+                            state.hasSavedSpotifyCredentials),
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                    modifier = Modifier.height(ButtonDefaults.MinHeight),
                 ) {
-                    FilledTonalButton(
-                        onClick = viewModel::saveSpotifyCredentials,
-                        enabled = state.spotifyClientIdInput.isNotBlank() &&
-                            (state.spotifyClientSecretInput.isNotBlank() ||
-                                state.hasSavedSpotifyCredentials),
+                    Text(stringResource(R.string.settings_metadata_save_key))
+                }
+                if (state.hasSavedSpotifyCredentials) {
+                    TextButton(
+                        onClick = viewModel::clearSpotifyCredentials,
                         shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-                        modifier = Modifier.height(ButtonDefaults.MinHeight),
                     ) {
-                        Text(stringResource(R.string.settings_metadata_save_key))
-                    }
-                    if (state.hasSavedSpotifyCredentials) {
-                        TextButton(
-                            onClick = viewModel::clearSpotifyCredentials,
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Text(stringResource(R.string.settings_metadata_clear_key))
-                        }
+                        Text(stringResource(R.string.settings_metadata_clear_key))
                     }
                 }
-                Text(
-                    text = stringResource(
-                        if (state.hasSavedSpotifyCredentials) {
-                            R.string.settings_metadata_spotify_saved
-                        } else {
-                            R.string.settings_metadata_spotify_missing
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            if (state.spotifyCredentialsSavedNotice) {
-                SettingsInfoCard(
-                    text = stringResource(R.string.settings_metadata_spotify_saved_notice),
-                )
-            } else if (state.spotifyCredentialsError) {
-                SettingsInfoCard(
-                    text = stringResource(R.string.settings_metadata_spotify_save_error),
-                    tone = SettingsInfoTone.WARNING,
-                )
-            }
+            Text(
+                text = stringResource(
+                    if (state.hasSavedSpotifyCredentials) {
+                        R.string.settings_metadata_spotify_saved
+                    } else {
+                        R.string.settings_metadata_spotify_missing
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-
-        MetadataProvider.MUSICBRAINZ,
-        MetadataProvider.DEEZER -> Unit
+        if (state.spotifyCredentialsSavedNotice) {
+            SettingsInfoCard(
+                text = stringResource(R.string.settings_metadata_spotify_saved_notice),
+            )
+        } else if (state.spotifyCredentialsError) {
+            SettingsInfoCard(
+                text = stringResource(R.string.settings_metadata_spotify_save_error),
+                tone = SettingsInfoTone.WARNING,
+            )
+        }
     }
 }
 

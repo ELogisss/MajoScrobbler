@@ -45,7 +45,8 @@ enum class MetadataProvider(val storageName: String) {
 
 data class MetadataFallbackConfig(
     val enabled: Boolean = false,
-    val provider: MetadataProvider = MetadataProvider.MUSICBRAINZ,
+    /** Fuentes activas en orden de prioridad; se intentan de mayor a menor. */
+    val sources: List<MetadataProvider> = listOf(MetadataProvider.MUSICBRAINZ),
     val lastfmApiKey: String = "",
     val spotifyClientId: String = "",
     val spotifyClientSecret: String = "",
@@ -101,13 +102,33 @@ class RemoteMetadataFallbackRepository(
         val artist = artists.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         val title = albumTitle.trim()
         if (artist.isEmpty() || title.isEmpty()) return null
-        if (config.provider == MetadataProvider.LASTFM && config.lastfmApiKey.isBlank()) return null
-        if (config.provider == MetadataProvider.SPOTIFY &&
-            (config.spotifyClientId.isBlank() || config.spotifyClientSecret.isBlank())
-        ) {
-            return null
+        for (provider in config.sources.distinct()) {
+            if (!providerHasCredentials(provider, config)) continue
+            resolveWithProvider(provider, config, artist, title, forceRefresh)?.let { return it }
         }
-        val cacheKey = "${config.provider.storageName}|${artist.lowercase()}|${title.lowercase()}"
+        return null
+    }
+
+    private fun providerHasCredentials(
+        provider: MetadataProvider,
+        config: MetadataFallbackConfig,
+    ): Boolean = when (provider) {
+        MetadataProvider.LASTFM -> config.lastfmApiKey.isNotBlank()
+        MetadataProvider.SPOTIFY -> config.spotifyClientId.isNotBlank() &&
+            config.spotifyClientSecret.isNotBlank()
+        MetadataProvider.MUSICBRAINZ,
+        MetadataProvider.DEEZER,
+        -> true
+    }
+
+    private suspend fun resolveWithProvider(
+        provider: MetadataProvider,
+        config: MetadataFallbackConfig,
+        artist: String,
+        title: String,
+        forceRefresh: Boolean,
+    ): ImageResolution.Url? {
+        val cacheKey = "${provider.storageName}|${artist.lowercase()}|${title.lowercase()}"
         val now = clock()
         if (!forceRefresh) {
             cache[cacheKey]?.takeIf { it.expiresAt > now }?.let { entry ->
@@ -127,7 +148,7 @@ class RemoteMetadataFallbackRepository(
         }
         try {
             val outcome = withTimeoutOrNull(timeoutMillis) {
-                resolveProvider(config, artist, title)
+                resolveProvider(config, provider, artist, title)
             } ?: ProviderOutcome.TransientFailure
             when (outcome) {
                 is ProviderOutcome.Found -> putCache(cacheKey, outcome.url, now + POSITIVE_TTL_MS)
@@ -148,9 +169,10 @@ class RemoteMetadataFallbackRepository(
 
     private suspend fun resolveProvider(
         config: MetadataFallbackConfig,
+        provider: MetadataProvider,
         artist: String,
         title: String,
-    ): ProviderOutcome = when (config.provider) {
+    ): ProviderOutcome = when (provider) {
         MetadataProvider.MUSICBRAINZ -> resolveMusicBrainz(artist, title)
         MetadataProvider.LASTFM -> resolveLastFm(config.lastfmApiKey, artist, title)
         MetadataProvider.SPOTIFY -> resolveSpotify(

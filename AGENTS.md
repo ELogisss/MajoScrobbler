@@ -219,3 +219,15 @@ aplicados en el proyecto. No inventar variantes nuevas.
   iconos 24dp/16dp donde ya se usan). No fijar tamaños, duraciones ni radios nuevos sin motivo.
 - **Excepciones**: solo cambiar un default si el usuario lo pide explícitamente o la pantalla lo
   exige; explicar el motivo en el resumen o PR.
+
+## 13. Leyendas de diseño (obligatorio)
+
+Leer `LEGENDS.md` en la raíz antes de tocar listas, carga, animaciones o metadatos:
+- **Movimiento de layout**: todo cambio de tamaño, aparición o desaparición usa
+  `expressiveContentSize`, `ExpressiveAnimatedVisibility` o `expressiveItemModifier`
+  (specs de `motionScheme`); nunca teletransportar elementos. Los componentes compartidos ya
+  lo aplican y los nuevos deben heredarlo.
+- **Carga por sección**: al cargar o cambiar un filtro solo se actualiza esa sección; el
+  refresco explícito (pull/header) es el único que recarga todo. Los reintentos son por sección.
+- **Metadatos**: varias fuentes activas con orden de prioridad editable en Ajustes, guías de
+  credenciales visibles y secretos cifrados con `ApiKeyStore`.

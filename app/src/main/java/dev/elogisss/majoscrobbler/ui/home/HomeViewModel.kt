@@ -59,6 +59,7 @@ data class HomeUiState(
     val refreshing: Boolean = false,
     val pulsePeriod: HomePulsePeriod = HomePulsePeriod.MONTH,
     val topPeriod: ChartPeriod = ChartPeriod.WEEK,
+    val topTab: HomeTopTab = HomeTopTab.ARTISTS,
     val topArtistImages: Map<Long, ImageResolution> = emptyMap(),
     val topTrackImages: Map<Long, ImageResolution> = emptyMap(),
     val topAlbumImages: Map<Long, ImageResolution> = emptyMap(),
@@ -177,7 +178,10 @@ class HomeViewModel internal constructor(
     private val content = MutableStateFlow(HomeUiState())
     private var refreshJob: Job? = null
     private var pulseJob: Job? = null
-    private var topJob: Job? = null
+    private val topJobs = mutableMapOf<HomeTopTab, Job>()
+    private val topLoadedPeriod = mutableMapOf<HomeTopTab, ChartPeriod>()
+    private var recentJob: Job? = null
+    private var countsJob: Job? = null
     private var recentImageJob: Job? = null
     private var recentTracks: Set<Track> = emptySet()
     private val imageJobs = mutableMapOf<ImageType, Job?>()
@@ -224,7 +228,11 @@ class HomeViewModel internal constructor(
         profileEpoch += 1
         refreshJob?.cancel()
         pulseJob?.cancel()
-        topJob?.cancel()
+        topJobs.values.toList().forEach { it.cancel() }
+        topJobs.clear()
+        topLoadedPeriod.clear()
+        recentJob?.cancel()
+        countsJob?.cancel()
         recentImageJob?.cancel()
         recentTracks = emptySet()
         imageJobs.values.toList().forEach { it?.cancel() }
@@ -234,7 +242,12 @@ class HomeViewModel internal constructor(
         albumFallbacksByType.clear()
         val period = content.value.pulsePeriod
         val topPeriod = content.value.topPeriod
-        content.value = HomeUiState(pulsePeriod = period, topPeriod = topPeriod)
+        val topTab = content.value.topTab
+        content.value = HomeUiState(
+            pulsePeriod = period,
+            topPeriod = topPeriod,
+            topTab = topTab,
+        )
         repository.clearCache()
         refresh()
     }
@@ -255,24 +268,106 @@ class HomeViewModel internal constructor(
         }
     }
 
+    fun selectTopTab(tab: HomeTopTab) {
+        if (content.value.topTab == tab) return
+        val period = content.value.topPeriod
+        val stale = topLoadedPeriod[tab] != period
+        content.update { state ->
+            val updated = state.copy(topTab = tab)
+            when {
+                stale && tab == HomeTopTab.ARTISTS ->
+                    updated.copy(topArtists = ViewerSection(loading = true))
+                stale && tab == HomeTopTab.TRACKS ->
+                    updated.copy(topTracks = ViewerSection(loading = true))
+                stale && tab == HomeTopTab.ALBUMS ->
+                    updated.copy(topAlbums = ViewerSection(loading = true))
+                else -> updated
+            }
+        }
+        val state = content.value
+        val section = when (tab) {
+            HomeTopTab.ARTISTS -> state.topArtists
+            HomeTopTab.TRACKS -> state.topTracks
+            HomeTopTab.ALBUMS -> state.topAlbums
+        }
+        val needsLoad = (stale || (section.data == null && section.error == null)) &&
+            topJobs[tab]?.isActive != true &&
+            refreshJob?.isActive != true
+        if (needsLoad) launchTopLoad(tab)
+    }
+
     fun selectTopPeriod(period: ChartPeriod) {
         if (content.value.topPeriod == period) return
+        val tab = content.value.topTab
+        refreshJob?.cancel()
+        topJobs.values.toList().forEach { it.cancel() }
+        topJobs.clear()
+        topLoadedPeriod.clear()
         content.update { state ->
-            state.copy(
-                topPeriod = period,
-                topArtists = state.topArtists.copy(loading = true, error = null),
-                topTracks = state.topTracks.copy(loading = true, error = null),
-                topAlbums = state.topAlbums.copy(loading = true, error = null),
-            )
+            val updated = state.copy(topPeriod = period, refreshing = false)
+            when (tab) {
+                HomeTopTab.ARTISTS -> updated.copy(topArtists = ViewerSection(loading = true))
+                HomeTopTab.TRACKS -> updated.copy(topTracks = ViewerSection(loading = true))
+                HomeTopTab.ALBUMS -> updated.copy(topAlbums = ViewerSection(loading = true))
+            }
         }
         viewModelScope.launch { saveTopPeriod(period.name) }
-        topJob?.cancel()
+        launchTopLoad(tab)
+    }
+
+    /** Reintenta solo la sección de Pulse tras un error, sin recargar el resto de Inicio. */
+    fun retryPulse() {
+        val period = content.value.pulsePeriod
+        pulseJob?.cancel()
+        content.update { state ->
+            state.copy(pulse = state.pulse.copy(loading = true, error = null))
+        }
+        pulseJob = viewModelScope.launch { loadPulse(period) }
+    }
+
+    /** Reintenta solo la pestaña de Top seleccionada. */
+    fun retryTop() {
+        val tab = content.value.topTab
+        content.update { state ->
+            val updated = when (tab) {
+                HomeTopTab.ARTISTS -> state.copy(
+                    topArtists = state.topArtists.copy(loading = true, error = null),
+                )
+                HomeTopTab.TRACKS -> state.copy(
+                    topTracks = state.topTracks.copy(loading = true, error = null),
+                )
+                HomeTopTab.ALBUMS -> state.copy(
+                    topAlbums = state.topAlbums.copy(loading = true, error = null),
+                )
+            }
+            updated
+        }
+        launchTopLoad(tab)
+    }
+
+    /** Reintenta solo la sección de últimos scrobbles tras un error. */
+    fun retryRecent() {
         val epoch = profileEpoch
-        topJob = viewModelScope.launch {
-            coroutineScope {
-                launch { loadTopArtists(epoch) }
-                launch { loadTopTracks(epoch) }
-                launch { loadTopAlbums(epoch) }
+        recentJob?.cancel()
+        content.update { state ->
+            state.copy(
+                recentScrobbles = state.recentScrobbles.copy(loading = true, error = null),
+            )
+        }
+        recentJob = viewModelScope.launch { loadRecentScrobbles(epoch) }
+    }
+
+    private fun launchTopLoad(tab: HomeTopTab, epoch: Long = profileEpoch) {
+        val period = content.value.topPeriod
+        topJobs[tab]?.cancel()
+        topJobs[tab] = viewModelScope.launch {
+            when (tab) {
+                HomeTopTab.ARTISTS -> loadTopArtists(epoch)
+                HomeTopTab.TRACKS -> loadTopTracks(epoch)
+                HomeTopTab.ALBUMS -> loadTopAlbums(epoch)
+            }
+            if (epoch == profileEpoch && content.value.topPeriod == period) {
+                topLoadedPeriod[tab] = period
             }
         }
     }
@@ -282,7 +377,11 @@ class HomeViewModel internal constructor(
     fun refresh() {
         refreshJob?.cancel()
         pulseJob?.cancel()
-        topJob?.cancel()
+        topJobs.values.toList().forEach { it.cancel() }
+        topJobs.clear()
+        topLoadedPeriod.clear()
+        recentJob?.cancel()
+        countsJob?.cancel()
         val epoch = profileEpoch
         val generation = ++refreshGeneration
         refreshJob = viewModelScope.launch {
@@ -374,6 +473,11 @@ class HomeViewModel internal constructor(
             if (state.topPeriod != period) return@update state
             state.copy(topArtists = state.topArtists.withResult(result))
         }
+        if (epoch == profileEpoch && content.value.topPeriod == period &&
+            content.value.topArtists.data != null
+        ) {
+            topLoadedPeriod[HomeTopTab.ARTISTS] = period
+        }
         val artists = when (result) {
             is ViewerResult.Success -> result.data.list
             is ViewerResult.Failure -> result.cachedData?.list
@@ -418,6 +522,11 @@ class HomeViewModel internal constructor(
         content.update { state ->
             if (state.topPeriod != period) return@update state
             state.copy(topTracks = state.topTracks.withResult(result))
+        }
+        if (epoch == profileEpoch && content.value.topPeriod == period &&
+            content.value.topTracks.data != null
+        ) {
+            topLoadedPeriod[HomeTopTab.TRACKS] = period
         }
         val tracks = when (result) {
             is ViewerResult.Success -> result.data.list
@@ -477,6 +586,11 @@ class HomeViewModel internal constructor(
         content.update { state ->
             if (state.topPeriod != period) return@update state
             state.copy(topAlbums = state.topAlbums.withResult(result))
+        }
+        if (epoch == profileEpoch && content.value.topPeriod == period &&
+            content.value.topAlbums.data != null
+        ) {
+            topLoadedPeriod[HomeTopTab.ALBUMS] = period
         }
         val albums = when (result) {
             is ViewerResult.Success -> result.data.list

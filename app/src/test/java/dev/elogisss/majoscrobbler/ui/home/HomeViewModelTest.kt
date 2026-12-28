@@ -232,7 +232,7 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun selectingTopPeriodReloadsOnlyTopChartsAndSaves() = runTest {
+    fun selectingTopPeriodReloadsOnlySelectedTabAndLoadsOthersWhenOpened() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         var savedTop = "WEEK"
         val viewModel = createViewModel(
@@ -253,17 +253,62 @@ class HomeViewModelTest {
             listOf("thisweek", "thismonth"),
             gateway.chartArtistQueries.map { it.inRange },
         )
+        assertEquals(listOf("thisweek"), gateway.chartTrackQueries.map { it.inRange })
+        assertEquals(listOf("thisweek"), gateway.chartAlbumQueries.map { it.inRange })
+        assertEquals(1, gateway.pulseQueries.size)
+        assertEquals(1, gateway.scrobbleRequests.size)
+        assertEquals(5, gateway.numScrobbleQueries.size)
+
+        viewModel.selectTopTab(HomeTopTab.TRACKS)
+        advanceUntilIdle()
+
         assertEquals(
             listOf("thisweek", "thismonth"),
             gateway.chartTrackQueries.map { it.inRange },
         )
+        assertEquals(listOf("thisweek"), gateway.chartAlbumQueries.map { it.inRange })
+
+        viewModel.selectTopTab(HomeTopTab.ALBUMS)
+        advanceUntilIdle()
+
         assertEquals(
             listOf("thisweek", "thismonth"),
             gateway.chartAlbumQueries.map { it.inRange },
         )
-        assertEquals(1, gateway.pulseQueries.size)
+        assertEquals(2, gateway.chartArtistQueries.size)
+        assertEquals(2, gateway.chartTrackQueries.size)
+        collector.cancel()
+    }
+
+    @Test
+    fun sectionRetriesDoNotReloadOtherSections() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = createViewModel()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect { }
+        }
+        advanceUntilIdle()
+
+        viewModel.retryPulse()
+        advanceUntilIdle()
+        assertEquals(2, gateway.pulseQueries.size)
+        assertEquals(1, gateway.chartArtistQueries.size)
+        assertEquals(1, gateway.chartTrackQueries.size)
+        assertEquals(1, gateway.chartAlbumQueries.size)
         assertEquals(1, gateway.scrobbleRequests.size)
-        assertEquals(5, gateway.numScrobbleQueries.size)
+
+        viewModel.selectTopTab(HomeTopTab.TRACKS)
+        viewModel.retryTop()
+        advanceUntilIdle()
+        assertEquals(1, gateway.chartArtistQueries.size)
+        assertEquals(2, gateway.chartTrackQueries.size)
+        assertEquals(1, gateway.chartAlbumQueries.size)
+
+        viewModel.retryRecent()
+        advanceUntilIdle()
+        assertEquals(2, gateway.scrobbleRequests.size)
+        assertEquals(2, gateway.pulseQueries.size)
+        assertEquals(2, gateway.chartTrackQueries.size)
         collector.cancel()
     }
 

@@ -58,6 +58,8 @@ import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.contentColor
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
+import dev.elogisss.majoscrobbler.ui.components.expressiveItemModifier
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
@@ -150,7 +152,13 @@ fun InsightsScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         item(key = "top") {
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(expressiveItemModifier())
+                                    .expressiveContentSize(),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
                                 PageHeader(
                                     title = title,
                                     onBack = onBack,
@@ -314,12 +322,16 @@ fun InsightsScreen(
                                 ViewerEmptyState(
                                     title = stringResource(R.string.insights_no_entity_title),
                                     message = stringResource(R.string.insights_no_entity_message),
-                                    modifier = Modifier.padding(top = 14.dp),
+                                    modifier = Modifier
+                                        .then(expressiveItemModifier())
+                                        .padding(top = 14.dp),
                                 )
                             }
 
                             section.loading && section.data == null -> item(key = "loading") {
-                                ViewerLoading(modifier = Modifier.padding(top = 14.dp))
+                                Box(modifier = Modifier.then(expressiveItemModifier())) {
+                                    ViewerLoading(modifier = Modifier.padding(top = 14.dp))
+                                }
                             }
 
                             section.error != null && section.data == null -> item(key = "error") {
@@ -328,7 +340,9 @@ fun InsightsScreen(
                                         ?: dev.elogisss.majoscrobbler.viewer.ViewerError.Network,
                                     onRetry = { startRefresh(false) },
                                     onOpenSettings = onOpenSettings,
-                                    modifier = Modifier.padding(top = 14.dp),
+                                    modifier = Modifier
+                                        .then(expressiveItemModifier())
+                                        .padding(top = 14.dp),
                                 )
                             }
 
@@ -337,14 +351,20 @@ fun InsightsScreen(
                             ) {
                                 ViewerEmptyState(
                                     title = stringResource(R.string.insights_empty_title),
-                                    modifier = Modifier.padding(top = 14.dp),
+                                    modifier = Modifier
+                                        .then(expressiveItemModifier())
+                                        .padding(top = 14.dp),
                                 )
                             }
 
                             rows.isNotEmpty() -> {
                                 item(key = "rows_top_gap") {
                                     Column(
-                                        modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(expressiveItemModifier())
+                                            .expressiveContentSize()
+                                            .padding(top = 14.dp, bottom = 8.dp),
                                     ) {
                                         SectionLabel(
                                             stringResource(
@@ -451,7 +471,9 @@ fun InsightsScreen(
                             }
 
                             section.loading -> item(key = "loading_fallback") {
-                                ViewerLoading(modifier = Modifier.padding(top = 14.dp))
+                                Box(modifier = Modifier.then(expressiveItemModifier())) {
+                                    ViewerLoading(modifier = Modifier.padding(top = 14.dp))
+                                }
                             }
                         }
                     }

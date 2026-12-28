@@ -31,7 +31,7 @@ class SettingsUiStateMappingTest {
             chartEntity = "TRACKS",
             externalImagesEnabled = true,
             metadataFallbackEnabled = true,
-            metadataProvider = "LASTFM",
+            metadataSources = listOf("LASTFM", "DEEZER"),
             scrobbleFraction = 0.8,
             minTrackDurationSeconds = 45,
             ignoreRemotePlayback = false,
@@ -44,7 +44,7 @@ class SettingsUiStateMappingTest {
         assertEquals("TRACKS", mapped.chartEntity)
         assertEquals(true, mapped.externalImagesEnabled)
         assertEquals(true, mapped.metadataFallbackEnabled)
-        assertEquals("LASTFM", mapped.metadataProvider)
+        assertEquals(listOf("LASTFM", "DEEZER"), mapped.metadataSources)
         assertEquals(0.8, mapped.scrobbleFraction, 0.0001)
         assertEquals(45, mapped.minTrackDurationSeconds)
         assertEquals(false, mapped.ignoreRemotePlayback)
@@ -56,7 +56,7 @@ class SettingsUiStateMappingTest {
                 chartEntity = "TRACKS",
                 externalImagesEnabled = true,
                 metadataFallbackEnabled = true,
-                metadataProvider = "LASTFM",
+                metadataSources = listOf("LASTFM", "DEEZER"),
                 scrobbleFraction = 0.8,
                 minTrackDurationSeconds = 45,
                 ignoreRemotePlayback = false,
