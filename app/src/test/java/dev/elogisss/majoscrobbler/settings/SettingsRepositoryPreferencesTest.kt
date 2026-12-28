@@ -82,31 +82,49 @@ class SettingsRepositoryPreferencesTest {
     }
 
     @Test
-    fun metadataSourcesPersistOrderAndSanitize() = runTest {
-        repository.setMetadataFallbackSources(listOf("DEEZER", "SPOTIFY", "DEEZER", "NOPE"))
-        assertEquals(listOf("DEEZER", "SPOTIFY"), repository.metadataFallbackSources.first())
-        assertEquals(listOf("DEEZER", "SPOTIFY"), repository.uiPreferences.first().metadataSources)
+    fun metadataSourcesPersistOrderAndEnabledState() = runTest {
+        repository.setMetadataFallbackEnabled(true)
+        repository.setMetadataSourceOrder(listOf("DEEZER", "SPOTIFY"))
+        repository.setMetadataDisabledSources(setOf("LASTFM", "NOPE"))
 
-        repository.setMetadataFallbackSources(listOf("SPOTIFY", "DEEZER"))
-        assertEquals(listOf("SPOTIFY", "DEEZER"), repository.metadataFallbackSources.first())
+        assertEquals(
+            listOf("DEEZER", "SPOTIFY", "MUSICBRAINZ", "LASTFM"),
+            repository.metadataSourceOrder.first(),
+        )
+        assertEquals(setOf("LASTFM"), repository.metadataDisabledSources.first())
+        val preferences = repository.uiPreferences.first()
+        assertEquals(
+            listOf("DEEZER", "SPOTIFY", "MUSICBRAINZ", "LASTFM"),
+            preferences.metadataSourceOrder,
+        )
+        assertEquals(setOf("LASTFM"), preferences.metadataDisabledSources)
+        assertEquals(
+            true to listOf("DEEZER", "SPOTIFY", "MUSICBRAINZ"),
+            repository.currentMetadataFallbackSelection(),
+        )
 
-        repository.setMetadataFallbackSources(emptyList())
-        assertEquals(emptyList<String>(), repository.metadataFallbackSources.first())
-        repository.setMetadataFallbackSources(MetadataProviderNames)
+        repository.setMetadataSourceOrder(MetadataProviderNames)
+        repository.setMetadataDisabledSources(emptySet())
+        repository.setMetadataFallbackEnabled(false)
     }
 
     @Test
     fun legacySingleMetadataProviderMigratesToOrderedSources() {
         assertEquals(
             listOf("LASTFM", "MUSICBRAINZ", "SPOTIFY", "DEEZER"),
-            parseMetadataSources(null, "LASTFM"),
+            parseMetadataSourceOrder(null, "LASTFM"),
         )
-        assertEquals(MetadataProviderNames, parseMetadataSources(null, null))
-        assertEquals(emptyList<String>(), parseMetadataSources("", "LASTFM"))
+        assertEquals(MetadataProviderNames, parseMetadataSourceOrder(null, null))
         assertEquals(
-            listOf("DEEZER", "MUSICBRAINZ"),
-            parseMetadataSources("DEEZER, MUSICBRAINZ, DEEZER", "LASTFM"),
+            listOf("DEEZER", "MUSICBRAINZ", "LASTFM", "SPOTIFY"),
+            parseMetadataSourceOrder("DEEZER, MUSICBRAINZ, DEEZER", null),
         )
+        assertEquals(
+            setOf("SPOTIFY"),
+            parseMetadataDisabledSources(null, "LASTFM,DEEZER,MUSICBRAINZ", null),
+        )
+        assertEquals(emptySet<String>(), parseMetadataDisabledSources(null, null, null))
+        assertEquals(emptySet<String>(), parseMetadataDisabledSources("", "LASTFM", null))
     }
 
     @Test

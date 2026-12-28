@@ -275,9 +275,12 @@
     <string name="settings_external_images_summary">Al activarlo, tu IP se conecta a terceros para cargar imágenes externas por https.</string>
     <string name="settings_metadata_title">Metadatos</string>
     <string name="settings_metadata_section">Respaldo de metadatos</string>
-    <string name="settings_metadata_help">Si Maloja no devuelve la portada de un álbum, se buscará en la fuente alternativa elegida. Solo se consulta cuando la portada falta y el respaldo está activado.</string>
+    <string name="settings_metadata_help">Si Maloja no devuelve la portada de un álbum, se buscará en las fuentes alternativas activas. Solo se consulta cuando la portada falta y el respaldo está activado.</string>
     <string name="settings_metadata_enable_title">Usar fuentes alternativas</string>
-    <string name="settings_metadata_enable_summary">Busca portadas fuera de Maloja cuando el servidor no tiene una. Tu IP se conecta a la fuente elegida por https.</string>
+    <string name="settings_metadata_enable_summary">Busca portadas fuera de Maloja cuando el servidor no tiene una. Tu IP se conecta a las fuentes activas por https.</string>
+    <string name="settings_metadata_sources_section">Fuentes</string>
+    <string name="settings_metadata_drag_handle">Arrastrar para reordenar</string>
+    <string name="settings_metadata_configure">Configurar %1$s</string>
     <string name="settings_metadata_provider_label">Fuente de respaldo</string>
     <string name="settings_metadata_provider_musicbrainz">MusicBrainz</string>
     <string name="settings_metadata_provider_lastfm">Last.fm</string>

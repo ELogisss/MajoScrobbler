@@ -1,19 +1,20 @@
 package dev.elogisss.majoscrobbler.ui.components
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -36,10 +37,15 @@ fun MetadataProvider.brandLogo(): BrandLogo = when (this) {
     MetadataProvider.DEEZER -> BrandLogo.DEEZER
 }
 
+/**
+ * Logo vectorial monocromo teñido con el color dinámico del tema (nunca con el color de marca
+ * fijo), para que respete el contraste de los esquemas claro/oscuro y el color dinámico.
+ */
 @Composable
 fun BrandLogoImage(
     logo: BrandLogo,
     modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
     contentDescription: String? = null,
 ) {
     val resId = when (logo) {
@@ -49,11 +55,11 @@ fun BrandLogoImage(
         BrandLogo.MUSICBRAINZ -> R.drawable.ic_brand_musicbrainz
         BrandLogo.DEEZER -> R.drawable.ic_brand_deezer
     }
-    Image(
+    Icon(
         painter = painterResource(resId),
         contentDescription = contentDescription,
         modifier = modifier,
-        contentScale = ContentScale.Fit,
+        tint = tint,
     )
 }
 
@@ -68,17 +74,29 @@ fun BrandLogoBadge(
     tone: BadgeTone,
     modifier: Modifier = Modifier,
     logoSize: Dp = 26.dp,
+    enabled: Boolean = true,
     contentDescription: String? = null,
 ) {
+    val container = if (enabled) {
+        tone.containerColor()
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val content = if (enabled) {
+        tone.contentColor()
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Box(
         modifier = modifier
             .size(48.dp)
-            .background(color = tone.containerColor(), shape = shape),
+            .background(color = container, shape = shape),
         contentAlignment = Alignment.Center,
     ) {
         BrandLogoImage(
             logo = logo,
             modifier = Modifier.size(logoSize),
+            tint = content,
             contentDescription = contentDescription,
         )
     }
@@ -99,6 +117,7 @@ fun BrandSectionLabel(
         BrandLogoImage(
             logo = logo,
             modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.primary,
         )
         Text(
             text = text,

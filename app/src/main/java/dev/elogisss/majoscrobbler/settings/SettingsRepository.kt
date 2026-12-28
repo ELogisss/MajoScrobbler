@@ -60,18 +60,43 @@ fun sanitizeMetadataSources(sources: List<String>): List<String> =
         MetadataProviderNames.firstOrNull { it.equals(value.trim(), ignoreCase = true) }
     }.distinct()
 
-/** Migra la preferencia antigua de una sola fuente y usa todas por defecto si no hay ninguna. */
-fun parseMetadataSources(rawSources: String?, legacyProvider: String?): List<String> {
-    if (rawSources != null) {
-        val values = if (rawSources.isBlank()) emptyList() else rawSources.split(',')
-        return sanitizeMetadataSources(values)
+/**
+ * Orden completo de todas las fuentes. Las claves antiguas guardaban solo las activas: se
+ * conserva su orden y se añade el resto al final para no perder posiciones.
+ */
+fun parseMetadataSourceOrder(rawOrder: String?, legacyProvider: String?): List<String> {
+    val parsed = rawOrder
+        ?.takeIf { it.isNotBlank() }
+        ?.split(',')
+        ?.let(::sanitizeMetadataSources)
+        ?.takeIf { it.isNotEmpty() }
+        ?: legacyProvider
+            ?.takeIf { it in MetadataProviderNames }
+            ?.let { listOf(it) }
+            .orEmpty()
+    return (parsed + MetadataProviderNames).distinct()
+}
+
+/** Fuentes que quedan desactivadas; si no hay clave nueva se deduce de la lista antigua. */
+fun parseMetadataDisabledSources(
+    rawDisabled: String?,
+    oldEnabledList: String?,
+    legacyProvider: String?,
+): Set<String> {
+    if (rawDisabled != null) {
+        return if (rawDisabled.isBlank()) {
+            emptySet()
+        } else {
+            rawDisabled.split(',').map { it.trim() }.filter { it in MetadataProviderNames }.toSet()
+        }
     }
-    val legacy = legacyProvider?.takeIf { it in MetadataProviderNames }
-    return if (legacy != null) {
-        listOf(legacy) + MetadataProviderNames.filterNot { it == legacy }
+    if (oldEnabledList == null) return emptySet()
+    val enabled = if (oldEnabledList.isBlank()) {
+        emptySet()
     } else {
-        MetadataProviderNames
+        sanitizeMetadataSources(oldEnabledList.split(',')).toSet()
     }
+    return MetadataProviderNames.filterNot { it in enabled }.toSet()
 }
 
 /** Preferencias de Ajustes que se muestran y actualizan en vivo en una sola emisión. */
@@ -82,7 +107,8 @@ data class SettingsPreferences(
     val chartEntity: String = DEFAULT_CHART_ENTITY,
     val externalImagesEnabled: Boolean = false,
     val metadataFallbackEnabled: Boolean = false,
-    val metadataSources: List<String> = MetadataProviderNames,
+    val metadataSourceOrder: List<String> = MetadataProviderNames,
+    val metadataDisabledSources: Set<String> = emptySet(),
     val scrobbleFraction: Double = DEFAULT_SCROBBLE_FRACTION,
     val minTrackDurationSeconds: Int = DEFAULT_MIN_TRACK_DURATION_SECONDS,
     val ignoreRemotePlayback: Boolean = DEFAULT_IGNORE_REMOTE_PLAYBACK,
@@ -177,10 +203,18 @@ class SettingsRepository(
         prefs[KEY_METADATA_FALLBACK_ENABLED] ?: false
     }
 
-    /** Fuentes activas en orden de prioridad (vacía = ninguna fuente). */
-    val metadataFallbackSources: Flow<List<String>> = appContext.settingsDataStore.data.map { prefs ->
-        parseMetadataSources(
-            rawSources = prefs[KEY_METADATA_SOURCES],
+    /** Orden completo de fuentes (incluidas las desactivadas) y conjunto de desactivadas. */
+    val metadataSourceOrder: Flow<List<String>> = appContext.settingsDataStore.data.map { prefs ->
+        parseMetadataSourceOrder(
+            rawOrder = prefs[KEY_METADATA_SOURCE_ORDER] ?: prefs[KEY_METADATA_SOURCES],
+            legacyProvider = prefs[KEY_METADATA_PROVIDER],
+        )
+    }
+
+    val metadataDisabledSources: Flow<Set<String>> = appContext.settingsDataStore.data.map { prefs ->
+        parseMetadataDisabledSources(
+            rawDisabled = prefs[KEY_METADATA_DISABLED_SOURCES],
+            oldEnabledList = prefs[KEY_METADATA_SOURCES],
             legacyProvider = prefs[KEY_METADATA_PROVIDER],
         )
     }
@@ -207,8 +241,13 @@ class SettingsRepository(
             chartEntity = sanitizeChartEntity(prefs[KEY_CHART_ENTITY]),
             externalImagesEnabled = prefs[KEY_EXTERNAL_IMAGES] ?: false,
             metadataFallbackEnabled = prefs[KEY_METADATA_FALLBACK_ENABLED] ?: false,
-            metadataSources = parseMetadataSources(
-                rawSources = prefs[KEY_METADATA_SOURCES],
+            metadataSourceOrder = parseMetadataSourceOrder(
+                rawOrder = prefs[KEY_METADATA_SOURCE_ORDER] ?: prefs[KEY_METADATA_SOURCES],
+                legacyProvider = prefs[KEY_METADATA_PROVIDER],
+            ),
+            metadataDisabledSources = parseMetadataDisabledSources(
+                rawDisabled = prefs[KEY_METADATA_DISABLED_SOURCES],
+                oldEnabledList = prefs[KEY_METADATA_SOURCES],
                 legacyProvider = prefs[KEY_METADATA_PROVIDER],
             ),
             scrobbleFraction = sanitizeScrobbleFraction(
@@ -239,15 +278,29 @@ class SettingsRepository(
         }
     }
 
-    suspend fun setMetadataFallbackSources(sources: List<String>) {
-        val normalized = sanitizeMetadataSources(sources).joinToString(",")
+    suspend fun setMetadataSourceOrder(sources: List<String>) {
+        val normalized = parseMetadataSourceOrder(sources.joinToString(","), null).joinToString(",")
         appContext.settingsDataStore.edit { prefs ->
-            prefs[KEY_METADATA_SOURCES] = normalized
+            prefs[KEY_METADATA_SOURCE_ORDER] = normalized
         }
     }
 
-    suspend fun currentMetadataFallbackSelection(): Pair<Boolean, List<String>> =
-        metadataFallbackEnabled.first() to metadataFallbackSources.first()
+    suspend fun setMetadataDisabledSources(disabled: Set<String>) {
+        val normalized = disabled
+            .filter { it in MetadataProviderNames }
+            .distinct()
+            .joinToString(",")
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[KEY_METADATA_DISABLED_SOURCES] = normalized
+        }
+    }
+
+    suspend fun currentMetadataFallbackSelection(): Pair<Boolean, List<String>> {
+        val enabled = metadataFallbackEnabled.first()
+        val order = metadataSourceOrder.first()
+        val disabled = metadataDisabledSources.first()
+        return enabled to order.filterNot { it in disabled }
+    }
 
     suspend fun currentMetadataSpotifyClientId(): String = metadataSpotifyClientId.first()
 
@@ -531,6 +584,8 @@ class SettingsRepository(
         val KEY_METADATA_FALLBACK_ENABLED = booleanPreferencesKey("metadata_fallback_enabled")
         val KEY_METADATA_PROVIDER = stringPreferencesKey("metadata_provider")
         val KEY_METADATA_SOURCES = stringPreferencesKey("metadata_sources")
+        val KEY_METADATA_SOURCE_ORDER = stringPreferencesKey("metadata_source_order")
+        val KEY_METADATA_DISABLED_SOURCES = stringPreferencesKey("metadata_disabled_sources")
         val KEY_METADATA_SPOTIFY_CLIENT_ID = stringPreferencesKey("metadata_spotify_client_id")
         val KEY_IGNORE_REMOTE_PLAYBACK = booleanPreferencesKey("ignore_remote_playback")
     }

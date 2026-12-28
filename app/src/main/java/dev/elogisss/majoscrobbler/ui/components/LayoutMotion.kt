@@ -3,6 +3,8 @@ package dev.elogisss.majoscrobbler.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -14,7 +16,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntSize
+import dev.elogisss.majoscrobbler.ui.theme.LocalSpringIntensity
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
+
+/**
+ * Spec espacial del tema ajustada por la intensidad de spring de Apariencia:
+ * 0 % = más amortiguada y suave; 100 % = más rápida y con más rebote.
+ */
+@Composable
+fun <T> expressiveSpatialSpec(): FiniteAnimationSpec<T> {
+    if (!rememberSystemAnimationsEnabled()) return snap()
+    val base = MaterialTheme.motionScheme.defaultSpatialSpec<T>()
+    val intensity = LocalSpringIntensity.current.coerceIn(0f, 1f)
+    return if (base is SpringSpec<T>) {
+        SpringSpec(
+            dampingRatio = (base.dampingRatio * (1.25f - 0.5f * intensity))
+                .coerceAtLeast(0.05f),
+            stiffness = (base.stiffness * (0.85f + 0.45f * intensity)).coerceAtLeast(1f),
+            visibilityThreshold = base.visibilityThreshold,
+        )
+    } else {
+        base
+    }
+}
 
 /**
  * Animación estándar de cambios de tamaño para el contenido de una tarjeta, sección o fila.
@@ -24,13 +48,7 @@ import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 fun Modifier.expressiveContentSize(
     alignment: Alignment = Alignment.TopStart,
 ): Modifier {
-    val animationsEnabled = rememberSystemAnimationsEnabled()
-    val spec = if (animationsEnabled) {
-        MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-    } else {
-        snap()
-    }
-    return animateContentSize(animationSpec = spec, alignment = alignment)
+    return animateContentSize(animationSpec = expressiveSpatialSpec<IntSize>(), alignment = alignment)
 }
 
 /**
@@ -42,7 +60,7 @@ fun LazyItemScope.expressiveItemModifier(): Modifier {
     val motion = MaterialTheme.motionScheme
     return Modifier.animateItem(
         fadeInSpec = motion.defaultEffectsSpec(),
-        placementSpec = motion.defaultSpatialSpec(),
+        placementSpec = expressiveSpatialSpec(),
         fadeOutSpec = motion.defaultEffectsSpec(),
     )
 }
@@ -60,13 +78,13 @@ fun ExpressiveAnimatedVisibility(
     val animationsEnabled = rememberSystemAnimationsEnabled()
     val motion = MaterialTheme.motionScheme
     val enter = if (animationsEnabled) {
-        expandVertically(motion.defaultSpatialSpec()) +
+        expandVertically(expressiveSpatialSpec()) +
             fadeIn(motion.defaultEffectsSpec())
     } else {
         fadeIn(snap())
     }
     val exit = if (animationsEnabled) {
-        shrinkVertically(motion.defaultSpatialSpec()) +
+        shrinkVertically(expressiveSpatialSpec()) +
             fadeOut(motion.defaultEffectsSpec())
     } else {
         fadeOut(snap())

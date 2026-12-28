@@ -43,8 +43,9 @@ Android 13 (API 33) y superior pinta el icono con los colores del fondo de panta
 
 ## Logos de servicios externos
 - Los logos de Maloja, Spotify, Last.fm, MusicBrainz y Deezer se usan solo para identificar esos servicios en Ajustes/onboarding y metadatos (`ui/components/BrandLogos.kt`).
-- Maloja usa el icono oficial del repositorio de Maloja (`ic_brand_maloja.png`); el resto son SVG de Simple Icons convertidos a vector drawable con su color de marca (`ic_brand_spotify.xml`, `ic_brand_lastfm.xml`, `ic_brand_musicbrainz.xml`, `ic_brand_deezer.xml`).
-- No se recolorean, estiran ni usan como logotipo de la app.
+- Todos son vector drawables monocromos (`ic_brand_*.xml`), teñidos con el color dinámico del tema (`MaterialTheme.colorScheme`), nunca con colores de marca fijos.
+- Maloja usa un trazado vectorial derivado del icono oficial del repositorio de Maloja; el resto son SVG de Simple Icons convertidos a vector drawable.
+- No se recolorean con colores fijos, estiran ni usan como logotipo de la app.
 
 ## Pendiente
 - Búsqueda de marcas (no hecha).

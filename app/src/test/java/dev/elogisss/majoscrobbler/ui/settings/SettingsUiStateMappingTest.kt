@@ -31,7 +31,8 @@ class SettingsUiStateMappingTest {
             chartEntity = "TRACKS",
             externalImagesEnabled = true,
             metadataFallbackEnabled = true,
-            metadataSources = listOf("LASTFM", "DEEZER"),
+            metadataSourceOrder = listOf("LASTFM", "DEEZER", "MUSICBRAINZ", "SPOTIFY"),
+            metadataDisabledSources = setOf("SPOTIFY"),
             scrobbleFraction = 0.8,
             minTrackDurationSeconds = 45,
             ignoreRemotePlayback = false,
@@ -44,7 +45,11 @@ class SettingsUiStateMappingTest {
         assertEquals("TRACKS", mapped.chartEntity)
         assertEquals(true, mapped.externalImagesEnabled)
         assertEquals(true, mapped.metadataFallbackEnabled)
-        assertEquals(listOf("LASTFM", "DEEZER"), mapped.metadataSources)
+        assertEquals(
+            listOf("LASTFM", "DEEZER", "MUSICBRAINZ", "SPOTIFY"),
+            mapped.metadataSourceOrder,
+        )
+        assertEquals(setOf("SPOTIFY"), mapped.metadataDisabledSources)
         assertEquals(0.8, mapped.scrobbleFraction, 0.0001)
         assertEquals(45, mapped.minTrackDurationSeconds)
         assertEquals(false, mapped.ignoreRemotePlayback)
@@ -56,7 +61,8 @@ class SettingsUiStateMappingTest {
                 chartEntity = "TRACKS",
                 externalImagesEnabled = true,
                 metadataFallbackEnabled = true,
-                metadataSources = listOf("LASTFM", "DEEZER"),
+                metadataSourceOrder = listOf("LASTFM", "DEEZER", "MUSICBRAINZ", "SPOTIFY"),
+                metadataDisabledSources = setOf("SPOTIFY"),
                 scrobbleFraction = 0.8,
                 minTrackDurationSeconds = 45,
                 ignoreRemotePlayback = false,
