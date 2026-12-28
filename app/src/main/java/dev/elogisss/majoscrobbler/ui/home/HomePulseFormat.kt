@@ -1,7 +1,10 @@
 package dev.elogisss.majoscrobbler.ui.home
 
 import dev.elogisss.majoscrobbler.maloja.RangeInfo
+import dev.elogisss.majoscrobbler.viewer.HistoryPeriod
+import dev.elogisss.majoscrobbler.viewer.HistoryRange
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -34,4 +37,43 @@ fun formatPulseRangeLabel(
     return runCatching {
         DateTimeFormatter.ofPattern(pattern, locale).format(from)
     }.getOrDefault(range.description)
+}
+
+/**
+ * Convierte la fila de Pulse en el mismo rango que entiende Historial para abrir los scrobbles
+ * de ese día, semana, mes o año.
+ */
+fun pulsePointHistoryRange(
+    range: RangeInfo,
+    period: HomePulsePeriod,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): HistoryRange? {
+    val date = if (range.fromStamp > 0L) {
+        Instant.ofEpochSecond(range.fromStamp).atZone(zoneId).toLocalDate()
+    } else {
+        parsePulseFromString(range.fromString)
+    } ?: return null
+    return when (period) {
+        HomePulsePeriod.DAY -> HistoryRange(HistoryPeriod.DAY, date)
+        HomePulsePeriod.WEEK -> HistoryRange(HistoryPeriod.WEEK, date)
+        HomePulsePeriod.MONTH -> HistoryRange(HistoryPeriod.MONTH, date.withDayOfMonth(1))
+        HomePulsePeriod.YEAR -> HistoryRange(HistoryPeriod.YEAR, date.withDayOfYear(1))
+    }
+}
+
+private fun parsePulseFromString(fromString: String): LocalDate? {
+    val parts = fromString.trim().split('/').filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return null
+    val year = parts[0].toIntOrNull() ?: return null
+    return when (parts.size) {
+        1 -> runCatching { LocalDate.of(year, 1, 1) }.getOrNull()
+        2 -> runCatching {
+            val month = parts[1].toIntOrNull() ?: return null
+            LocalDate.of(year, month, 1)
+        }.getOrNull()
+        3 -> runCatching {
+            LocalDate.of(year, parts[1].toInt(), parts[2].toInt())
+        }.getOrNull()
+        else -> null
+    }
 }

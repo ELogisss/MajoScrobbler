@@ -50,6 +50,10 @@ data class MetadataFallbackConfig(
     val lastfmApiKey: String = "",
     val spotifyClientId: String = "",
     val spotifyClientSecret: String = "",
+    /** La fuente Maloja (servidor) está activa en la lista de prioridades. */
+    val malojaEnabled: Boolean = true,
+    /** Maloja se consulta antes que las fuentes externas. */
+    val malojaFirst: Boolean = true,
 )
 
 /** Resuelve portadas alternativas cuando Maloja no tiene imagen para una entidad. */
@@ -59,6 +63,12 @@ interface MetadataFallbackRepository {
         albumTitle: String,
         forceRefresh: Boolean = false,
     ): ImageResolution.Url?
+
+    /** Si Maloja está habilitada como fuente de portadas. */
+    suspend fun malojaImageEnabled(): Boolean = true
+
+    /** Si las fuentes externas activas van antes que Maloja. */
+    suspend fun externalSourcesBeforeMaloja(): Boolean = false
 }
 
 /**
@@ -107,6 +117,13 @@ class RemoteMetadataFallbackRepository(
             resolveWithProvider(provider, config, artist, title, forceRefresh)?.let { return it }
         }
         return null
+    }
+
+    override suspend fun malojaImageEnabled(): Boolean = configProvider().malojaEnabled
+
+    override suspend fun externalSourcesBeforeMaloja(): Boolean {
+        val config = configProvider()
+        return config.enabled && !config.malojaFirst
     }
 
     private fun providerHasCredentials(

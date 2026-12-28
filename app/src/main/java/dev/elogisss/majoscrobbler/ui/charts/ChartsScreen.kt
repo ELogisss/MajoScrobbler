@@ -284,6 +284,7 @@ fun ChartsScreen(
                                 searchSection = state.searchSection,
                                 placeholder = stringResource(R.string.charts_filter_placeholder),
                                 includeTrackSuggestions = false,
+                                showSuggestions = false,
                                 onRetry = { viewModel.onSearchQueryChange(state.searchQuery) },
                             )
 
@@ -316,9 +317,10 @@ fun ChartsScreen(
                             }
                         }
 
-                        section.data != null && state.allRows.isEmpty() && !section.loading -> item(
+                        section.data != null && state.matchingRows.isEmpty() && !section.loading -> item(
                             key = "empty",
                         ) {
+                            val hasRows = state.allRows.isNotEmpty()
                             TonalCard(
                                 modifier = Modifier
                                     .then(expressiveItemModifier())
@@ -331,14 +333,26 @@ fun ChartsScreen(
                                 ) {
                                     BrandMark(size = 64.dp)
                                     ViewerEmptyState(
-                                        title = stringResource(R.string.charts_empty_title),
-                                        message = stringResource(R.string.charts_empty_message),
+                                        title = stringResource(
+                                            if (hasRows) {
+                                                R.string.charts_filter_empty_title
+                                            } else {
+                                                R.string.charts_empty_title
+                                            },
+                                        ),
+                                        message = stringResource(
+                                            if (hasRows) {
+                                                R.string.charts_filter_empty_message
+                                            } else {
+                                                R.string.charts_empty_message
+                                            },
+                                        ),
                                     )
                                 }
                             }
                         }
 
-                        state.allRows.isNotEmpty() -> {
+                        state.matchingRows.isNotEmpty() -> {
                             item(key = "results_header") {
                                 Column(
                                     modifier = Modifier
@@ -356,7 +370,7 @@ fun ChartsScreen(
                                         text = stringResource(
                                             R.string.charts_showing,
                                             visibleRows.size,
-                                            state.allRows.size,
+                                            state.matchingRows.size,
                                         ),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

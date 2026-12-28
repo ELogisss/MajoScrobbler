@@ -38,6 +38,11 @@ val MetadataProviderNames: List<String> = listOf(
     "DEEZER",
 )
 
+const val METADATA_SOURCE_MALOJA: String = "MALOJA"
+
+/** Todas las fuentes ordenables: Maloja como fuente propia más los proveedores externos. */
+val MetadataSourceNames: List<String> = listOf(METADATA_SOURCE_MALOJA) + MetadataProviderNames
+
 /** Limita la fracción mínima reproducida al rango válido del tracker. */
 fun sanitizeScrobbleFraction(value: Double): Double =
     if (value.isFinite()) value.coerceIn(0.05, 1.0) else DEFAULT_SCROBBLE_FRACTION
@@ -61,20 +66,29 @@ fun sanitizeMetadataSources(sources: List<String>): List<String> =
     }.distinct()
 
 /**
- * Orden completo de todas las fuentes. Las claves antiguas guardaban solo las activas: se
- * conserva su orden y se añade el resto al final para no perder posiciones.
+ * Orden completo de todas las fuentes, incluida Maloja. Las claves antiguas guardaban solo las
+ * activas (externas): se conserva su orden y Maloja queda delante por defecto para no alterar el
+ * comportamiento anterior; el resto se añade al final para no perder posiciones.
  */
 fun parseMetadataSourceOrder(rawOrder: String?, legacyProvider: String?): List<String> {
     val parsed = rawOrder
         ?.takeIf { it.isNotBlank() }
         ?.split(',')
-        ?.let(::sanitizeMetadataSources)
+        ?.mapNotNull { value ->
+            MetadataSourceNames.firstOrNull { it.equals(value.trim(), ignoreCase = true) }
+        }
+        ?.distinct()
         ?.takeIf { it.isNotEmpty() }
         ?: legacyProvider
             ?.takeIf { it in MetadataProviderNames }
             ?.let { listOf(it) }
             .orEmpty()
-    return (parsed + MetadataProviderNames).distinct()
+    val withMaloja = if (METADATA_SOURCE_MALOJA in parsed) {
+        parsed
+    } else {
+        listOf(METADATA_SOURCE_MALOJA) + parsed
+    }
+    return (withMaloja + MetadataSourceNames).distinct()
 }
 
 /** Fuentes que quedan desactivadas; si no hay clave nueva se deduce de la lista antigua. */
@@ -87,7 +101,10 @@ fun parseMetadataDisabledSources(
         return if (rawDisabled.isBlank()) {
             emptySet()
         } else {
-            rawDisabled.split(',').map { it.trim() }.filter { it in MetadataProviderNames }.toSet()
+            rawDisabled.split(',')
+                .map { it.trim() }
+                .filter { it in MetadataSourceNames }
+                .toSet()
         }
     }
     if (oldEnabledList == null) return emptySet()
@@ -107,7 +124,7 @@ data class SettingsPreferences(
     val chartEntity: String = DEFAULT_CHART_ENTITY,
     val externalImagesEnabled: Boolean = false,
     val metadataFallbackEnabled: Boolean = false,
-    val metadataSourceOrder: List<String> = MetadataProviderNames,
+    val metadataSourceOrder: List<String> = MetadataSourceNames,
     val metadataDisabledSources: Set<String> = emptySet(),
     val scrobbleFraction: Double = DEFAULT_SCROBBLE_FRACTION,
     val minTrackDurationSeconds: Int = DEFAULT_MIN_TRACK_DURATION_SECONDS,
@@ -287,7 +304,7 @@ class SettingsRepository(
 
     suspend fun setMetadataDisabledSources(disabled: Set<String>) {
         val normalized = disabled
-            .filter { it in MetadataProviderNames }
+            .filter { it in MetadataSourceNames }
             .distinct()
             .joinToString(",")
         appContext.settingsDataStore.edit { prefs ->
@@ -299,7 +316,24 @@ class SettingsRepository(
         val enabled = metadataFallbackEnabled.first()
         val order = metadataSourceOrder.first()
         val disabled = metadataDisabledSources.first()
-        return enabled to order.filterNot { it in disabled }
+        return enabled to order.filterNot { it in disabled || it == METADATA_SOURCE_MALOJA }
+    }
+
+    suspend fun currentMetadataMalojaEnabled(): Boolean {
+        val order = metadataSourceOrder.first()
+        val disabled = metadataDisabledSources.first()
+        return METADATA_SOURCE_MALOJA in order && METADATA_SOURCE_MALOJA !in disabled
+    }
+
+    /** Si Maloja está activa y comparte prioridad antes que cualquier fuente externa activa. */
+    suspend fun currentMetadataMalojaFirst(): Boolean {
+        val order = metadataSourceOrder.first()
+        val disabled = metadataDisabledSources.first()
+        val enabledOrder = order.filterNot { it in disabled }
+        val malojaIndex = enabledOrder.indexOf(METADATA_SOURCE_MALOJA)
+        if (malojaIndex < 0) return false
+        val firstExternal = enabledOrder.indexOfFirst { it in MetadataProviderNames }
+        return firstExternal < 0 || malojaIndex < firstExternal
     }
 
     suspend fun currentMetadataSpotifyClientId(): String = metadataSpotifyClientId.first()

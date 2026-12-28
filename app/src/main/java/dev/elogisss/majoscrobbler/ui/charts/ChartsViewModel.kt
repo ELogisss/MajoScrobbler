@@ -20,6 +20,7 @@ import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
 import dev.elogisss.majoscrobbler.viewer.ClientPagination
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
+import dev.elogisss.majoscrobbler.viewer.ViewerImageRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerResult
 import dev.elogisss.majoscrobbler.viewer.toRow
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class ChartsUiState(
     val entity: ChartEntity = ChartEntity.ARTISTS,
@@ -55,11 +57,29 @@ data class ChartsUiState(
     val searchSection: ViewerSection<SearchResponse>? = null,
 ) {
     val allRows: List<ChartRow> get() = section.data.orEmpty()
+    val matchingRows: List<ChartRow>
+        get() = allRows.filter { it.matchesChartQuery(searchQuery) }
     val visibleCount: Int
         get() = ClientPagination.visibleCount(pageIndex, ClientPagination.DEFAULT_PAGE_SIZE)
     val visibleRows: List<ChartRow>
-        get() = allRows.take(visibleCount)
-    val hasMore: Boolean get() = allRows.size > visibleCount
+        get() = matchingRows.take(visibleCount)
+    val hasMore: Boolean get() = matchingRows.size > visibleCount
+}
+
+/** Filtro local de la tabla: todas las palabras escritas deben aparecer en la fila. */
+internal fun ChartRow.matchesChartQuery(query: String): Boolean {
+    val tokens = query.trim().lowercase()
+        .split(Regex("\\s+"))
+        .filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return true
+    val haystack = buildList {
+        add(title)
+        subtitle?.let(::add)
+        addAll(artists)
+        addAll(albumArtists)
+        albumTitle?.let(::add)
+    }.joinToString("\n").lowercase()
+    return tokens.all { it in haystack }
 }
 
 class ChartsViewModel internal constructor(
@@ -175,31 +195,15 @@ class ChartsViewModel internal constructor(
     }
 
     fun onSearchQueryChange(value: String) {
-        searchJob?.cancel()
-        val trimmed = value.trim()
-        val epoch = ++searchEpoch
-        if (trimmed.isEmpty()) {
-            _uiState.update { it.copy(searchQuery = value, searchSection = null) }
-            return
-        }
+        cancelSearchJob()
+        val state = _uiState.value
+        if (state.searchQuery == value && state.searchSection == null) return
         _uiState.update {
-            it.copy(searchQuery = value, searchSection = ViewerSection(loading = true))
-        }
-        searchJob = viewModelScope.launch {
-            delay(SEARCH_DEBOUNCE_MS)
-            if (epoch != searchEpoch) return@launch
-            val result = try {
-                search(trimmed, SEARCH_SUGGESTIONS_MAX)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                ViewerResult.Failure(dev.elogisss.majoscrobbler.viewer.ViewerError.Network)
-            }
-            if (epoch != searchEpoch) return@launch
-            _uiState.update { state ->
-                val section = state.searchSection ?: ViewerSection(loading = true)
-                state.copy(searchSection = section.withResult(result))
-            }
+            it.copy(
+                searchQuery = value,
+                searchSection = null,
+                pageIndex = 0,
+            )
         }
     }
 
@@ -348,10 +352,7 @@ class ChartsViewModel internal constructor(
     fun requestImage(row: ChartRow, forceMetadataRefresh: Boolean = false) {
         val id = row.entityId?.takeIf { it > 0L } ?: return
         val existing = _uiState.value.images[id]
-        if (existing is ImageResolution.Url ||
-            existing is ImageResolution.Error ||
-            imageJobs.containsKey(id)
-        ) {
+        if (existing is ImageResolution.Url || imageJobs.containsKey(id)) {
             return
         }
         val entity = _uiState.value.entity
@@ -362,23 +363,13 @@ class ChartsViewModel internal constructor(
             try {
                 imageSemaphore.withPermit {
                     if (epoch != profileEpoch || _uiState.value.entity != entity) return@withPermit
-                    var resolution = loadImage(type, id)
-                    if (resolution !is ImageResolution.Url) {
-                        val albumArtists = row.albumArtists.ifEmpty { row.artists }
-                        val albumTitle = row.albumTitle
-                        if (albumArtists.isNotEmpty() && !albumTitle.isNullOrBlank()) {
-                            val fallback = loadAlbumImage(albumArtists, albumTitle)
-                            if (fallback is ImageResolution.Url) {
-                                resolution = fallback
-                            } else {
-                                metadataFallback?.resolveAlbumImage(
-                                    albumArtists,
-                                    albumTitle,
-                                    forceRefresh = forceMetadataRefresh,
-                                )?.let { resolution = it }
-                            }
-                        }
-                    }
+                    val resolution = resolveRowImage(
+                        row = row,
+                        entity = entity,
+                        type = type,
+                        id = id,
+                        forceMetadataRefresh = forceMetadataRefresh,
+                    )
                     if (epoch == profileEpoch && _uiState.value.entity == entity) {
                         _uiState.update { it.copy(images = it.images + (id to resolution)) }
                     }
@@ -389,6 +380,93 @@ class ChartsViewModel internal constructor(
         }
         imageJobs[id] = job
         job.start()
+    }
+
+    /**
+     * Resuelve la portada de una fila:
+     * - Canciones: reutiliza primero la portada del álbum (la misma que carga el detalle y que
+     *   queda cacheada por id de álbum) y solo después intenta la imagen propia del track.
+     * - Álbumes: imagen de Maloja y, si falta, su detalle de álbum o las fuentes alternativas.
+     * - Artistas: su imagen de Maloja.
+     */
+    private suspend fun resolveRowImage(
+        row: ChartRow,
+        entity: ChartEntity,
+        type: ImageType,
+        id: Long,
+        forceMetadataRefresh: Boolean,
+    ): ImageResolution {
+        val albumArtists = row.albumArtists.ifEmpty { row.artists }
+        val albumTitle = row.albumTitle
+
+        suspend fun albumCover(): ImageResolution? {
+            val title = albumTitle?.takeIf { it.isNotBlank() } ?: return null
+            if (albumArtists.isEmpty()) return null
+            return withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                loadAlbumImage(albumArtists, title)
+            }
+        }
+
+        suspend fun metadataCover(): ImageResolution? {
+            val title = albumTitle?.takeIf { it.isNotBlank() } ?: return null
+            if (albumArtists.isEmpty()) return null
+            return withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                metadataFallback?.resolveAlbumImage(
+                    albumArtists,
+                    title,
+                    forceRefresh = forceMetadataRefresh,
+                )
+            }
+        }
+
+        suspend fun ownImage(): ImageResolution =
+            withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                loadImage(type, id)
+            } ?: ImageResolution.Error
+
+        val malojaEnabled = metadataFallback?.malojaImageEnabled() ?: true
+        val externalFirst = metadataFallback?.externalSourcesBeforeMaloja() ?: false
+
+        if (entity == ChartEntity.TRACKS) {
+            if (!externalFirst) {
+                if (malojaEnabled) {
+                    albumCover()?.takeIf { it is ImageResolution.Url }?.let { return it }
+                    val own = ownImage()
+                    if (own is ImageResolution.Url) return own
+                    metadataCover()?.takeIf { it is ImageResolution.Url }?.let { return it }
+                    return own
+                }
+                metadataCover()?.takeIf { it is ImageResolution.Url }?.let { return it }
+                return ImageResolution.Placeholder
+            }
+            metadataCover()?.takeIf { it is ImageResolution.Url }?.let { return it }
+            if (malojaEnabled) {
+                albumCover()?.takeIf { it is ImageResolution.Url }?.let { return it }
+                val own = ownImage()
+                if (own is ImageResolution.Url) return own
+                return own
+            }
+            return ImageResolution.Placeholder
+        }
+
+        if (!externalFirst) {
+            var own: ImageResolution = ImageResolution.Placeholder
+            if (malojaEnabled) {
+                own = ownImage()
+                if (own is ImageResolution.Url) return own
+                albumCover()?.takeIf { it is ImageResolution.Url }?.let { return it }
+            }
+            metadataCover()?.takeIf { it is ImageResolution.Url }?.let { return it }
+            return own
+        }
+        metadataCover()?.takeIf { it is ImageResolution.Url }?.let { return it }
+        if (malojaEnabled) {
+            val own = ownImage()
+            if (own is ImageResolution.Url) return own
+            albumCover()?.takeIf { it is ImageResolution.Url }?.let { return it }
+            return own
+        }
+        return ImageResolution.Placeholder
     }
 
     /** Reintenta una imagen en estado de error (o atascada) desde su fila. */

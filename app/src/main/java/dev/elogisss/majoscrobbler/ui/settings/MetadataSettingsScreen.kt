@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.metadata.MetadataProvider
+import dev.elogisss.majoscrobbler.settings.METADATA_SOURCE_MALOJA
 import dev.elogisss.majoscrobbler.ui.components.BrandLogo
 import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
 import dev.elogisss.majoscrobbler.ui.components.BrandSectionLabel
@@ -107,7 +108,11 @@ internal fun metadataFallbackSummary(state: SettingsUiState): String {
     if (enabled.isEmpty()) return stringResource(R.string.settings_metadata_status_no_sources)
     val names = mutableListOf<String>()
     enabled.forEach { storage ->
-        names += metadataProviderLabel(MetadataProvider.fromStorage(storage))
+        names += if (storage == METADATA_SOURCE_MALOJA) {
+            stringResource(R.string.settings_metadata_primary_source_title)
+        } else {
+            metadataProviderLabel(MetadataProvider.fromStorage(storage))
+        }
     }
     return stringResource(
         R.string.settings_metadata_status_active_sources,
@@ -120,6 +125,9 @@ private fun metadataRowHeight(provider: MetadataProvider?, fontScale: Float): Dp
     return base * fontScale.coerceAtLeast(1f)
 }
 
+private fun metadataProviderForStorage(storage: String): MetadataProvider? =
+    if (storage == METADATA_SOURCE_MALOJA) null else MetadataProvider.fromStorage(storage)
+
 @Composable
 internal fun MetadataSettingsContent(
     state: SettingsUiState,
@@ -128,22 +136,19 @@ internal fun MetadataSettingsContent(
 ) {
     SectionLabel(stringResource(R.string.settings_metadata_section))
     SettingsInfoCard(text = stringResource(R.string.settings_metadata_help))
-    TonalCard {
-        ListGroup(
-            entries = listOf(
-                ListGroupEntry(
-                    icon = Icons.Filled.Settings,
-                    title = stringResource(R.string.settings_metadata_enable_title),
-                    summary = stringResource(R.string.settings_metadata_enable_summary),
-                    badgeShape = badgeShapeFor(0),
-                    tone = badgeToneFor(0),
-                    switchChecked = state.metadataFallbackEnabled,
-                    onSwitchChange = viewModel::setMetadataFallbackEnabled,
-                ),
+    ListGroup(
+        entries = listOf(
+            ListGroupEntry(
+                icon = Icons.Filled.Settings,
+                title = stringResource(R.string.settings_metadata_enable_title),
+                badgeShape = badgeShapeFor(0),
+                tone = badgeToneFor(0),
+                switchChecked = state.metadataFallbackEnabled,
+                onSwitchChange = viewModel::setMetadataFallbackEnabled,
             ),
-            firstTone = 1,
-        )
-    }
+        ),
+        firstTone = 1,
+    )
 
     ExpressiveAnimatedVisibility(visible = state.metadataFallbackEnabled) {
         Column(
@@ -170,14 +175,12 @@ private fun DraggableMetadataSourcesList(
     val density = LocalDensity.current
     val fontScale = density.fontScale
     val rowHeights = state.metadataSourceOrder.map { storage ->
-        metadataRowHeight(MetadataProvider.fromStorage(storage), fontScale)
+        metadataRowHeight(metadataProviderForStorage(storage), fontScale)
     }
-    val malojaHeight = metadataRowHeight(null, fontScale)
     val spacing = 2.dp
-    val totalRows = state.metadataSourceOrder.size + 1
-    val listHeight = malojaHeight +
-        rowHeights.fold(0.dp) { total, height -> total + height } +
-        spacing * (totalRows - 1)
+    val totalRows = rowHeights.size
+    val listHeight = rowHeights.fold(0.dp) { total, height -> total + height } +
+        spacing * (totalRows - 1).coerceAtLeast(0)
     var draggingStorage by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
@@ -187,28 +190,26 @@ private fun DraggableMetadataSourcesList(
         verticalArrangement = Arrangement.spacedBy(spacing),
         userScrollEnabled = false,
     ) {
-        item(key = "maloja_primary") {
-            MalojaPrimaryRow(
-                rowHeight = malojaHeight,
-                shape = listGroupShape(index = 0, count = totalRows),
-                modifier = Modifier.then(expressiveItemModifier()),
-            )
-        }
         itemsIndexed(
             items = state.metadataSourceOrder,
             key = { _, storage -> storage },
         ) { index, storage ->
-            val provider = MetadataProvider.fromStorage(storage)
+            val provider = metadataProviderForStorage(storage)
             val rowHeight = rowHeights[index]
             val rowHeightPx = with(density) { rowHeight.toPx() }
             val enabled = storage !in state.metadataDisabledSources
+            val status = if (provider == null) {
+                stringResource(R.string.settings_metadata_source_ready)
+            } else {
+                metadataSourceStatus(provider, state)
+            }
             MetadataSourceRow(
+                storage = storage,
                 provider = provider,
-                index = index + 1,
+                index = index,
                 count = totalRows,
-                priority = index + 1,
                 enabled = enabled,
-                status = metadataSourceStatus(provider, state),
+                status = status,
                 rowHeight = rowHeight,
                 rowHeightPx = rowHeightPx,
                 dragging = draggingStorage == storage,
@@ -216,62 +217,16 @@ private fun DraggableMetadataSourcesList(
                     draggingStorage = if (dragging) storage else null
                 },
                 onToggle = { checked ->
-                    viewModel.setMetadataSourceEnabled(provider, checked)
+                    viewModel.setMetadataSourceEnabled(storage, checked)
                 },
-                onOpenConfig = if (metadataProviderRequiresConfig(provider)) {
+                onOpenConfig = if (provider != null && metadataProviderRequiresConfig(provider)) {
                     { onOpenConfig(provider) }
                 } else {
                     null
                 },
-                onMove = { offset -> viewModel.moveMetadataSource(provider, offset) },
+                onMove = { offset -> viewModel.moveMetadataSource(storage, offset) },
                 modifier = Modifier.then(expressiveItemModifier()),
             )
-        }
-    }
-}
-
-@Composable
-private fun MalojaPrimaryRow(
-    rowHeight: Dp,
-    shape: androidx.compose.ui.graphics.Shape,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(rowHeight),
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            BrandLogoBadge(
-                logo = BrandLogo.MALOJA,
-                shape = badgeShapeFor(0),
-                tone = badgeToneFor(0),
-                logoSize = 30.dp,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.settings_metadata_primary_source_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(R.string.settings_metadata_primary_source_summary),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
@@ -279,10 +234,10 @@ private fun MalojaPrimaryRow(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MetadataSourceRow(
-    provider: MetadataProvider,
+    storage: String,
+    provider: MetadataProvider?,
     index: Int,
     count: Int,
-    priority: Int,
     enabled: Boolean,
     status: String,
     rowHeight: Dp,
@@ -304,10 +259,14 @@ private fun MetadataSourceRow(
         animationSpec = expressiveSpatialSpec(),
         label = "metadataSourceScale",
     )
-    var dragAccum by remember(provider.storageName) { mutableFloatStateOf(0f) }
+    var dragAccum by remember(storage) { mutableFloatStateOf(0f) }
     val haptics = rememberAppHaptics()
     val handleInteraction = remember { MutableInteractionSource() }
-    val title = metadataProviderLabel(provider)
+    val title = if (provider == null) {
+        stringResource(R.string.settings_metadata_primary_source_title)
+    } else {
+        metadataProviderLabel(provider)
+    }
 
     Surface(
         modifier = modifier
@@ -329,51 +288,41 @@ private fun MetadataSourceRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             BrandLogoBadge(
-                logo = provider.brandLogo(),
+                logo = provider?.brandLogo() ?: BrandLogo.MALOJA,
                 shape = badgeShapeFor(index),
                 tone = badgeToneFor(index),
                 enabled = enabled,
             )
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = content,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (onOpenConfig != null) {
-                        IconButton(
-                            onClick = onOpenConfig,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Settings,
-                                contentDescription = stringResource(
-                                    R.string.settings_metadata_configure,
-                                    title,
-                                ),
-                                tint = if (enabled) scheme.onSurfaceVariant else secondary,
-                            )
-                        }
-                    }
-                }
                 Text(
-                    text = stringResource(
-                        R.string.settings_metadata_priority_rank,
-                        priority,
-                        status,
-                    ),
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = status,
                     style = MaterialTheme.typography.bodyMedium,
                     color = secondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (onOpenConfig != null) {
+                IconButton(
+                    onClick = onOpenConfig,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = stringResource(
+                            R.string.settings_metadata_configure,
+                            title,
+                        ),
+                        tint = if (enabled) scheme.onSurfaceVariant else secondary,
+                    )
+                }
             }
             Switch(
                 checked = enabled,
@@ -390,7 +339,7 @@ private fun MetadataSourceRow(
                         indication = null,
                         onClick = {},
                     )
-                    .pointerInput(provider.storageName, rowHeightPx) {
+                    .pointerInput(storage, rowHeightPx) {
                         detectDragGestures(
                             onDragStart = {
                                 dragAccum = 0f

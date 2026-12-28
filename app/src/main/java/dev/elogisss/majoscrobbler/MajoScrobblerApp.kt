@@ -205,6 +205,7 @@ class AppContainer(context: Context) {
         gatewayProvider = { viewerGatewayProvider.currentGateway() },
         baseUrlProvider = { settingsRepository.currentServerUrl().trim().trimEnd('/') },
         externalImagesEnabledProvider = { settingsRepository.loadExternalImagesEnabled() },
+        malojaEnabledProvider = { settingsRepository.currentMetadataMalojaEnabled() },
     )
     val metadataFallbackRepository = RemoteMetadataFallbackRepository(
         // Cliente limpio sin cabeceras del servidor, cookies ni redirecciones.
@@ -221,6 +222,8 @@ class AppContainer(context: Context) {
                 spotifyClientSecret = withContext(Dispatchers.IO) {
                     settingsRepository.loadSpotifyClientSecret()
                 }.orEmpty(),
+                malojaEnabled = settingsRepository.currentMetadataMalojaEnabled(),
+                malojaFirst = settingsRepository.currentMetadataMalojaFirst(),
             )
         },
     )

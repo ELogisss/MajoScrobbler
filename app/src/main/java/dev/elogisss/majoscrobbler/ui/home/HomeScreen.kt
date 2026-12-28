@@ -371,6 +371,10 @@ fun HomeScreen(
                     ) { pulse ->
                         PulseCard(
                             points = pulse.list.takeLast(HomePulsePeriod.PULSE_PERIODS),
+                            period = state.pulsePeriod,
+                            onOpenHistory = { range ->
+                                onOpenHistory(HistoryFilterRequest(range = range))
+                            },
                         )
                     }
 
@@ -691,6 +695,8 @@ internal fun ScrobbleCountsCard(
 @Composable
 private fun PulseCard(
     points: List<PulsePoint>,
+    period: HomePulsePeriod,
+    onOpenHistory: (HistoryRange) -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val tertiary = MaterialTheme.colorScheme.tertiary
@@ -710,16 +716,11 @@ private fun PulseCard(
     val labels = remember(points, appLocale) {
         points.map { point -> formatPulseRangeLabel(point.range, appLocale) }
     }
-    val summary = points.zip(labels).joinToString(", ") { (point, label) ->
-        "$label: ${point.scrobbles}"
-    }
 
     TonalCard {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics(mergeDescendants = true) { contentDescription = summary },
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             points.forEachIndexed { index, point ->
                 val totalFraction = (point.scrobbles.toFloat() / maxValue.toFloat())
@@ -729,6 +730,9 @@ private fun PulseCard(
                         .coerceIn(0f, totalFraction)
                 } else {
                     0f
+                }
+                val targetRange = remember(point.range, period) {
+                    pulsePointHistoryRange(point.range, period)
                 }
                 PulseRow(
                     label = labels[index],
@@ -740,6 +744,7 @@ private fun PulseCard(
                     tertiary = tertiary,
                     track = track,
                     countColor = countColor,
+                    onClick = targetRange?.let { range -> { onOpenHistory(range) } },
                 )
             }
         }
@@ -758,14 +763,25 @@ private fun PulseRow(
     tertiary: Color,
     track: Color,
     countColor: Color,
+    onClick: (() -> Unit)?,
 ) {
     val wavelength = WavyProgressIndicatorDefaults.LinearDeterminateWavelength
-    Row(
+    Surface(
+        onClick = { onClick?.invoke() },
+        enabled = onClick != null,
+        shape = MaterialTheme.shapes.medium,
+        color = Color.Transparent,
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -808,6 +824,7 @@ private fun PulseRow(
             maxLines = 1,
             modifier = Modifier.widthIn(min = 40.dp),
         )
+        }
     }
 }
 

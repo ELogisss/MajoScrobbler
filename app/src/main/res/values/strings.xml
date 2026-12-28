@@ -443,6 +443,8 @@
     <string name="charts_showing">Mostrando %1$d de %2$d</string>
     <string name="charts_empty_title">Sin datos en este periodo</string>
     <string name="charts_empty_message">Prueba con otro periodo o entidad.</string>
+    <string name="charts_filter_empty_title">Sin resultados</string>
+    <string name="charts_filter_empty_message">Ningún resultado coincide con la búsqueda.</string>
     <string name="charts_combined">Agrupados</string>
     <string name="charts_separate">Separados</string>
     <string name="charts_artist_grouping_help">Agrupados cuenta cada colaboración como un solo artista; Separados suma los scrobbles de cada artista por su cuenta.</string>

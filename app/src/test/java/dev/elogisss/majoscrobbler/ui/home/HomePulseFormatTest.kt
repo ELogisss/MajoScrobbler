@@ -6,6 +6,7 @@ import java.time.LocalTime
 import java.time.ZoneOffset
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HomePulseFormatTest {
@@ -13,6 +14,35 @@ class HomePulseFormatTest {
         LocalDate.of(year, month, day)
             .atTime(LocalTime.MIDNIGHT)
             .toEpochSecond(ZoneOffset.UTC)
+
+    @Test
+    fun pulsePointMapsToHistoryRangeByPeriod() {
+        val monthRange = RangeInfo(
+            fromStamp = stamp(2026, 8, 1),
+            toStamp = stamp(2026, 9, 1) - 1,
+        )
+        assertEquals(
+            dev.elogisss.majoscrobbler.viewer.HistoryRange(
+                dev.elogisss.majoscrobbler.viewer.HistoryPeriod.MONTH,
+                LocalDate.of(2026, 8, 1),
+            ),
+            pulsePointHistoryRange(monthRange, HomePulsePeriod.MONTH, ZoneOffset.UTC),
+        )
+        val dayRange = RangeInfo(
+            fromStamp = stamp(2026, 8, 31),
+            toStamp = stamp(2026, 9, 1) - 1,
+        )
+        assertEquals(
+            dev.elogisss.majoscrobbler.viewer.HistoryRange(
+                dev.elogisss.majoscrobbler.viewer.HistoryPeriod.DAY,
+                LocalDate.of(2026, 8, 31),
+            ),
+            pulsePointHistoryRange(dayRange, HomePulsePeriod.DAY, ZoneOffset.UTC),
+        )
+        assertNull(
+            pulsePointHistoryRange(RangeInfo(description = "sin fecha"), HomePulsePeriod.MONTH),
+        )
+    }
 
     @Test
     fun dailyLabelIsShortDayAndMonthInAppLanguage() {

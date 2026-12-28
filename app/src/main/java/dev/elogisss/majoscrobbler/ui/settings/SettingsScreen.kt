@@ -3,6 +3,7 @@ package dev.elogisss.majoscrobbler.ui.settings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -218,7 +219,7 @@ internal fun settingsDirection(from: SettingsSection, to: SettingsSection): Int 
     return if (toOrder > fromOrder) 1 else -1
 }
 
-private enum class ConnectionTab(val labelRes: Int) {
+private enum class ConnectionProfileTab(val labelRes: Int) {
     SERVER(R.string.settings_section_server),
     HEADERS(R.string.settings_tab_headers),
     ADMIN(R.string.settings_tab_session),
@@ -292,9 +293,13 @@ fun SettingsScreen(
     }
     val section = runCatching { SettingsSection.valueOf(resolvedSectionName) }
         .getOrDefault(SettingsSection.MAIN)
-    var connectionTabName by rememberSaveable { mutableStateOf(ConnectionTab.SERVER.name) }
-    val connectionTab = runCatching { ConnectionTab.valueOf(connectionTabName) }
-        .getOrDefault(ConnectionTab.SERVER)
+    var connectionProfileId by rememberSaveable { mutableStateOf<String?>(null) }
+    var connectionProfileTabName by rememberSaveable {
+        mutableStateOf(ConnectionProfileTab.SERVER.name)
+    }
+    val connectionProfileTab = runCatching {
+        ConnectionProfileTab.valueOf(connectionProfileTabName)
+    }.getOrDefault(ConnectionProfileTab.SERVER)
     var appearanceTabName by rememberSaveable { mutableStateOf(AppearanceTab.THEME.name) }
     val appearanceTab = runCatching { AppearanceTab.valueOf(appearanceTabName) }
         .getOrDefault(AppearanceTab.THEME)
@@ -310,8 +315,10 @@ fun SettingsScreen(
     var overlaySection by remember { mutableStateOf<SettingsSection?>(null) }
     val overlayStateHolder = rememberSaveableStateHolder()
 
+    val connectionProfileOpen =
+        section == SettingsSection.CONNECTION && connectionProfileId != null
     // Predictive back: en móvil mueve el overlay vertical; en ancho solo confirma la vuelta.
-    PredictiveBackHandler(enabled = section != SettingsSection.MAIN) { backEvent ->
+    PredictiveBackHandler(enabled = section != SettingsSection.MAIN && !connectionProfileOpen) { backEvent ->
         if (section != SettingsSection.MAIN) {
             try {
                 backEvent.collect { event ->
@@ -341,6 +348,9 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+    if (connectionProfileOpen) {
+        BackHandler { connectionProfileId = null }
     }
     LaunchedEffect(section) {
         if (section != SettingsSection.MAIN) {
@@ -377,7 +387,10 @@ fun SettingsScreen(
     val goMain = { updateSection(SettingsSection.MAIN.name) }
     val openSection: (SettingsSection) -> Unit = { target ->
         when (target) {
-            SettingsSection.CONNECTION -> connectionTabName = ConnectionTab.SERVER.name
+            SettingsSection.CONNECTION -> {
+                connectionProfileId = null
+                connectionProfileTabName = ConnectionProfileTab.SERVER.name
+            }
             SettingsSection.APPEARANCE -> appearanceTabName = AppearanceTab.THEME.name
             SettingsSection.DATA -> dataTabName = DataTab.CACHE.name
             else -> Unit
@@ -402,47 +415,13 @@ fun SettingsScreen(
     val motionScheme = MaterialTheme.motionScheme
 
     val isPagedSection: (SettingsSection) -> Boolean = { target ->
-        target == SettingsSection.CONNECTION ||
-            target == SettingsSection.APPEARANCE ||
+        target == SettingsSection.APPEARANCE ||
             target == SettingsSection.DATA
     }
 
     val renderPagedSection: @Composable (SettingsSection, (() -> Unit)?, androidx.compose.ui.unit.Dp) -> Unit =
         { target, panelBack, panelBottomInset ->
             when (target) {
-                SettingsSection.CONNECTION -> SettingsTabbedPage(
-                    titleRes = target.titleRes,
-                    onBack = panelBack,
-                    bottomInset = panelBottomInset,
-                    tabs = ConnectionTab.entries.map { stringResource(it.labelRes) },
-                    selectedIndex = connectionTab.ordinal,
-                    onSelect = { connectionTabName = ConnectionTab.entries[it].name },
-                    statePrefix = "connection",
-                ) { page ->
-                    when (ConnectionTab.entries[page]) {
-                        ConnectionTab.SERVER -> ServerSettingsContent(
-                            state = state,
-                            viewModel = viewModel,
-                            isHttp = isHttp,
-                            serverUrlValid = serverUrlValid,
-                            showServerUrlError = showServerUrlError,
-                        )
-
-                        ConnectionTab.HEADERS -> HeadersSettingsContent(
-                            state = state,
-                            viewModel = viewModel,
-                        )
-
-                        ConnectionTab.ADMIN -> AdminSettingsContent(
-                            state = state,
-                            viewModel = viewModel,
-                            isHttp = isHttp,
-                            serverUrlValid = serverUrlValid,
-                            onRequestHttpLogin = { pendingHttpAdminLogin = true },
-                        )
-                    }
-                }
-
                 SettingsSection.APPEARANCE -> SettingsTabbedPage(
                     titleRes = target.titleRes,
                     onBack = panelBack,
@@ -497,6 +476,30 @@ fun SettingsScreen(
                 else -> Unit
             }
         }
+
+    val renderConnectionSection: @Composable (
+        (() -> Unit)?,
+        androidx.compose.ui.unit.Dp,
+    ) -> Unit = { panelBack, panelBottomInset ->
+        ConnectionSettingsContent(
+            state = state,
+            viewModel = viewModel,
+            isHttp = isHttp,
+            serverUrlValid = serverUrlValid,
+            showServerUrlError = showServerUrlError,
+            onBack = panelBack,
+            bottomInset = panelBottomInset,
+            openProfileId = connectionProfileId,
+            profileTab = connectionProfileTab,
+            onOpenProfile = { id ->
+                connectionProfileId = id
+                connectionProfileTabName = ConnectionProfileTab.SERVER.name
+            },
+            onCloseProfile = { connectionProfileId = null },
+            onSelectProfileTab = { connectionProfileTabName = it.name },
+            onRequestHttpLogin = { pendingHttpAdminLogin = true },
+        )
+    }
 
     val renderSectionBody: @Composable (SettingsSection, (() -> Unit)?) -> Unit = { target, panelBack ->
         when (target) {
@@ -636,6 +639,11 @@ fun SettingsScreen(
                                     target == SettingsSection.ALBUMLESS_TRACKS ||
                                     isPagedSection(target)
                                 when {
+                                    target == SettingsSection.CONNECTION -> renderConnectionSection(
+                                        null,
+                                        0.dp,
+                                    )
+
                                     isPagedSection(target) -> renderPagedSection(
                                         target,
                                         null,
@@ -646,7 +654,11 @@ fun SettingsScreen(
 
                                     else -> SettingsPage(
                                         titleRes = target.titleRes,
-                                        onBack = null,
+                                        onBack = if (isMetadataConfigSection(target)) {
+                                            { openSection(SettingsSection.METADATA) }
+                                        } else {
+                                            null
+                                        },
                                         bottomInset = 0.dp,
                                         modifier = Modifier.fillMaxSize(),
                                     ) {
@@ -755,6 +767,11 @@ fun SettingsScreen(
                                     goMain
                                 }
                                 when {
+                                    overlayTarget == SettingsSection.CONNECTION -> renderConnectionSection(
+                                        backTarget,
+                                        bottomInset,
+                                    )
+
                                     isPagedSection(overlayTarget) -> renderPagedSection(
                                         overlayTarget,
                                         backTarget,
@@ -1109,115 +1126,293 @@ private fun SettingsMainContent(
 }
 
 @Composable
-private fun ServerSettingsContent(
+private fun ConnectionSettingsContent(
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+    isHttp: Boolean,
+    serverUrlValid: Boolean,
+    showServerUrlError: Boolean,
+    onBack: (() -> Unit)?,
+    bottomInset: androidx.compose.ui.unit.Dp,
+    openProfileId: String?,
+    profileTab: ConnectionProfileTab,
+    onOpenProfile: (String) -> Unit,
+    onCloseProfile: () -> Unit,
+    onSelectProfileTab: (ConnectionProfileTab) -> Unit,
+    onRequestHttpLogin: () -> Unit,
+) {
+    val openProfile = openProfileId?.let { id ->
+        state.profiles.firstOrNull { it.id == id }
+    }
+    LaunchedEffect(openProfileId, state.profiles) {
+        if (openProfileId != null && state.profiles.isNotEmpty() && openProfile == null) {
+            onCloseProfile()
+        }
+    }
+    if (openProfile == null) {
+        ConnectionProfilesPage(
+            state = state,
+            viewModel = viewModel,
+            onBack = onBack,
+            bottomInset = bottomInset,
+            onOpenProfile = onOpenProfile,
+        )
+    } else {
+        ConnectionProfilePage(
+            profile = openProfile,
+            profileTab = profileTab,
+            state = state,
+            viewModel = viewModel,
+            isHttp = isHttp,
+            serverUrlValid = serverUrlValid,
+            showServerUrlError = showServerUrlError,
+            bottomInset = bottomInset,
+            onBack = onCloseProfile,
+            onSelectProfileTab = onSelectProfileTab,
+            onRequestHttpLogin = onRequestHttpLogin,
+        )
+    }
+    ConnectionProfileDialogs(state = state, viewModel = viewModel)
+}
+
+@Composable
+private fun ConnectionProfilesPage(
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+    onBack: (() -> Unit)?,
+    bottomInset: androidx.compose.ui.unit.Dp,
+    onOpenProfile: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                start = 24.dp,
+                top = 24.dp,
+                end = 24.dp,
+                bottom = 24.dp + bottomInset,
+            ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        PageHeader(
+            title = stringResource(R.string.settings_label_connection),
+            onBack = onBack,
+        )
+        SectionLabel(stringResource(R.string.settings_profiles_title))
+        val canDelete = canDeleteProfile(state.profiles)
+        ListGroup(
+            entries = state.profiles.map { profile ->
+                ListGroupEntry(
+                    icon = Icons.Filled.Dns,
+                    title = profile.name,
+                    summary = if (profile.active) {
+                        "${stringResource(R.string.settings_profiles_active)} · ${profile.url}"
+                    } else {
+                        profile.url
+                    },
+                    onClick = {
+                        if (!profile.active) viewModel.selectProfile(profile.id)
+                        onOpenProfile(profile.id)
+                    },
+                    containerColor = if (profile.active) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        null
+                    },
+                    contentColor = if (profile.active) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        null
+                    },
+                    titleMaxLines = Int.MAX_VALUE,
+                    summaryMaxLines = Int.MAX_VALUE,
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { viewModel.openRenameProfileDialog(profile.id) },
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = stringResource(R.string.settings_profiles_rename),
+                                )
+                            }
+                            if (canDelete) {
+                                IconButton(
+                                    onClick = { viewModel.requestDeleteProfile(profile.id) },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Delete,
+                                        contentDescription = stringResource(R.string.settings_profiles_delete),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+            },
+        )
+        FilledTonalButton(
+            onClick = viewModel::openAddProfileDialog,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(ButtonDefaults.MinHeight),
+            shapes = ButtonDefaults.shapes(),
+            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_profiles_add),
+                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
+            )
+        }
+        if (state.profileNotice) {
+            Text(
+                text = stringResource(R.string.settings_profiles_switched),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectionProfilePage(
+    profile: ServerProfileItem,
+    profileTab: ConnectionProfileTab,
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+    isHttp: Boolean,
+    serverUrlValid: Boolean,
+    showServerUrlError: Boolean,
+    bottomInset: androidx.compose.ui.unit.Dp,
+    onBack: () -> Unit,
+    onSelectProfileTab: (ConnectionProfileTab) -> Unit,
+    onRequestHttpLogin: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                start = 24.dp,
+                top = 24.dp,
+                end = 24.dp,
+                bottom = 24.dp + bottomInset,
+            ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        PageHeader(
+            title = profile.name,
+            onBack = onBack,
+        )
+        TonalCard {
+            OptionToggleGroup(
+                labels = ConnectionProfileTab.entries.map { stringResource(it.labelRes) },
+                selectedIndex = profileTab.ordinal,
+                onSelect = { index ->
+                    ConnectionProfileTab.entries.getOrNull(index)?.let(onSelectProfileTab)
+                },
+            )
+        }
+        when (profileTab) {
+            ConnectionProfileTab.SERVER -> ProfileServerSettingsContent(
+                state = state,
+                viewModel = viewModel,
+                isHttp = isHttp,
+                serverUrlValid = serverUrlValid,
+                showServerUrlError = showServerUrlError,
+            )
+
+            ConnectionProfileTab.HEADERS -> HeadersSettingsContent(
+                state = state,
+                viewModel = viewModel,
+            )
+
+            ConnectionProfileTab.ADMIN -> AdminSettingsContent(
+                state = state,
+                viewModel = viewModel,
+                isHttp = isHttp,
+                serverUrlValid = serverUrlValid,
+                onRequestHttpLogin = onRequestHttpLogin,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectionProfileDialogs(
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+) {
+    if (state.showProfileDialog) {
+        ConfirmDialog(
+            onDismissRequest = viewModel::dismissProfileDialog,
+            title = stringResource(
+                if (state.editingProfileId == null) {
+                    R.string.settings_profiles_new_title
+                } else {
+                    R.string.settings_profiles_edit_title
+                },
+            ),
+            confirmLabel = stringResource(R.string.settings_profiles_save),
+            dismissLabel = stringResource(R.string.settings_profiles_cancel),
+            onConfirm = viewModel::saveProfileDialog,
+            onDismiss = viewModel::dismissProfileDialog,
+            icon = Icons.Filled.Edit,
+            content = {
+                OutlinedTextField(
+                    value = state.profileNameInput,
+                    onValueChange = viewModel::onProfileNameChange,
+                    label = { Text(stringResource(R.string.settings_profiles_name)) },
+                    isError = state.profileDialogError,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (state.editingProfileId == null) {
+                    OutlinedTextField(
+                        value = state.profileUrlInput,
+                        onValueChange = viewModel::onProfileUrlChange,
+                        label = { Text(stringResource(R.string.settings_profiles_url)) },
+                        placeholder = { Text(stringResource(R.string.settings_server_url_hint)) },
+                        isError = state.profileDialogError,
+                        supportingText = if (state.profileDialogError) {
+                            { Text(stringResource(R.string.settings_profiles_invalid)) }
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+        )
+    }
+
+    state.pendingDeleteProfileId?.let { deleteId ->
+        val profileName = state.profiles.firstOrNull { it.id == deleteId }?.name ?: deleteId
+        ConfirmDialog(
+            onDismissRequest = viewModel::dismissDeleteProfile,
+            title = stringResource(R.string.settings_profiles_delete_title),
+            message = stringResource(R.string.settings_profiles_delete_message, profileName),
+            confirmLabel = stringResource(R.string.settings_profiles_delete_confirm),
+            dismissLabel = stringResource(R.string.settings_profiles_cancel),
+            onConfirm = viewModel::confirmDeleteProfile,
+            icon = Icons.Filled.Delete,
+            destructive = true,
+        )
+    }
+}
+
+@Composable
+private fun ProfileServerSettingsContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
     isHttp: Boolean,
     serverUrlValid: Boolean,
     showServerUrlError: Boolean,
 ) {
-    TonalCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            BrandLogoBadge(
-                logo = BrandLogo.MALOJA,
-                shape = badgeShapeFor(0),
-                tone = badgeToneFor(0),
-                logoSize = 30.dp,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.settings_server_brand_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.settings_server_brand_summary),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-    SectionLabel(stringResource(R.string.settings_profiles_title))
-    SettingsInfoCard(text = stringResource(R.string.settings_profiles_help))
-    val canDelete = canDeleteProfile(state.profiles)
-    ListGroup(
-        entries = state.profiles.map { profile ->
-            ListGroupEntry(
-                icon = Icons.Filled.Dns,
-                title = profile.name,
-                summary = if (profile.active) {
-                    "${stringResource(R.string.settings_profiles_active)} · ${profile.url}"
-                } else {
-                    profile.url
-                },
-                onClick = {
-                    if (!profile.active) viewModel.selectProfile(profile.id)
-                },
-                containerColor = if (profile.active) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    null
-                },
-                contentColor = if (profile.active) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    null
-                },
-                titleMaxLines = Int.MAX_VALUE,
-                summaryMaxLines = Int.MAX_VALUE,
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { viewModel.openRenameProfileDialog(profile.id) },
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = stringResource(R.string.settings_profiles_rename),
-                            )
-                        }
-                        if (canDelete) {
-                            IconButton(
-                                onClick = { viewModel.requestDeleteProfile(profile.id) },
-                                modifier = Modifier.size(48.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Delete,
-                                    contentDescription = stringResource(R.string.settings_profiles_delete),
-                                )
-                            }
-                        }
-                    }
-                },
-            )
-        },
-    )
-    FilledTonalButton(
-        onClick = viewModel::openAddProfileDialog,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(ButtonDefaults.MinHeight),
-        shapes = ButtonDefaults.shapes(),
-        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-    ) {
-        Text(
-            text = stringResource(R.string.settings_profiles_add),
-            style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-        )
-    }
-    if (state.profileNotice) {
-        Text(
-            text = stringResource(R.string.settings_profiles_switched),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
-
     SectionLabel(stringResource(R.string.settings_label_connection))
     TonalCard {
         OutlinedTextField(
@@ -1234,16 +1429,6 @@ private fun ServerSettingsContent(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-    }
-    if (isHttp) {
-        SettingsInfoCard(
-            text = stringResource(R.string.settings_http_warning),
-            tone = SettingsInfoTone.WARNING,
-        )
-    }
-
-    SectionLabel(stringResource(R.string.settings_label_credentials))
-    TonalCard {
         OutlinedTextField(
             value = state.apiKeyInput,
             onValueChange = viewModel::onApiKeyChange,
@@ -1270,13 +1455,13 @@ private fun ServerSettingsContent(
             modifier = Modifier.fillMaxWidth(),
         )
     }
-    if (state.savedNotice) {
-        Text(
-            text = stringResource(R.string.settings_saved),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary,
+    if (isHttp) {
+        SettingsInfoCard(
+            text = stringResource(R.string.settings_http_warning),
+            tone = SettingsInfoTone.WARNING,
         )
     }
+
     SectionLabel(stringResource(R.string.settings_label_images))
     ListGroup(
         entries = listOf(
@@ -1350,62 +1535,11 @@ private fun ServerSettingsContent(
             )
         }
     }
-
-    if (state.showProfileDialog) {
-        ConfirmDialog(
-            onDismissRequest = viewModel::dismissProfileDialog,
-            title = stringResource(
-                if (state.editingProfileId == null) {
-                    R.string.settings_profiles_new_title
-                } else {
-                    R.string.settings_profiles_edit_title
-                },
-            ),
-            confirmLabel = stringResource(R.string.settings_profiles_save),
-            dismissLabel = stringResource(R.string.settings_profiles_cancel),
-            onConfirm = viewModel::saveProfileDialog,
-            onDismiss = viewModel::dismissProfileDialog,
-            icon = Icons.Filled.Edit,
-            content = {
-                OutlinedTextField(
-                    value = state.profileNameInput,
-                    onValueChange = viewModel::onProfileNameChange,
-                    label = { Text(stringResource(R.string.settings_profiles_name)) },
-                    isError = state.profileDialogError,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (state.editingProfileId == null) {
-                    OutlinedTextField(
-                        value = state.profileUrlInput,
-                        onValueChange = viewModel::onProfileUrlChange,
-                        label = { Text(stringResource(R.string.settings_profiles_url)) },
-                        placeholder = { Text(stringResource(R.string.settings_server_url_hint)) },
-                        isError = state.profileDialogError,
-                        supportingText = if (state.profileDialogError) {
-                            { Text(stringResource(R.string.settings_profiles_invalid)) }
-                        } else {
-                            null
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-        )
-    }
-
-    state.pendingDeleteProfileId?.let { deleteId ->
-        val profileName = state.profiles.firstOrNull { it.id == deleteId }?.name ?: deleteId
-        ConfirmDialog(
-            onDismissRequest = viewModel::dismissDeleteProfile,
-            title = stringResource(R.string.settings_profiles_delete_title),
-            message = stringResource(R.string.settings_profiles_delete_message, profileName),
-            confirmLabel = stringResource(R.string.settings_profiles_delete_confirm),
-            dismissLabel = stringResource(R.string.settings_profiles_cancel),
-            onConfirm = viewModel::confirmDeleteProfile,
-            icon = Icons.Filled.Delete,
-            destructive = true,
+    if (state.savedNotice) {
+        Text(
+            text = stringResource(R.string.settings_saved),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }
@@ -1525,21 +1659,23 @@ private fun AdminSettingsContent(
         ),
     )
     TonalCard {
-        Text(
-            text = stringResource(
-                when {
-                    state.hasSavedAdminPassword -> R.string.settings_admin_saved
-                    state.adminState == AdminUiState.Active -> R.string.settings_admin_active_not_saved
-                    else -> R.string.settings_admin_not_saved
+        if (!state.hasSavedAdminPassword) {
+            Text(
+                text = stringResource(
+                    if (state.adminState == AdminUiState.Active) {
+                        R.string.settings_admin_active_not_saved
+                    } else {
+                        R.string.settings_admin_not_saved
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (state.adminState == AdminUiState.Active) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
                 },
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (state.hasSavedAdminPassword || state.adminState == AdminUiState.Active) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
+            )
+        }
         Button(
             onClick = { if (isHttp) onRequestHttpLogin() else viewModel.loginAdmin() },
             enabled = serverUrlValid &&

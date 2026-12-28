@@ -42,6 +42,7 @@ class ViewerImageRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     private val resolveTimeoutMillis: Long = DEFAULT_RESOLVE_TIMEOUT_MS,
     private val externalImagesEnabledProvider: suspend () -> Boolean = { false },
+    private val malojaEnabledProvider: suspend () -> Boolean = { true },
 ) {
     private val memory = ConcurrentHashMap<String, MemoryEntry>()
     private val keyMutexes = ConcurrentHashMap<String, Mutex>()
@@ -68,6 +69,9 @@ class ViewerImageRepository(
     ): ImageResolution {
         val now = clock()
         val externalEnabled = externalImagesEnabledProvider()
+        if (!malojaEnabledProvider()) {
+            return ImageResolution.Placeholder
+        }
 
         val fromMemory = memory[key]
         if (fromMemory != null && now - fromMemory.fetchedAt <= fromMemory.ttlMillis) {

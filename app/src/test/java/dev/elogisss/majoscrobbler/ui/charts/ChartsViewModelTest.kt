@@ -469,6 +469,31 @@ class ChartsViewModelTest {
     }
 
     @Test
+    fun localQueryFiltersRowsByAnyVisibleField() {
+        val rows = listOf(
+            ChartRow(
+                rank = 1,
+                title = "FLAVOR FOLEY",
+                subtitle = null,
+                scrobbles = 5,
+                entityId = 1L,
+                artists = listOf("FLAVOR FOLEY"),
+            ),
+            ChartRow(
+                rank = 2,
+                title = "Toby Fox",
+                subtitle = null,
+                scrobbles = 3,
+                entityId = 2L,
+                artists = listOf("Toby Fox"),
+            ),
+        )
+        val matching = rows.filter { it.matchesChartQuery("flavo") }
+        assertEquals(listOf("FLAVOR FOLEY"), matching.map { it.title })
+        assertEquals(2, rows.count { it.matchesChartQuery("") })
+    }
+
+    @Test
     fun trackImageFallsBackToAlbumCoverInCharts() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = ChartsViewModel(

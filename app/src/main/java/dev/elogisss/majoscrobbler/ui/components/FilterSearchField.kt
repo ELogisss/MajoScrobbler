@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -180,6 +181,56 @@ fun ActiveFilterChip(
     }
 }
 
+/** Barra tonal de ancho completo para el filtro activo, con su botón de quitar. */
+@Composable
+fun ActiveFilterBar(
+    filter: EntityFilter,
+    onClear: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = entityFilterDescription(filter),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (onClear != null) {
+                IconButton(
+                    onClick = onClear,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.history_filter_clear),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Campo de búsqueda común para Historial, Charts, Búsqueda global y Scrobble manual. */
 @Composable
 fun SearchField(
@@ -195,15 +246,10 @@ fun SearchField(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     if (filter != null) {
-        OutlinedTextField(
-            value = "",
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            leadingIcon = {
-                ActiveFilterChip(filter = filter, onClear = onClearFilter)
-            },
-            modifier = modifier.fillMaxWidth(),
+        ActiveFilterBar(
+            filter = filter,
+            onClear = onClearFilter,
+            modifier = modifier,
         )
     } else {
         OutlinedTextField(
@@ -245,8 +291,8 @@ fun SearchField(
 
 /**
  * Buscador de entidad compartido por Historial y Charts:
- * - Con filtro activo, el filtro se muestra como chip dentro del campo.
- * - Sin filtro, escribe para pedir sugerencias al endpoint `/search` y elige una para
+ * - Con filtro activo, se muestra una barra tonal de ancho completo con su X para quitarlo.
+ * - Opcionalmente, al escribir pide sugerencias al endpoint `/search` y elige una para
  *   aplicar el mismo filtro de entidad que abriría una ficha.
  * - Las sugerencias se animan con motionScheme, Atrás las cierra primero y la X limpia el texto.
  */
@@ -262,6 +308,7 @@ fun FilterSearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
     includeTrackSuggestions: Boolean = true,
+    showSuggestions: Boolean = true,
     onRetry: (() -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
@@ -271,7 +318,8 @@ fun FilterSearchField(
     LaunchedEffect(query) {
         suggestionsDismissed = false
     }
-    val suggestionsVisible = filter == null && query.isNotBlank() && !suggestionsDismissed
+    val suggestionsVisible = showSuggestions && filter == null && query.isNotBlank() &&
+        !suggestionsDismissed
     BackHandler(enabled = suggestionsVisible) {
         suggestionsDismissed = true
         focusManager.clearFocus()
@@ -295,12 +343,14 @@ fun FilterSearchField(
             .bringIntoViewRequester(bringIntoView),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (filter != null) {
+            ActiveFilterBar(filter = filter, onClear = onClearFilter)
+        }
         SearchField(
             query = query,
             onQueryChange = onQueryChange,
             placeholder = placeholder,
-            filter = filter,
-            onClearFilter = onClearFilter,
+            filter = null,
             onSearch = onRetry,
             modifier = Modifier.onFocusChanged { focusState ->
                 if (focusState.isFocused) suggestionsDismissed = false

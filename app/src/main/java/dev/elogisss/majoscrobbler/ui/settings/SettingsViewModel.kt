@@ -15,7 +15,9 @@ import dev.elogisss.majoscrobbler.rules.AppFilterConfig
 import dev.elogisss.majoscrobbler.security.AdminLoginResult
 import dev.elogisss.majoscrobbler.security.LoadedCustomHeaders
 import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
+import dev.elogisss.majoscrobbler.settings.METADATA_SOURCE_MALOJA
 import dev.elogisss.majoscrobbler.settings.MetadataProviderNames
+import dev.elogisss.majoscrobbler.settings.MetadataSourceNames
 import dev.elogisss.majoscrobbler.settings.SettingsPreferences
 import dev.elogisss.majoscrobbler.settings.sanitizeMetadataSources
 import dev.elogisss.majoscrobbler.settings.parseMetadataSourceOrder
@@ -77,7 +79,7 @@ data class SettingsUiState(
     val chartEntity: String = "ARTISTS",
     val externalImagesEnabled: Boolean = false,
     val metadataFallbackEnabled: Boolean = false,
-    val metadataSourceOrder: List<String> = MetadataProviderNames,
+    val metadataSourceOrder: List<String> = MetadataSourceNames,
     val metadataDisabledSources: Set<String> = emptySet(),
     val lastfmApiKeyInput: String = "",
     val hasSavedLastfmApiKey: Boolean = false,
@@ -254,10 +256,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setMetadataSourceEnabled(provider: MetadataProvider, enabled: Boolean) {
+        setMetadataSourceEnabled(provider.storageName, enabled)
+    }
+
+    fun setMetadataSourceEnabled(storage: String, enabled: Boolean) {
+        if (storage !in MetadataSourceNames) return
         val updated = if (enabled) {
-            _uiState.value.metadataDisabledSources - provider.storageName
+            _uiState.value.metadataDisabledSources - storage
         } else {
-            _uiState.value.metadataDisabledSources + provider.storageName
+            _uiState.value.metadataDisabledSources + storage
         }
         _uiState.update { it.copy(metadataDisabledSources = updated) }
         viewModelScope.launch {
@@ -267,8 +274,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     /** Mueve una fuente en el orden (-1 = más arriba, +1 = más abajo). */
     fun moveMetadataSource(provider: MetadataProvider, offset: Int) {
+        moveMetadataSource(provider.storageName, offset)
+    }
+
+    fun moveMetadataSource(storage: String, offset: Int) {
         val current = _uiState.value.metadataSourceOrder.toMutableList()
-        val from = current.indexOf(provider.storageName)
+        val from = current.indexOf(storage)
         val to = from + offset
         if (from < 0 || to !in current.indices) return
         val item = current.removeAt(from)
@@ -558,16 +569,21 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun selectProfile(id: String) {
         val state = _uiState.value
         if (id == state.activeProfileId) return
+        val target = state.profiles.firstOrNull { it.id == id } ?: return
         viewModelScope.launch {
             container.adminSessionManager.clearSession()
             container.settingsRepository.setActiveProfile(id)
             _uiState.update {
                 it.copy(
+                    serverUrl = target.url,
                     apiKeyInput = "",
+                    hasSavedApiKey = false,
+                    headers = emptyList(),
                     basicUserInput = "",
                     basicPasswordInput = "",
                     adminPasswordInput = "",
                     adminRememberPassword = false,
+                    hasSavedAdminPassword = false,
                     connectionState = ConnectionState.Idle,
                     adminState = AdminUiState.Idle,
                     profileNotice = true,
