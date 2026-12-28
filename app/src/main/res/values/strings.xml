@@ -313,6 +313,10 @@
     <string name="settings_metadata_status_active_sources">Activo · %1$s</string>
     <string name="settings_metadata_status_no_sources">Activo · sin fuentes</string>
     <string name="settings_metadata_priority_section">Prioridad de fuentes</string>
+    <string name="settings_metadata_primary_source_title">Maloja</string>
+    <string name="settings_metadata_primary_source_summary">Fuente principal: se consulta siempre primero</string>
+    <string name="settings_server_brand_title">Maloja</string>
+    <string name="settings_server_brand_summary">Servidor donde se guardan tus scrobbles</string>
     <string name="settings_metadata_priority_help">Se prueban de arriba abajo. La primera fuente que devuelva una portada gana; si falla, se pasa a la siguiente.</string>
     <string name="settings_metadata_priority_rank">Prioridad %1$d · %2$s</string>
     <string name="settings_metadata_available_section">Fuentes disponibles</string>

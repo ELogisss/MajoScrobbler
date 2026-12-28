@@ -65,6 +65,8 @@ import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.detection.ScrobbleDetectionService
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.BrandLogo
+import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
@@ -447,11 +449,22 @@ private fun OnboardingServerContent(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = stringResource(R.string.onboarding_server_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BrandLogoBadge(
+                logo = BrandLogo.MALOJA,
+                shape = badgeShapeFor(0),
+                tone = badgeToneFor(0),
+                logoSize = 30.dp,
+            )
+            Text(
+                text = stringResource(R.string.onboarding_server_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         Text(
             text = stringResource(R.string.onboarding_server_body),
             style = MaterialTheme.typography.bodyMedium,

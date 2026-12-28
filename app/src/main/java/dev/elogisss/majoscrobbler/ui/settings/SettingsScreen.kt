@@ -116,7 +116,6 @@ import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
 import dev.elogisss.majoscrobbler.metadata.MetadataProvider
-import dev.elogisss.majoscrobbler.settings.MetadataProviderNames
 import dev.elogisss.majoscrobbler.ui.admin.AlbumlessTracksScreen
 import dev.elogisss.majoscrobbler.ui.admin.ManualScrobbleScreen
 import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
@@ -127,6 +126,9 @@ import dev.elogisss.majoscrobbler.ui.appearance.AppearanceViewModel
 import dev.elogisss.majoscrobbler.ui.appearance.OptionSelectorContent
 import dev.elogisss.majoscrobbler.ui.apps.AppSelector
 import dev.elogisss.majoscrobbler.ui.apps.rememberInstalledApps
+import dev.elogisss.majoscrobbler.ui.components.BrandLogo
+import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
+import dev.elogisss.majoscrobbler.ui.components.BrandSectionLabel
 import dev.elogisss.majoscrobbler.ui.components.CompactButtonRow
 import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
@@ -139,10 +141,10 @@ import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
-import dev.elogisss.majoscrobbler.ui.components.ShapedBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.brandLogo
 import dev.elogisss.majoscrobbler.ui.components.contentColor
 import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.components.optionCardShape
@@ -890,9 +892,17 @@ private fun SettingsMainContent(
         entries = listOf(
             select(
                 ListGroupEntry(
-                    icon = Icons.Filled.Settings,
+                    icon = null,
                     title = stringResource(R.string.settings_row_connection),
                     summary = stringResource(R.string.settings_row_connection_summary),
+                    leading = {
+                        BrandLogoBadge(
+                            logo = BrandLogo.MALOJA,
+                            shape = badgeShapeFor(0),
+                            tone = badgeToneFor(0),
+                            logoSize = 30.dp,
+                        )
+                    },
                     onClick = { onOpenSection(SettingsSection.CONNECTION) },
                 ),
                 SettingsSection.CONNECTION,
@@ -1071,6 +1081,32 @@ private fun ServerSettingsContent(
     serverUrlValid: Boolean,
     showServerUrlError: Boolean,
 ) {
+    TonalCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BrandLogoBadge(
+                logo = BrandLogo.MALOJA,
+                shape = badgeShapeFor(0),
+                tone = badgeToneFor(0),
+                logoSize = 30.dp,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_server_brand_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.settings_server_brand_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
     SectionLabel(stringResource(R.string.settings_profiles_title))
     SettingsInfoCard(text = stringResource(R.string.settings_profiles_help))
     val canDelete = canDeleteProfile(state.profiles)
@@ -1535,14 +1571,6 @@ private fun metadataProviderLabel(provider: MetadataProvider): String = stringRe
     },
 )
 
-private fun metadataProviderIcon(provider: MetadataProvider): androidx.compose.ui.graphics.vector.ImageVector =
-    when (provider) {
-        MetadataProvider.MUSICBRAINZ -> Icons.Filled.Album
-        MetadataProvider.LASTFM -> Icons.Filled.MusicNote
-        MetadataProvider.SPOTIFY -> Icons.Filled.PlayArrow
-        MetadataProvider.DEEZER -> Icons.Filled.Star
-    }
-
 @Composable
 private fun metadataSourceStatus(
     provider: MetadataProvider,
@@ -1607,6 +1635,28 @@ private fun MetadataSettingsContent(
     }
 
     SectionLabel(stringResource(R.string.settings_metadata_priority_section))
+    TonalCard {
+        ListGroup(
+            entries = listOf(
+                ListGroupEntry(
+                    icon = null,
+                    title = stringResource(R.string.settings_metadata_primary_source_title),
+                    summary = stringResource(R.string.settings_metadata_primary_source_summary),
+                    leading = {
+                        BrandLogoBadge(
+                            logo = BrandLogo.MALOJA,
+                            shape = badgeShapeFor(0),
+                            tone = badgeToneFor(0),
+                            logoSize = 30.dp,
+                        )
+                    },
+                    badgeShape = badgeShapeFor(0),
+                    tone = badgeToneFor(0),
+                ),
+            ),
+            firstTone = 0,
+        )
+    }
     if (enabledSources.isEmpty()) {
         SettingsInfoCard(
             text = stringResource(R.string.settings_metadata_no_sources_help),
@@ -1639,16 +1689,11 @@ private fun MetadataSettingsContent(
                             metadataSourceStatus(provider, state),
                         ),
                         leading = {
-                            ShapedBadge(
+                            BrandLogoBadge(
+                                logo = provider.brandLogo(),
                                 shape = badgeShapeFor(index),
                                 tone = tone,
-                            ) {
-                                Text(
-                                    text = (index + 1).toString(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = tone.contentColor(),
-                                )
-                            }
+                            )
                         },
                         trailing = {
                             Row(
@@ -1697,12 +1742,19 @@ private fun MetadataSettingsContent(
                 val enabled = provider.storageName in enabledSources
                 val priority = enabledSources.indexOf(provider.storageName)
                 ListGroupEntry(
-                    icon = metadataProviderIcon(provider),
+                    icon = null,
                     title = metadataProviderLabel(provider),
                     summary = if (enabled) {
                         stringResource(R.string.settings_metadata_source_enabled_summary, priority + 1)
                     } else {
                         stringResource(R.string.settings_metadata_source_disabled_summary)
+                    },
+                    leading = {
+                        BrandLogoBadge(
+                            logo = provider.brandLogo(),
+                            shape = badgeShapeFor(index),
+                            tone = badgeToneFor(index),
+                        )
                     },
                     badgeShape = badgeShapeFor(index),
                     tone = badgeToneFor(index),
@@ -1717,7 +1769,10 @@ private fun MetadataSettingsContent(
     }
 
     if (lastfmEnabled) {
-        SectionLabel(stringResource(R.string.settings_metadata_lastfm_section))
+        BrandSectionLabel(
+            logo = BrandLogo.LASTFM,
+            text = stringResource(R.string.settings_metadata_lastfm_section),
+        )
         TonalCard {
             OutlinedTextField(
                 value = state.lastfmApiKeyInput,
@@ -1774,7 +1829,10 @@ private fun MetadataSettingsContent(
     }
 
     if (spotifyEnabled) {
-        SectionLabel(stringResource(R.string.settings_metadata_spotify_section))
+        BrandSectionLabel(
+            logo = BrandLogo.SPOTIFY,
+            text = stringResource(R.string.settings_metadata_spotify_section),
+        )
         SettingsInfoCard(text = stringResource(R.string.settings_metadata_spotify_guide))
         TonalCard {
             OutlinedTextField(
