@@ -3,6 +3,7 @@ package dev.elogisss.majoscrobbler.ui.detail
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.maloja.PerformancePoint
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
+import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
 import dev.elogisss.majoscrobbler.ui.insights.InsightsRow
 import dev.elogisss.majoscrobbler.ui.insights.performanceRows
 import dev.elogisss.majoscrobbler.viewer.ChartEntity
@@ -28,6 +29,21 @@ enum class DetailInsightsPeriod(
     WEEK(ReportStep.WEEKLY, R.string.detail_period_week),
     MONTH(ReportStep.MONTHLY, R.string.detail_period_month),
     YEAR(ReportStep.YEARLY, R.string.detail_period_year),
+}
+
+/** Equivalencia con el selector compacto de Pulse de Inicio. */
+fun DetailInsightsPeriod.toHomePulsePeriod(): HomePulsePeriod = when (this) {
+    DetailInsightsPeriod.DAY -> HomePulsePeriod.DAY
+    DetailInsightsPeriod.WEEK -> HomePulsePeriod.WEEK
+    DetailInsightsPeriod.MONTH -> HomePulsePeriod.MONTH
+    DetailInsightsPeriod.YEAR -> HomePulsePeriod.YEAR
+}
+
+fun HomePulsePeriod.toDetailInsightsPeriod(): DetailInsightsPeriod = when (this) {
+    HomePulsePeriod.DAY -> DetailInsightsPeriod.DAY
+    HomePulsePeriod.WEEK -> DetailInsightsPeriod.WEEK
+    HomePulsePeriod.MONTH -> DetailInsightsPeriod.MONTH
+    HomePulsePeriod.YEAR -> DetailInsightsPeriod.YEAR
 }
 
 /** Consultas tipadas de todas las secciones extra de una ficha. */

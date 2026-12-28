@@ -100,18 +100,24 @@ class HistoryViewModelTest {
         filterRequests: Flow<HistoryFilterRequest?> = emptyFlow(),
         consumeFilterRequest: () -> Unit = {},
         today: LocalDate = fixedToday,
+        loadCover: (suspend (Track) -> ImageResolution)? = null,
+        reparse: suspend (Long) -> AdminCallResult<AdminActionResponse> = {
+            AdminCallResult.Success(AdminActionResponse(status = "success"))
+        },
     ): HistoryViewModel {
         val viewModel = HistoryViewModel(
             application = application,
             repository = repository,
             adminAvailable = { admin },
             deleteAction = delete,
+            reparseAction = reparse,
             invalidateCache = { invalidations += 1 },
             profileChanges = profileChanges,
             loadCount = loadCount ?: { query -> repository.numScrobbles(query) },
             filterRequests = filterRequests,
             consumeFilterRequest = consumeFilterRequest,
             today = { today },
+            loadCover = loadCover ?: { ImageResolution.Placeholder },
         )
         return viewModel.also { created = it }
     }
@@ -144,6 +150,36 @@ class HistoryViewModelTest {
             ),
         ),
     )
+
+    @Test
+    fun selectRangeJumpsDirectlyToChosenYearAndReloads() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        gateway.handler = { _ -> page(listOf(scrobble(1L))) }
+        val viewModel = ViewModelFixture().create()
+        advanceUntilIdle()
+
+        val target = HistoryRange(HistoryPeriod.YEAR, LocalDate.of(2021, 1, 1))
+        viewModel.selectRange(target)
+        advanceUntilIdle()
+
+        assertEquals(target, viewModel.uiState.value.range)
+        assertEquals("2021", gateway.requests.last().inRange)
+    }
+
+    @Test
+    fun resolvesScrobbleCoversForHistoryRows() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val first = scrobble(1L, title = "First")
+        gateway.handler = { _ -> page(listOf(first)) }
+        val cover = ImageResolution.Url(
+            "https://maloja.example/cacheimages/album-2",
+            fromCache = false,
+        )
+        val viewModel = ViewModelFixture().create(loadCover = { cover })
+        advanceUntilIdle()
+
+        assertEquals(cover, viewModel.uiState.value.images[first.track])
+    }
 
     @Test
     fun searchDebouncesServerSuggestionsWithoutFilteringLoadedRows() = runTest {
@@ -460,6 +496,32 @@ class HistoryViewModelTest {
         assertFalse(state.scrobbles.any { it.time == 1L })
         assertEquals(DeleteScrobbleMessage.Deleted("Useeewa"), state.deleteMessage)
         assertEquals(1, fixture.invalidations)
+    }
+
+    @Test
+    fun reparseInvokesAdminAndReloadsChangedScrobble() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val first = scrobble(1L, title = "First")
+        gateway.handler = { _ -> page(listOf(first)) }
+        val reparsed = mutableListOf<Long>()
+        val fixture = ViewModelFixture()
+        val viewModel = fixture.create(
+            admin = true,
+            reparse = { timestamp ->
+                reparsed += timestamp
+                AdminCallResult.Success(AdminActionResponse(status = "success"))
+            },
+        )
+        advanceUntilIdle()
+
+        viewModel.reparseScrobble(first)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(1L), reparsed)
+        assertEquals(ReparseScrobbleMessage.Reparsed("First"), state.reparseMessage)
+        assertEquals(1, fixture.invalidations)
+        assertEquals(2, gateway.requests.size)
     }
 
     @Test

@@ -2,6 +2,7 @@ package dev.elogisss.majoscrobbler.ui.detail
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,6 +58,7 @@ fun EntityAdminControls(
     onRename: (String) -> Unit,
     onMerge: (List<String>) -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    extraContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     SectionLabel(stringResource(R.string.detail_admin_section))
     TonalCard {
@@ -145,6 +147,10 @@ fun EntityAdminControls(
                     }
                 }
 
+                if (extraContent != null) {
+                    extraContent()
+                }
+
                 if (showRename) {
                     var input by rememberSaveable { mutableStateOf(currentName) }
                     ConfirmDialog(
@@ -222,6 +228,12 @@ fun EntityAdminControls(
 internal fun EntityAdminMessage.toText(): String = when (this) {
     EntityAdminMessage.Renamed -> stringResource(R.string.detail_admin_rename_success)
     EntityAdminMessage.Merged -> stringResource(R.string.detail_admin_merge_success)
+    EntityAdminMessage.AlbumAssociated -> stringResource(R.string.detail_admin_album_associated)
+    EntityAdminMessage.AlbumDissociated -> stringResource(R.string.detail_admin_album_dissociated)
+    EntityAdminMessage.TrackAssociated -> stringResource(R.string.detail_admin_track_associated)
+    EntityAdminMessage.TrackDissociated -> stringResource(R.string.detail_admin_track_dissociated)
+    EntityAdminMessage.ImageUploaded -> stringResource(R.string.detail_admin_image_uploaded)
+    EntityAdminMessage.ImageInvalid -> stringResource(R.string.detail_admin_image_invalid)
     is EntityAdminMessage.EntityExists -> if (value.isNullOrBlank()) {
         stringResource(R.string.detail_admin_entity_exists)
     } else {

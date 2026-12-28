@@ -471,6 +471,67 @@ public class MalojaClient(
     ): MalojaResult<AdminActionResponse> =
         mergeEntities("merge_albums", sessionToken, targetId, sourceIds)
 
+    /** Asocia o desasocia álbumes de un artista (`associate_albums_to_artist`). */
+    public suspend fun associateAlbumsToArtist(
+        sessionToken: String,
+        targetId: Long,
+        sourceIds: List<Long>,
+        remove: Boolean,
+    ): MalojaResult<AdminActionResponse> =
+        associateEntities("associate_albums_to_artist", sessionToken, targetId, sourceIds, remove)
+
+    /** Asocia o desasocia canciones de un artista (`associate_tracks_to_artist`). */
+    public suspend fun associateTracksToArtist(
+        sessionToken: String,
+        targetId: Long,
+        sourceIds: List<Long>,
+        remove: Boolean,
+    ): MalojaResult<AdminActionResponse> =
+        associateEntities("associate_tracks_to_artist", sessionToken, targetId, sourceIds, remove)
+
+    /** Sube una imagen en base64 para un artista (`addpicture`). */
+    public suspend fun addArtistImage(
+        sessionToken: String,
+        artist: String,
+        b64: String,
+    ): MalojaResult<AdminActionResponse> =
+        postAdmin(
+            endpoint = "addpicture",
+            payload = buildJsonObject {
+                put("artist", artist)
+                put("b64", b64)
+            },
+            sessionToken = sessionToken,
+        )
+
+    /** Vuelve a procesar un scrobble guardado (`reparse_scrobble`). */
+    public suspend fun reparseScrobble(
+        sessionToken: String,
+        timestamp: Long,
+    ): MalojaResult<AdminActionResponse> =
+        postAdmin(
+            endpoint = "reparse_scrobble",
+            payload = buildJsonObject { put("timestamp", timestamp) },
+            sessionToken = sessionToken,
+        )
+
+    private suspend fun associateEntities(
+        endpoint: String,
+        sessionToken: String,
+        targetId: Long,
+        sourceIds: List<Long>,
+        remove: Boolean,
+    ): MalojaResult<AdminActionResponse> =
+        postAdmin(
+            endpoint = endpoint,
+            payload = buildJsonObject {
+                put("target_id", targetId)
+                putJsonArray("source_ids") { sourceIds.forEach { add(it) } }
+                if (remove) put("remove", true)
+            },
+            sessionToken = sessionToken,
+        )
+
     private suspend fun mergeEntities(
         endpoint: String,
         sessionToken: String,

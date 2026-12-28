@@ -82,6 +82,35 @@ class AdminEntityServiceTest {
             targetId: Long,
             sourceIds: List<Long>,
         ): MalojaResult<AdminActionResponse> = MalojaResult.Success(AdminActionResponse("success"))
+
+        override suspend fun associateAlbumsToArtist(
+            sessionToken: String,
+            targetId: Long,
+            sourceIds: List<Long>,
+            remove: Boolean,
+        ): MalojaResult<AdminActionResponse> {
+            calls += "associateAlbums:$sessionToken:$targetId:${sourceIds.joinToString(",")}:$remove"
+            return MalojaResult.Success(AdminActionResponse("success"))
+        }
+
+        override suspend fun associateTracksToArtist(
+            sessionToken: String,
+            targetId: Long,
+            sourceIds: List<Long>,
+            remove: Boolean,
+        ): MalojaResult<AdminActionResponse> {
+            calls += "associateTracks:$sessionToken:$targetId:${sourceIds.joinToString(",")}:$remove"
+            return MalojaResult.Success(AdminActionResponse("success"))
+        }
+
+        override suspend fun addArtistImage(
+            sessionToken: String,
+            artist: String,
+            b64: String,
+        ): MalojaResult<AdminActionResponse> {
+            calls += "image:$sessionToken:$artist:$b64"
+            return MalojaResult.Success(AdminActionResponse("success"))
+        }
     }
 
     private fun service() = AdminEntityService(
@@ -101,6 +130,38 @@ class AdminEntityServiceTest {
             listOf(
                 "artist:token-1:688:Nuevo",
                 "mergeArtists:token-1:688:689,690",
+            ),
+            calls,
+        )
+    }
+
+    @Test
+    fun associateAlbumsTracksAndUploadImageUseExactArguments() = runTest {
+        storedPassword = "secreta"
+
+        assertTrue(
+            service().associateAlbumsToArtist(688L, listOf(719L, 720L), remove = false)
+                is AdminCallResult.Success,
+        )
+        assertTrue(
+            service().associateAlbumsToArtist(688L, listOf(719L), remove = true)
+                is AdminCallResult.Success,
+        )
+        assertTrue(
+            service().associateTracksToArtist(688L, listOf(1008L), remove = false)
+                is AdminCallResult.Success,
+        )
+        assertTrue(
+            service().addArtistImage("Sigur Rós", "data:image/png;base64,AAAA")
+                is AdminCallResult.Success,
+        )
+
+        assertEquals(
+            listOf(
+                "associateAlbums:token-1:688:719,720:false",
+                "associateAlbums:token-1:688:719:true",
+                "associateTracks:token-1:688:1008:false",
+                "image:token-1:Sigur Rós:data:image/png;base64,AAAA",
             ),
             calls,
         )

@@ -10,7 +10,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -94,9 +96,11 @@ class RemoteMetadataFallbackRepository(
     private val deezerBaseUrl: String = "https://api.deezer.com",
     private val musicBrainzIntervalMillis: Long = 1_000L,
     private val delayMillis: suspend (Long) -> Unit = { delay(it) },
+    maxConcurrentRequests: Int = DEFAULT_MAX_CONCURRENT_REQUESTS,
 ) : MetadataFallbackRepository {
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<ProviderOutcome>>()
+    private val requestSemaphore = Semaphore(maxConcurrentRequests.coerceAtLeast(1))
     private val musicBrainzMutex = Mutex()
     private var lastMusicBrainzRequestAt = Long.MIN_VALUE / 2
     private val spotifyTokenMutex = Mutex()
@@ -165,7 +169,9 @@ class RemoteMetadataFallbackRepository(
         }
         try {
             val outcome = withTimeoutOrNull(timeoutMillis) {
-                resolveProvider(config, provider, artist, title)
+                requestSemaphore.withPermit {
+                    resolveProvider(config, provider, artist, title)
+                }
             } ?: ProviderOutcome.TransientFailure
             when (outcome) {
                 is ProviderOutcome.Found -> putCache(cacheKey, outcome.url, now + POSITIVE_TTL_MS)
@@ -418,6 +424,7 @@ class RemoteMetadataFallbackRepository(
 
     companion object {
         const val DEFAULT_TIMEOUT_MS = 8_000L
+        const val DEFAULT_MAX_CONCURRENT_REQUESTS = 4
         const val MAX_CACHE_ENTRIES = 256
         private const val POSITIVE_TTL_MS = 6 * 60 * 60 * 1000L
         private const val NEGATIVE_TTL_MS = 5 * 60 * 1000L

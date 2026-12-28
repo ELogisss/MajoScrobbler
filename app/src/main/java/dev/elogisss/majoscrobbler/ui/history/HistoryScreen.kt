@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -37,10 +39,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +74,7 @@ import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
+import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.FilterSearchField
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
@@ -86,6 +91,7 @@ import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.components.expressiveItemModifier
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
+import dev.elogisss.majoscrobbler.ui.components.rememberAppLocale
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
@@ -95,10 +101,12 @@ import dev.elogisss.majoscrobbler.ui.viewer.formatScrobbleTime
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.HistoryPeriod
 import dev.elogisss.majoscrobbler.viewer.HistoryRange
+import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 
 /**
  * Expressive plan (Historial):
@@ -132,10 +140,12 @@ fun HistoryScreen(
     } else {
         null
     }
+    val appLocale = rememberAppLocale()
     val visibleScrobbles = state.visibleScrobbles
     val haptics = rememberAppHaptics()
     val bottomInset = LocalBottomBarInset.current
     var pendingDeleteKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var showRangePicker by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
     }
@@ -232,15 +242,37 @@ fun HistoryScreen(
                                                 ),
                                             )
                                         }
-                                        Text(
-                                            text = historyRangeLabel(state.range),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            textAlign = TextAlign.Center,
+                                        Surface(
+                                            onClick = { showRangePicker = true },
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .padding(horizontal = 8.dp),
-                                        )
+                                                .height(48.dp)
+                                                .padding(horizontal = 4.dp),
+                                            shape = MaterialTheme.shapes.large,
+                                            color = Color.Transparent,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.Center,
+                                            ) {
+                                                Text(
+                                                    text = historyRangeLabel(state.range, appLocale),
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    textAlign = TextAlign.Center,
+                                                    modifier = Modifier.weight(1f, fill = false),
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Filled.ArrowDropDown,
+                                                    contentDescription = stringResource(
+                                                        R.string.history_picker_change,
+                                                    ),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(24.dp),
+                                                )
+                                            }
+                                        }
                                         FilledTonalIconButton(
                                             onClick = viewModel::nextPeriod,
                                             modifier = Modifier.size(48.dp),
@@ -375,6 +407,21 @@ fun HistoryScreen(
                             }
                         }
                     }
+                    state.reparseMessage?.let { message ->
+                        item(key = "reparse_message") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(expressiveItemModifier())
+                                    .padding(top = 14.dp),
+                            ) {
+                                ReparseMessageBanner(
+                                    message = message,
+                                    onDismiss = viewModel::clearReparseMessage,
+                                )
+                            }
+                        }
+                    }
 
                     item(key = "scrobbles_label") {
                         Box(
@@ -476,10 +523,17 @@ fun HistoryScreen(
                             ) { index, scrobble ->
                                 ScrobbleRow(
                                     scrobble = scrobble,
+                                    image = state.images[scrobble.track],
                                     index = index,
                                     count = visibleScrobbles.size,
-                                    deleteEnabled = state.adminAvailable && state.deletingTime == null,
+                                    deleteEnabled = state.adminAvailable &&
+                                        state.deletingTime == null &&
+                                        state.reparsingTime == null,
+                                    reparseEnabled = state.adminAvailable &&
+                                        state.deletingTime == null &&
+                                        state.reparsingTime == null,
                                     deleting = state.deletingTime == scrobble.time,
+                                    reparsing = state.reparsingTime == scrobble.time,
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                                         placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
@@ -489,6 +543,7 @@ fun HistoryScreen(
                                         onOpenTrack(scrobble.track.artists, scrobble.track.title)
                                     },
                                     onDelete = { pendingDeleteKey = scrobble.stableKey() },
+                                    onReparse = { viewModel.reparseScrobble(scrobble) },
                                 )
                             }
                             item(key = "footer") {
@@ -510,6 +565,17 @@ fun HistoryScreen(
                 }
             }
         }
+    }
+
+    if (showRangePicker) {
+        HistoryRangePickerDialog(
+            current = state.range,
+            onDismiss = { showRangePicker = false },
+            onSelect = { range ->
+                showRangePicker = false
+                viewModel.selectRange(range)
+            },
+        )
     }
 
     val pendingDelete = pendingDeleteKey?.let { key ->
@@ -543,23 +609,29 @@ fun HistoryScreen(
 @Composable
 private fun ScrobbleRow(
     scrobble: Scrobble,
+    image: ImageResolution?,
     index: Int,
     count: Int,
     deleteEnabled: Boolean,
+    reparseEnabled: Boolean,
     deleting: Boolean,
+    reparsing: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
+    onReparse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val time = formatScrobbleTime(scrobble.time)
+    val appLocale = rememberAppLocale()
+    val time = formatScrobbleTime(scrobble.time, appLocale)
     val artists = scrobble.track.artists.joinToString(", ")
     val album = scrobble.track.album?.albumtitle?.takeIf { it.isNotBlank() }
     val supporting = listOfNotNull(
         artists.takeIf { it.isNotBlank() },
         album,
     ).joinToString(" · ")
+    val coverShape = MaterialShapes.Cookie9Sided.toShape()
     ListRow(
-        icon = Icons.Filled.PlayArrow,
+        icon = null,
         title = scrobble.track.title.ifBlank { "—" },
         summary = supporting.takeIf { it.isNotBlank() },
         shape = listGroupShape(index = index, count = count),
@@ -567,8 +639,26 @@ private fun ScrobbleRow(
         tone = badgeToneFor(index),
         onClick = onClick,
         modifier = modifier,
+        leading = {
+            EntityImageBadge(
+                resolution = image,
+                hasImageId = true,
+                contentDescription = scrobble.track.title,
+                shape = coverShape,
+                modifier = Modifier.size(48.dp),
+                loadingSize = 20.dp,
+                placeholder = {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                },
+            )
+        },
         trailing = {
-            if (deleting) {
+            if (deleting || reparsing) {
                 Box(
                     modifier = Modifier.size(48.dp),
                     contentAlignment = Alignment.Center,
@@ -579,15 +669,27 @@ private fun ScrobbleRow(
                     )
                 }
             } else {
-                IconButton(
-                    onClick = onDelete,
-                    enabled = deleteEnabled,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = stringResource(R.string.history_delete_action),
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onReparse,
+                        enabled = reparseEnabled,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Autorenew,
+                            contentDescription = stringResource(R.string.history_reparse_action),
+                        )
+                    }
+                    IconButton(
+                        onClick = onDelete,
+                        enabled = deleteEnabled,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = stringResource(R.string.history_delete_action),
+                        )
+                    }
                 }
             }
         },
@@ -622,8 +724,7 @@ private fun historyPeriodIcon(period: HistoryPeriod): ImageVector = when (period
 }
 
 @Composable
-private fun historyRangeLabel(range: HistoryRange): String {
-    val locale = LocalConfiguration.current.locales[0]
+private fun historyRangeLabel(range: HistoryRange, locale: Locale): String {
     val anchor = range.anchor
     return when (range.period) {
         HistoryPeriod.DAY -> anchor?.let {
@@ -677,6 +778,83 @@ private fun AdminRequiredBanner(onOpenSettings: (() -> Unit)?) {
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReparseMessageBanner(
+    message: ReparseScrobbleMessage,
+    onDismiss: () -> Unit,
+) {
+    val isError = message !is ReparseScrobbleMessage.Reparsed &&
+        message !is ReparseScrobbleMessage.NoChange
+    val text = when (message) {
+        is ReparseScrobbleMessage.Reparsed ->
+            stringResource(R.string.history_reparse_success, message.title.ifBlank { "—" })
+
+        is ReparseScrobbleMessage.NoChange ->
+            stringResource(R.string.history_reparse_no_change, message.title.ifBlank { "—" })
+
+        ReparseScrobbleMessage.NotConfigured ->
+            stringResource(R.string.history_delete_not_configured)
+
+        ReparseScrobbleMessage.AccessDenied ->
+            stringResource(R.string.history_delete_access_denied)
+
+        ReparseScrobbleMessage.ProxyAuthRequired ->
+            stringResource(R.string.state_error_proxy_auth_message)
+
+        ReparseScrobbleMessage.NetworkError ->
+            stringResource(R.string.history_delete_network)
+
+        is ReparseScrobbleMessage.ServerError -> stringResource(
+            R.string.history_delete_http_error,
+            message.statusCode,
+        )
+
+        is ReparseScrobbleMessage.ApiError -> stringResource(
+            R.string.history_delete_http_error,
+            message.statusCode,
+        )
+    }
+    val containerColor = if (isError) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    val contentColor = if (isError) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = containerColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = if (isError) Icons.Filled.Info else Icons.Filled.Autorenew,
+                contentDescription = null,
+                tint = contentColor,
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.history_delete_dismiss),
+                    color = contentColor,
+                )
             }
         }
     }

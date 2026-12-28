@@ -52,6 +52,7 @@ fun ScreenHeader(
     actions: (@Composable () -> Unit)? = null,
     titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
     titleMaxLines: Int = 2,
+    titleContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -63,14 +64,22 @@ fun ScreenHeader(
         if (leading != null) {
             leading()
         }
-        Text(
-            text = title,
-            style = titleStyle,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = titleMaxLines,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        if (titleContent != null) {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier.weight(1f),
+            ) {
+                titleContent()
+            }
+        } else {
+            Text(
+                text = title,
+                style = titleStyle,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = titleMaxLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
         if (actions != null) {
             actions()
         }

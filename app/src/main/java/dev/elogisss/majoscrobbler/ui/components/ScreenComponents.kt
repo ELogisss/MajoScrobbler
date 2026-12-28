@@ -168,6 +168,7 @@ fun PageHeader(
     actions: (@Composable () -> Unit)? = null,
     titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
     titleMaxLines: Int = 2,
+    titleContent: (@Composable () -> Unit)? = null,
 ) {
     ScreenHeader(
         title = title,
@@ -178,6 +179,7 @@ fun PageHeader(
         actions = actions,
         titleStyle = titleStyle,
         titleMaxLines = titleMaxLines,
+        titleContent = titleContent,
         leading = if (onBack != null) {
             {
                 FilledTonalIconButton(

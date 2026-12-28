@@ -20,4 +20,18 @@ class SettingsSectionOrderTest {
     fun sameSectionHasNoDirection() {
         assertEquals(0, settingsDirection(SettingsSection.SCREENS, SettingsSection.SCREENS))
     }
+
+    @Test
+    fun metadataConfigBackReturnsToMetadataAndOthersToMain() {
+        assertEquals(
+            SettingsSection.METADATA,
+            settingsBackTarget(SettingsSection.METADATA_SPOTIFY),
+        )
+        assertEquals(
+            SettingsSection.METADATA,
+            settingsBackTarget(SettingsSection.METADATA_LASTFM),
+        )
+        assertEquals(SettingsSection.MAIN, settingsBackTarget(SettingsSection.METADATA))
+        assertEquals(SettingsSection.MAIN, settingsBackTarget(SettingsSection.CONNECTION))
+    }
 }

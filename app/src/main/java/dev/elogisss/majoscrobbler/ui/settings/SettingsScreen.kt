@@ -207,8 +207,12 @@ private val settingsSectionOrder = listOf(
     SettingsSection.ABOUT,
 )
 
-private fun isMetadataConfigSection(section: SettingsSection): Boolean =
+internal fun isMetadataConfigSection(section: SettingsSection): Boolean =
     section == SettingsSection.METADATA_LASTFM || section == SettingsSection.METADATA_SPOTIFY
+
+/** Destino de atrás dentro de Ajustes: un configurador de metadatos vuelve a Metadatos. */
+internal fun settingsBackTarget(section: SettingsSection): SettingsSection =
+    if (isMetadataConfigSection(section)) SettingsSection.METADATA else SettingsSection.MAIN
 
 /** +1 si el destino va después en la lista, -1 si va antes, 0 si es la misma sección. */
 internal fun settingsDirection(from: SettingsSection, to: SettingsSection): Int {
@@ -313,12 +317,44 @@ fun SettingsScreen(
         Animatable(if (section != SettingsSection.MAIN) 1f else 0f)
     }
     var overlaySection by remember { mutableStateOf<SettingsSection?>(null) }
+    val childOverlayProgress = remember { Animatable(0f) }
+    var childOverlaySection by remember { mutableStateOf<SettingsSection?>(null) }
     val overlayStateHolder = rememberSaveableStateHolder()
 
     val connectionProfileOpen =
         section == SettingsSection.CONNECTION && connectionProfileId != null
-    // Predictive back: en móvil mueve el overlay vertical; en ancho solo confirma la vuelta.
-    PredictiveBackHandler(enabled = section != SettingsSection.MAIN && !connectionProfileOpen) { backEvent ->
+    val metadataChild = if (isMetadataConfigSection(section)) section else null
+    // Predictive back: un submenú de metadatos vuelve a Metadatos (con su vista previa debajo);
+    // el resto de submenús vuelve a la lista principal.
+    PredictiveBackHandler(
+        enabled = metadataChild != null && !connectionProfileOpen,
+    ) { backEvent ->
+        val child = metadataChild ?: return@PredictiveBackHandler
+        try {
+            backEvent.collect { event ->
+                if (childOverlaySection != null && animationsEnabled) {
+                    childOverlayProgress.snapTo(settingsBackProgressToOverlay(event.progress))
+                }
+            }
+            updateSection(SettingsSection.METADATA.name)
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                if (childOverlaySection != null) {
+                    if (animationsEnabled) {
+                        childOverlayProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = settingsOverlayMotionSpec(),
+                        )
+                    } else {
+                        childOverlayProgress.snapTo(1f)
+                    }
+                }
+            }
+        }
+    }
+    PredictiveBackHandler(
+        enabled = section != SettingsSection.MAIN && !connectionProfileOpen && metadataChild == null,
+    ) { backEvent ->
         if (section != SettingsSection.MAIN) {
             try {
                 backEvent.collect { event ->
@@ -326,13 +362,7 @@ fun SettingsScreen(
                         overlayProgress.snapTo(settingsBackProgressToOverlay(event.progress))
                     }
                 }
-                updateSection(
-                    if (isMetadataConfigSection(section)) {
-                        SettingsSection.METADATA.name
-                    } else {
-                        SettingsSection.MAIN.name
-                    },
-                )
+                updateSection(settingsBackTarget(section).name)
             } catch (e: CancellationException) {
                 withContext(NonCancellable) {
                     if (overlaySection != null) {
@@ -349,15 +379,13 @@ fun SettingsScreen(
             }
         }
     }
-    if (connectionProfileOpen) {
-        BackHandler { connectionProfileId = null }
-    }
     LaunchedEffect(section) {
+        val child = if (isMetadataConfigSection(section)) section else null
         if (section != SettingsSection.MAIN) {
-            overlaySection = section
+            overlaySection = if (child != null) SettingsSection.METADATA else section
             if (!animationsEnabled) {
                 overlayProgress.snapTo(1f)
-            } else {
+            } else if (overlayProgress.value < 1f) {
                 overlayProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = settingsOverlayMotionSpec(),
@@ -373,6 +401,32 @@ fun SettingsScreen(
                 )
             }
             if (section == SettingsSection.MAIN) overlaySection = null
+        }
+        if (child != null) {
+            if (childOverlaySection == null) {
+                childOverlaySection = child
+                if (!animationsEnabled) {
+                    childOverlayProgress.snapTo(1f)
+                } else {
+                    childOverlayProgress.snapTo(0f)
+                    childOverlayProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = settingsOverlayMotionSpec(),
+                    )
+                }
+            } else if (childOverlaySection != child) {
+                childOverlaySection = child
+            }
+        } else if (childOverlaySection != null) {
+            if (!animationsEnabled) {
+                childOverlayProgress.snapTo(0f)
+            } else if (childOverlayProgress.value > 0f) {
+                childOverlayProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = settingsOverlayMotionSpec(),
+                )
+            }
+            if (!isMetadataConfigSection(section)) childOverlaySection = null
         }
     }
     LaunchedEffect(section, dataTab) {
@@ -672,12 +726,57 @@ fun SettingsScreen(
             } else {
                 val isExpressiveMotion = animationsEnabled &&
                     appearance.effectiveMotionStyle() == MotionStyle.EXPRESSIVE
-                Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-                    val overlayTarget = if (section != SettingsSection.MAIN) {
-                        section
-                    } else {
-                        overlaySection
+                val blockInputModifier: (Any) -> Modifier = { key ->
+                    Modifier
+                        .clearAndSetSemantics {}
+                        .pointerInput(key) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        }
+                }
+                val renderOverlayContent: @Composable (SettingsSection) -> Unit = { target ->
+                    overlayStateHolder.SaveableStateProvider(target.name) {
+                        val panelOwnsScroll = target == SettingsSection.RULES ||
+                            target == SettingsSection.PENDING ||
+                            target == SettingsSection.MANUAL_SCROBBLE ||
+                            target == SettingsSection.ALBUMLESS_TRACKS ||
+                            isPagedSection(target)
+                        val backTarget = if (isMetadataConfigSection(target)) {
+                            { openSection(settingsBackTarget(target)) }
+                        } else {
+                            goMain
+                        }
+                        when {
+                            target == SettingsSection.CONNECTION -> renderConnectionSection(
+                                backTarget,
+                                bottomInset,
+                            )
+
+                            isPagedSection(target) -> renderPagedSection(
+                                target,
+                                backTarget,
+                                bottomInset,
+                            )
+
+                            panelOwnsScroll -> renderSectionBody(target, backTarget)
+
+                            else -> SettingsPage(
+                                titleRes = target.titleRes,
+                                onBack = backTarget,
+                                bottomInset = bottomInset,
+                            ) {
+                                renderSectionBody(target, backTarget)
+                            }
+                        }
                     }
+                }
+                Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+                    val parentOverlay = overlaySection
+                    val childOverlay = childOverlaySection
                     // La pantalla principal nunca sale de composición: su scroll y estado quedan
                     // intactos. Mientras hay un submenú encima se oculta (recorte/alfa leído en
                     // fase de dibujo) y se bloquean semántica y toque. Al retroceder con gesto
@@ -714,20 +813,7 @@ fun SettingsScreen(
                                 },
                             )
                             .then(
-                                if (overlayTarget != null) {
-                                    Modifier
-                                        .clearAndSetSemantics {}
-                                        .pointerInput(overlayTarget) {
-                                            awaitPointerEventScope {
-                                                while (true) {
-                                                    val event = awaitPointerEvent()
-                                                    event.changes.forEach { it.consume() }
-                                                }
-                                            }
-                                        }
-                                } else {
-                                    Modifier
-                                },
+                                if (parentOverlay != null) blockInputModifier(parentOverlay) else Modifier,
                             ),
                     ) {
                         SettingsMainContent(
@@ -742,53 +828,85 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (overlayTarget != null) {
+                    if (parentOverlay != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (isExpressiveMotion && childOverlay != null) {
+                                        Modifier.drawWithContent {
+                                            val clipTop = settingsMainClipTopY(
+                                                overlayProgress = childOverlayProgress.value,
+                                                heightPx = size.height,
+                                            )
+                                            when {
+                                                clipTop <= 0f -> drawContent()
+                                                clipTop < size.height -> clipRect(
+                                                    left = 0f,
+                                                    top = clipTop,
+                                                    right = size.width,
+                                                    bottom = size.height,
+                                                ) {
+                                                    this@drawWithContent.drawContent()
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .graphicsLayer {
+                                    translationY = if (isExpressiveMotion) {
+                                        settingsOverlayOffsetY(
+                                            overlayProgress.value,
+                                            size.height,
+                                        )
+                                    } else {
+                                        0f
+                                    }
+                                    alpha = if (isExpressiveMotion) {
+                                        1f
+                                    } else {
+                                        overlayProgress.value * if (childOverlay != null) {
+                                            settingsMainFadeAlpha(childOverlayProgress.value)
+                                        } else {
+                                            1f
+                                        }
+                                    }
+                                }
+                                .then(
+                                    if (childOverlay != null) {
+                                        blockInputModifier(parentOverlay)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            renderOverlayContent(parentOverlay)
+                        }
+                    }
+
+                    if (childOverlay != null) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
                                     translationY = if (isExpressiveMotion) {
-                                        settingsOverlayOffsetY(overlayProgress.value, size.height)
+                                        settingsOverlayOffsetY(
+                                            childOverlayProgress.value,
+                                            size.height,
+                                        )
                                     } else {
                                         0f
                                     }
-                                    alpha = if (isExpressiveMotion) 1f else overlayProgress.value
+                                    alpha = if (isExpressiveMotion) {
+                                        1f
+                                    } else {
+                                        childOverlayProgress.value
+                                    }
                                 },
                         ) {
-                            overlayStateHolder.SaveableStateProvider(overlayTarget.name) {
-                                val panelOwnsScroll = overlayTarget == SettingsSection.RULES ||
-                                    overlayTarget == SettingsSection.PENDING ||
-                                    overlayTarget == SettingsSection.MANUAL_SCROBBLE ||
-                                    overlayTarget == SettingsSection.ALBUMLESS_TRACKS ||
-                                    isPagedSection(overlayTarget)
-                                val backTarget = if (isMetadataConfigSection(overlayTarget)) {
-                                    { openSection(SettingsSection.METADATA) }
-                                } else {
-                                    goMain
-                                }
-                                when {
-                                    overlayTarget == SettingsSection.CONNECTION -> renderConnectionSection(
-                                        backTarget,
-                                        bottomInset,
-                                    )
-
-                                    isPagedSection(overlayTarget) -> renderPagedSection(
-                                        overlayTarget,
-                                        backTarget,
-                                        bottomInset,
-                                    )
-
-                                    panelOwnsScroll -> renderSectionBody(overlayTarget, backTarget)
-
-                                    else -> SettingsPage(
-                                        titleRes = overlayTarget.titleRes,
-                                        onBack = backTarget,
-                                        bottomInset = bottomInset,
-                                    ) {
-                                        renderSectionBody(overlayTarget, backTarget)
-                                    }
-                                }
-                            }
+                            renderOverlayContent(childOverlay)
                         }
                     }
                 }
@@ -1149,28 +1267,142 @@ private fun ConnectionSettingsContent(
             onCloseProfile()
         }
     }
-    if (openProfile == null) {
-        ConnectionProfilesPage(
-            state = state,
-            viewModel = viewModel,
-            onBack = onBack,
-            bottomInset = bottomInset,
-            onOpenProfile = onOpenProfile,
-        )
-    } else {
-        ConnectionProfilePage(
-            profile = openProfile,
-            profileTab = profileTab,
-            state = state,
-            viewModel = viewModel,
-            isHttp = isHttp,
-            serverUrlValid = serverUrlValid,
-            showServerUrlError = showServerUrlError,
-            bottomInset = bottomInset,
-            onBack = onCloseProfile,
-            onSelectProfileTab = onSelectProfileTab,
-            onRequestHttpLogin = onRequestHttpLogin,
-        )
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val profileProgress = remember {
+        Animatable(if (openProfileId != null) 1f else 0f)
+    }
+    var displayedProfileId by remember { mutableStateOf(openProfileId) }
+    val displayedProfile = displayedProfileId?.let { id ->
+        state.profiles.firstOrNull { it.id == id }
+    }
+    LaunchedEffect(openProfileId) {
+        if (openProfileId != null) {
+            val wasShowing = displayedProfileId != null
+            displayedProfileId = openProfileId
+            if (!animationsEnabled) {
+                profileProgress.snapTo(1f)
+            } else {
+                if (!wasShowing) profileProgress.snapTo(0f)
+                profileProgress.animateTo(1f, settingsOverlayMotionSpec())
+            }
+        } else if (displayedProfileId != null) {
+            if (!animationsEnabled) {
+                profileProgress.snapTo(0f)
+            } else {
+                profileProgress.animateTo(0f, settingsOverlayMotionSpec())
+            }
+            displayedProfileId = null
+        }
+    }
+    val profileOpen = openProfile != null
+    // Retroceso predictivo del sistema dentro de un perfil: la vista previa descubre la lista
+    // de perfiles y al confirmar se vuelve a Conexión con la animación de caída.
+    PredictiveBackHandler(enabled = profileOpen) { backEvent ->
+        if (profileOpen) {
+            try {
+                backEvent.collect { event ->
+                    if (animationsEnabled) {
+                        profileProgress.snapTo(settingsBackProgressToOverlay(event.progress))
+                    }
+                }
+                onCloseProfile()
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) {
+                    if (animationsEnabled) {
+                        profileProgress.animateTo(1f, settingsOverlayMotionSpec())
+                    } else {
+                        profileProgress.snapTo(1f)
+                    }
+                }
+            }
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (displayedProfile != null) {
+                        if (animationsEnabled) {
+                            Modifier.drawWithContent {
+                                val clipTop = settingsMainClipTopY(
+                                    overlayProgress = profileProgress.value,
+                                    heightPx = size.height,
+                                )
+                                when {
+                                    clipTop <= 0f -> drawContent()
+                                    clipTop < size.height -> clipRect(
+                                        left = 0f,
+                                        top = clipTop,
+                                        right = size.width,
+                                        bottom = size.height,
+                                    ) {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier.graphicsLayer {
+                                alpha = settingsMainFadeAlpha(profileProgress.value)
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
+                    if (displayedProfile != null) {
+                        Modifier
+                            .clearAndSetSemantics {}
+                            .pointerInput(displayedProfileId) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                            }
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            ConnectionProfilesPage(
+                state = state,
+                viewModel = viewModel,
+                onBack = onBack,
+                bottomInset = bottomInset,
+                onOpenProfile = onOpenProfile,
+            )
+        }
+        if (displayedProfile != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = if (animationsEnabled) {
+                            settingsOverlayOffsetY(profileProgress.value, size.height)
+                        } else {
+                            0f
+                        }
+                        alpha = if (animationsEnabled) 1f else profileProgress.value
+                    },
+            ) {
+                ConnectionProfilePage(
+                    profile = displayedProfile,
+                    profileTab = profileTab,
+                    state = state,
+                    viewModel = viewModel,
+                    isHttp = isHttp,
+                    serverUrlValid = serverUrlValid,
+                    showServerUrlError = showServerUrlError,
+                    bottomInset = bottomInset,
+                    onBack = onCloseProfile,
+                    onSelectProfileTab = onSelectProfileTab,
+                    onRequestHttpLogin = onRequestHttpLogin,
+                )
+            }
+        }
     }
     ConnectionProfileDialogs(state = state, viewModel = viewModel)
 }

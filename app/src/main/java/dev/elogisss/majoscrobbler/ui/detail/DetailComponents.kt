@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -53,6 +54,7 @@ import dev.elogisss.majoscrobbler.maloja.ChartAlbum
 import dev.elogisss.majoscrobbler.maloja.ChartTrack
 import dev.elogisss.majoscrobbler.maloja.Medals
 import dev.elogisss.majoscrobbler.maloja.PerformanceResponse
+import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Track
@@ -62,16 +64,19 @@ import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.PulsePeriodRow
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.components.rememberMotionCrossfadeMillis
+import dev.elogisss.majoscrobbler.ui.home.pulsePointHistoryRange
 import dev.elogisss.majoscrobbler.ui.insights.InsightsRow
 import dev.elogisss.majoscrobbler.ui.insights.RankTier
 import dev.elogisss.majoscrobbler.ui.insights.pulseRows
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
+import dev.elogisss.majoscrobbler.viewer.HistoryRange
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.OverlayUpdatingIndicator
@@ -157,6 +162,8 @@ fun ViewerEntityImage(
                 val crossfadeMillis = rememberMotionCrossfadeMillis()
                 val request = coil.request.ImageRequest.Builder(context)
                     .data(image.url)
+                    .memoryCacheKey("${image.url}#${image.cacheTag}")
+                    .diskCacheKey("${image.url}#${image.cacheTag}")
                     .crossfade(crossfadeMillis)
                     .build()
                 SubcomposeAsyncImage(
@@ -294,22 +301,36 @@ private fun StatCard(
     onClick: (() -> Unit)? = null,
 ) {
     val body: @Composable () -> Unit = {
-        Column(
+        Row(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineLarge,
-                color = content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = content,
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = content,
+                )
+            }
+            if (onClick != null) {
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
     }
     if (onClick != null) {
@@ -634,26 +655,20 @@ fun InsightsPair(
     onOpenPerformance: () -> Unit,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
+    onOpenPulseRange: (HistoryRange) -> Unit = {},
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val wide = maxWidth >= 600.dp
+        val pulsePeriod = period.toHomePulsePeriod()
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TonalCard {
-                OptionToggleGroup(
-                    labels = DetailInsightsPeriod.entries.map { stringResource(it.labelRes) },
-                    selectedIndex = period.ordinal.coerceIn(
-                        0,
-                        DetailInsightsPeriod.entries.lastIndex,
-                    ),
-                    onSelect = { index ->
-                        DetailInsightsPeriod.entries.getOrNull(index)?.let(onSelectPeriod)
-                    },
-                    compact = true,
-                )
-            }
+            PulsePeriodRow(
+                selected = pulsePeriod,
+                onSelect = { onSelectPeriod(it.toDetailInsightsPeriod()) },
+                onOpen = onOpenPulse,
+            )
             if (wide) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -664,6 +679,10 @@ fun InsightsPair(
                         section = pulseSection,
                         isPerformance = false,
                         rowsFor = { response -> pulseRows(latestWidgetPoints(response.list)) },
+                        pulsePointsFor = { response -> latestWidgetPoints(response.list) },
+                        onPulsePointClick = { point ->
+                            pulsePointHistoryRange(point.range, pulsePeriod)?.let(onOpenPulseRange)
+                        },
                         onOpen = onOpenPulse,
                         onRetry = onRetry,
                         modifier = Modifier.weight(1f),
@@ -684,6 +703,10 @@ fun InsightsPair(
                     section = pulseSection,
                     isPerformance = false,
                     rowsFor = { response -> pulseRows(latestWidgetPoints(response.list)) },
+                    pulsePointsFor = { response -> latestWidgetPoints(response.list) },
+                    onPulsePointClick = { point ->
+                        pulsePointHistoryRange(point.range, pulsePeriod)?.let(onOpenPulseRange)
+                    },
                     onOpen = onOpenPulse,
                     onRetry = onRetry,
                     modifier = Modifier.fillMaxWidth(),
@@ -712,6 +735,8 @@ private fun <T> InsightsWidgetBlock(
     onOpen: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    pulsePointsFor: ((T) -> List<PulsePoint>)? = null,
+    onPulsePointClick: ((PulsePoint) -> Unit)? = null,
 ) {
     TonalCard(modifier = modifier) {
         DetailSectionHeader(title = title, onClick = onOpen, flushStart = true)
@@ -727,9 +752,37 @@ private fun <T> InsightsWidgetBlock(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else if (rows.isNotEmpty()) {
+                        val points = pulsePointsFor?.invoke(data).orEmpty()
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            rows.forEach { row ->
-                                InsightsWidgetRow(row = row, isPerformance = isPerformance)
+                            rows.forEachIndexed { index, row ->
+                                val point = points.getOrNull(index)
+                                val click = if (onPulsePointClick != null && point != null) {
+                                    { onPulsePointClick(point) }
+                                } else {
+                                    null
+                                }
+                                if (click != null) {
+                                    Surface(
+                                        onClick = click,
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = Color.Transparent,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp),
+                                            contentAlignment = Alignment.CenterStart,
+                                        ) {
+                                            InsightsWidgetRow(
+                                                row = row,
+                                                isPerformance = isPerformance,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    InsightsWidgetRow(row = row, isPerformance = isPerformance)
+                                }
                             }
                         }
                     }

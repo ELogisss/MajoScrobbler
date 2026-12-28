@@ -232,17 +232,11 @@ fun ChartsScreen(
                                             stringResource(R.string.charts_separate),
                                         ),
                                         icons = listOf(
-                                        Icons.Filled.Group,
-                                        Icons.Filled.Person,
-                                    ),
-                                    selectedIndex = if (state.separate) 1 else 0,
+                                            Icons.Filled.Group,
+                                            Icons.Filled.Person,
+                                        ),
+                                        selectedIndex = if (state.separate) 1 else 0,
                                         onSelect = { index -> viewModel.selectSeparate(index == 1) },
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.charts_artist_grouping_help),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 4.dp),
                                     )
                                 }
                                 PeriodDropdown(

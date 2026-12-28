@@ -28,6 +28,7 @@ import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.viewer.ViewerImageRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerResult
+import dev.elogisss.majoscrobbler.viewer.resolveTrackCoverArt
 import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -143,34 +144,12 @@ class HomeViewModel internal constructor(
         },
         loadRecentImage = { track ->
             val container = (application as MajoScrobblerApp).container
-            val album = track.album?.takeIf {
-                it.albumtitle.isNotBlank() && it.artists.isNotEmpty()
-            }
-            val albumId = album?.let {
-                when (val result = container.viewerRepository.albumDetail(it.artists, it.albumtitle)) {
-                    is ViewerResult.Success -> result.data.id
-                    is ViewerResult.Failure -> result.cachedData?.id
-                }
-            }?.takeIf { it > 0L }
-            val albumImage = albumId?.let {
-                container.viewerImageRepository.resolve(ImageType.ALBUM, it)
-            }
-            if (albumImage is ImageResolution.Url) {
-                albumImage
-            } else {
-                val trackId = when (
-                    val result = container.viewerRepository.trackDetail(
-                        track.artists,
-                        track.title,
-                    )
-                ) {
-                    is ViewerResult.Success -> result.data.id
-                    is ViewerResult.Failure -> result.cachedData?.id
-                }?.takeIf { it > 0L }
-                trackId?.let { container.viewerImageRepository.resolve(ImageType.TRACK, it) }
-                    ?: albumImage
-                    ?: ImageResolution.Placeholder
-            }
+            resolveTrackCoverArt(
+                track = track,
+                repository = container.viewerRepository,
+                imageRepository = container.viewerImageRepository,
+                metadataFallback = container.metadataFallbackRepository,
+            )
         },
         metadataFallback = (application as MajoScrobblerApp).container.metadataFallbackRepository,
     )
@@ -672,25 +651,47 @@ class HomeViewModel internal constructor(
                 ids.forEach { id ->
                     launch {
                         val cached = existing[id]?.takeIf { it !is ImageResolution.Error }
-                        var image = cached ?: withTimeoutOrNull(
-                            ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
-                        ) {
-                            loadArtistImage(type, id)
-                        } ?: ImageResolution.Error
-                        if (image !is ImageResolution.Url) {
-                            val album = albumFallbacks[id]
-                            if (album != null) {
-                                val (artists, title) = album
-                                val fallback = withTimeoutOrNull(
+                        val album = albumFallbacks[id]
+                        var image: ImageResolution = cached ?: ImageResolution.Placeholder
+                        if (cached == null) {
+                            var albumCover: ImageResolution? = null
+                            if (type == ImageType.TRACK && album != null) {
+                                albumCover = withTimeoutOrNull(
                                     ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
                                 ) {
-                                    loadAlbumImage(artists, title)
+                                    loadAlbumImage(album.first, album.second)
+                                }
+                                if (albumCover is ImageResolution.Url) {
+                                    image = albumCover
+                                }
+                            }
+                            if (image !is ImageResolution.Url) {
+                                val own = withTimeoutOrNull(
+                                    ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
+                                ) {
+                                    loadArtistImage(type, id)
+                                } ?: ImageResolution.Error
+                                if (own is ImageResolution.Url) {
+                                    image = own
+                                } else if (image !is ImageResolution.Error) {
+                                    image = own
+                                }
+                            }
+                            if (image !is ImageResolution.Url && album != null) {
+                                val fallback = if (type == ImageType.TRACK && albumCover != null) {
+                                    albumCover
+                                } else {
+                                    withTimeoutOrNull(
+                                        ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
+                                    ) {
+                                        loadAlbumImage(album.first, album.second)
+                                    }
                                 }
                                 if (fallback is ImageResolution.Url) {
                                     image = fallback
                                 } else {
                                     metadataFallback
-                                        ?.resolveAlbumImage(artists, title)
+                                        ?.resolveAlbumImage(album.first, album.second)
                                         ?.let { image = it }
                                 }
                             }

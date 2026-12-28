@@ -9,6 +9,7 @@ import dev.elogisss.majoscrobbler.maloja.NumScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.SearchResponse
+import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.security.AdminCallResult
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.withCached
@@ -17,14 +18,18 @@ import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
 import dev.elogisss.majoscrobbler.viewer.HistoryPeriod
 import dev.elogisss.majoscrobbler.viewer.HistoryRange
+import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ScrobblesQuery
 import dev.elogisss.majoscrobbler.viewer.ViewerError
+import dev.elogisss.majoscrobbler.viewer.ViewerImageRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerResult
+import dev.elogisss.majoscrobbler.viewer.resolveTrackCoverArt
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +41,10 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface DeleteScrobbleMessage {
     data class Deleted(val title: String) : DeleteScrobbleMessage
@@ -46,6 +54,37 @@ sealed interface DeleteScrobbleMessage {
     data object NetworkError : DeleteScrobbleMessage
     data class ServerError(val statusCode: Int) : DeleteScrobbleMessage
     data class ApiError(val statusCode: Int) : DeleteScrobbleMessage
+}
+
+sealed interface ReparseScrobbleMessage {
+    data class Reparsed(val title: String) : ReparseScrobbleMessage
+    data class NoChange(val title: String) : ReparseScrobbleMessage
+    data object NotConfigured : ReparseScrobbleMessage
+    data object AccessDenied : ReparseScrobbleMessage
+    data object ProxyAuthRequired : ReparseScrobbleMessage
+    data object NetworkError : ReparseScrobbleMessage
+    data class ServerError(val statusCode: Int) : ReparseScrobbleMessage
+    data class ApiError(val statusCode: Int) : ReparseScrobbleMessage
+}
+
+internal fun AdminCallResult<AdminActionResponse>.toReparseMessage(
+    title: String,
+): ReparseScrobbleMessage = when (this) {
+    is AdminCallResult.Success ->
+        if (value.status == "no_operation") {
+            ReparseScrobbleMessage.NoChange(title)
+        } else {
+            ReparseScrobbleMessage.Reparsed(title)
+        }
+
+    AdminCallResult.NotConfigured -> ReparseScrobbleMessage.NotConfigured
+    AdminCallResult.AccessDenied -> ReparseScrobbleMessage.AccessDenied
+    is AdminCallResult.NetworkFailure -> ReparseScrobbleMessage.NetworkError
+    is AdminCallResult.ApiFailure -> when {
+        error.statusCode == 401 -> ReparseScrobbleMessage.ProxyAuthRequired
+        error.statusCode >= 500 -> ReparseScrobbleMessage.ServerError(error.statusCode)
+        else -> ReparseScrobbleMessage.ApiError(error.statusCode)
+    }
 }
 
 internal fun AdminCallResult<AdminActionResponse>.toDeleteMessage(title: String): DeleteScrobbleMessage =
@@ -79,6 +118,8 @@ data class HistoryUiState(
     val adminAvailable: Boolean = false,
     val deletingTime: Long? = null,
     val deleteMessage: DeleteScrobbleMessage? = null,
+    val reparsingTime: Long? = null,
+    val reparseMessage: ReparseScrobbleMessage? = null,
     val searchQuery: String = "",
     val searchSection: ViewerSection<SearchResponse>? = null,
     val range: HistoryRange = HistoryRange.allTime(),
@@ -86,6 +127,7 @@ data class HistoryUiState(
     val filter: EntityFilter? = null,
     val associated: Boolean = false,
     val filterLoading: Boolean = false,
+    val images: Map<Track, ImageResolution> = emptyMap(),
 ) {
     val isSearchActive: Boolean
         get() = searchQuery.trim().isNotEmpty() || filter != null
@@ -99,6 +141,9 @@ class HistoryViewModel internal constructor(
     private val repository: ViewerRepository,
     private val adminAvailable: suspend () -> Boolean,
     private val deleteAction: suspend (Long) -> AdminCallResult<AdminActionResponse>,
+    private val reparseAction: suspend (Long) -> AdminCallResult<AdminActionResponse> = {
+        AdminCallResult.NotConfigured
+    },
     private val invalidateCache: suspend () -> Unit,
     private val profileChanges: Flow<String> = emptyFlow(),
     private val loadCount: suspend (ScrobblesQuery) -> ViewerResult<NumScrobblesResponse> = {
@@ -111,6 +156,7 @@ class HistoryViewModel internal constructor(
         repository.search(query = query, max = max)
     },
     private val today: () -> LocalDate = { LocalDate.now() },
+    private val loadCover: suspend (Track) -> ImageResolution = { ImageResolution.Placeholder },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application = application,
@@ -123,6 +169,9 @@ class HistoryViewModel internal constructor(
         deleteAction = { timestamp ->
             (application as MajoScrobblerApp).container.adminScrobbleService.deleteScrobble(timestamp)
         },
+        reparseAction = { timestamp ->
+            (application as MajoScrobblerApp).container.adminScrobbleService.reparseScrobble(timestamp)
+        },
         invalidateCache = {
             (application as MajoScrobblerApp).container.viewerCache.invalidateData()
         },
@@ -132,6 +181,15 @@ class HistoryViewModel internal constructor(
             (application as MajoScrobblerApp).container.viewerFilterRequests.consumeHistory()
         },
         clearRequests = (application as MajoScrobblerApp).container.viewerFilterRequests.clearRequests,
+        loadCover = { track ->
+            val container = (application as MajoScrobblerApp).container
+            resolveTrackCoverArt(
+                track = track,
+                repository = container.viewerRepository,
+                imageRepository = container.viewerImageRepository,
+                metadataFallback = container.metadataFallbackRepository,
+            )
+        },
     )
 
     private val _uiState = MutableStateFlow(HistoryUiState())
@@ -140,6 +198,9 @@ class HistoryViewModel internal constructor(
     private var loadJob: Job? = null
     private var countJob: Job? = null
     private var searchJob: Job? = null
+    private var imageJob: Job? = null
+    private var imageTracks: Set<Track> = emptySet()
+    private val imageSemaphore = Semaphore(MAX_CONCURRENT_IMAGES)
     private val deletedTimestamps = mutableSetOf<Long>()
     private var profileEpoch = 0L
     private var searchEpoch = 0L
@@ -197,6 +258,8 @@ class HistoryViewModel internal constructor(
         cancelSearchJob()
         loadJob?.cancel()
         countJob?.cancel()
+        imageJob?.cancel()
+        imageTracks = emptySet()
         deletedTimestamps.clear()
         _uiState.value = HistoryUiState()
         repository.clearCache()
@@ -211,6 +274,11 @@ class HistoryViewModel internal constructor(
 
     fun selectPeriod(period: HistoryPeriod) {
         val range = HistoryRange.chips(today()).getValue(period)
+        selectRange(range)
+    }
+
+    /** Salta directamente a un rango elegido en el selector de fecha (día/semana/mes/año). */
+    fun selectRange(range: HistoryRange) {
         if (_uiState.value.range == range) return
         _uiState.update { it.copy(range = range) }
         reloadForFilterChange()
@@ -350,10 +418,53 @@ class HistoryViewModel internal constructor(
         _uiState.update { it.copy(deleteMessage = null) }
     }
 
-    fun deleteScrobble(scrobble: Scrobble) {
-        if (_uiState.value.deletingTime != null) return
+    fun clearReparseMessage() {
+        _uiState.update { it.copy(reparseMessage = null) }
+    }
+
+    fun reparseScrobble(scrobble: Scrobble) {
+        if (_uiState.value.reparsingTime != null || _uiState.value.deletingTime != null) return
         viewModelScope.launch {
-            if (_uiState.value.deletingTime != null) return@launch
+            if (_uiState.value.reparsingTime != null || _uiState.value.deletingTime != null) {
+                return@launch
+            }
+            if (!adminAvailable()) {
+                _uiState.update {
+                    it.copy(
+                        adminAvailable = false,
+                        reparseMessage = ReparseScrobbleMessage.NotConfigured,
+                    )
+                }
+                return@launch
+            }
+            _uiState.update {
+                it.copy(reparsingTime = scrobble.time, reparseMessage = null)
+            }
+            val result = reparseAction(scrobble.time)
+            val message = result.toReparseMessage(scrobble.track.title)
+            val changed = result is AdminCallResult.Success &&
+                result.value.status != "no_operation"
+            if (result is AdminCallResult.Success) {
+                invalidateCache()
+            }
+            val availableAfter = adminAvailable()
+            _uiState.update {
+                it.copy(
+                    reparsingTime = null,
+                    reparseMessage = message,
+                    adminAvailable = availableAfter,
+                )
+            }
+            if (changed) {
+                refresh()
+            }
+        }
+    }
+
+    fun deleteScrobble(scrobble: Scrobble) {
+        if (_uiState.value.deletingTime != null || _uiState.value.reparsingTime != null) return
+        viewModelScope.launch {
+            if (_uiState.value.deletingTime != null || _uiState.value.reparsingTime != null) return@launch
             if (!adminAvailable()) {
                 _uiState.update {
                     it.copy(
@@ -441,6 +552,10 @@ class HistoryViewModel internal constructor(
                             endReached = !hasMore,
                             nextPage = if (hasMore) page + 1 else page,
                         )
+                    }
+                    val latest = _uiState.value
+                    if (sameRequest(latest, range, filter, associated)) {
+                        scheduleImages(latest.scrobbles)
                     }
                 }
 
@@ -552,6 +667,9 @@ class HistoryViewModel internal constructor(
                                 nextPage = if (hasNextPage(cached.data)) 1 else 0,
                             )
                         }
+                        if (sameRequest(_uiState.value, range, filter, associated)) {
+                            scheduleImages(visible)
+                        }
                     },
                 )
                 if (epoch != profileEpoch || generation != loadGeneration) return@launch
@@ -575,6 +693,9 @@ class HistoryViewModel internal constructor(
                                 nextPage = if (hasMore) 1 else 0,
                             )
                         }
+                        if (sameRequest(_uiState.value, range, filter, associated)) {
+                            scheduleImages(visible)
+                        }
                     }
 
                     is ViewerResult.Failure -> {
@@ -597,6 +718,12 @@ class HistoryViewModel internal constructor(
                                 error = result.error,
                             )
                         }
+                        val latest = _uiState.value
+                        if (latest.scrobbles.isNotEmpty() &&
+                            sameRequest(latest, range, filter, associated)
+                        ) {
+                            scheduleImages(latest.scrobbles)
+                        }
                     }
                 }
             } finally {
@@ -615,8 +742,43 @@ class HistoryViewModel internal constructor(
         return pagination.nextPage != null || response.list.size >= (pagination.perpage ?: ViewerRepository.HISTORY_PAGE_SIZE)
     }
 
+    private fun scheduleImages(rows: List<Scrobble>) {
+        val tracks = rows.map { it.track }
+            .filter { it.title.isNotBlank() && it.artists.isNotEmpty() }
+            .distinct()
+        imageTracks = tracks.toSet()
+        imageJob?.cancel()
+        val existing = _uiState.value.images.filterKeys { it in imageTracks }
+        _uiState.update { it.copy(images = existing) }
+        val pending = tracks.filter { existing[it] !is ImageResolution.Url }
+        if (pending.isEmpty()) return
+        val epoch = profileEpoch
+        imageJob = viewModelScope.launch {
+            coroutineScope {
+                pending.forEach { track ->
+                    launch {
+                        val image = withTimeoutOrNull(
+                            ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
+                        ) {
+                            imageSemaphore.withPermit { loadCover(track) }
+                        } ?: ImageResolution.Error
+                        if (epoch != profileEpoch || track !in imageTracks) return@launch
+                        _uiState.update { state ->
+                            if (track in imageTracks) {
+                                state.copy(images = state.images + (track to image))
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     companion object {
         const val SEARCH_DEBOUNCE_MS = 350L
         const val SEARCH_SUGGESTIONS_MAX = 8
+        const val MAX_CONCURRENT_IMAGES = 3
     }
 }

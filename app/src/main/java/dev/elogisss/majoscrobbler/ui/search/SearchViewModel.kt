@@ -13,8 +13,10 @@ import dev.elogisss.majoscrobbler.ui.viewer.withCached
 import dev.elogisss.majoscrobbler.ui.viewer.withResult
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ViewerError
+import dev.elogisss.majoscrobbler.viewer.ViewerImageRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerResult
+import dev.elogisss.majoscrobbler.viewer.resolveAlbumCoverArt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -24,6 +26,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Estado de la búsqueda global: texto actual y sección con resultados, carga y error. */
 data class SearchUiState(
@@ -50,12 +55,24 @@ class SearchViewModel internal constructor(
     private val resolveImage: suspend (ImageType, Long) -> ImageResolution = { _, _ ->
         ImageResolution.Placeholder
     },
+    private val loadAlbumCover: suspend (List<String>, String) -> ImageResolution? = { _, _ -> null },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application = application,
         repository = (application as MajoScrobblerApp).container.viewerRepository,
         resolveImage = { type, id ->
             (application as MajoScrobblerApp).container.viewerImageRepository.resolve(type, id)
+        },
+        loadAlbumCover = { artists, title ->
+            val container = (application as MajoScrobblerApp).container
+            val image = resolveAlbumCoverArt(
+                artists = artists,
+                title = title,
+                repository = container.viewerRepository,
+                imageRepository = container.viewerImageRepository,
+                metadataFallback = container.metadataFallbackRepository,
+            )
+            image as? ImageResolution.Url
         },
     )
 
@@ -65,6 +82,7 @@ class SearchViewModel internal constructor(
     private var searchJob: Job? = null
     private var imageJob: Job? = null
     private var epoch = 0L
+    private val imageSemaphore = Semaphore(MAX_CONCURRENT_IMAGES)
 
     fun onQueryChange(query: String) {
         searchJob?.cancel()
@@ -134,30 +152,64 @@ class SearchViewModel internal constructor(
 
     private fun scheduleImages(data: SearchResponse, requestEpoch: Long) {
         if (requestEpoch != epoch) return
-        val refs = buildList {
-            data.artists.forEach { MalojaImages.parseImageReference(it.image)?.let(::add) }
-            data.tracks.forEach { MalojaImages.parseImageReference(it.image)?.let(::add) }
-            data.albums.forEach { MalojaImages.parseImageReference(it.image)?.let(::add) }
-        }.distinct()
+        val requests = buildList {
+            data.artists.forEach { artist ->
+                MalojaImages.parseImageReference(artist.image)?.let { ref ->
+                    add(
+                        SearchImageRequest(
+                            ref = ref,
+                            albumArtists = emptyList(),
+                            albumTitle = "",
+                            albumFirst = false,
+                        ),
+                    )
+                }
+            }
+            data.tracks.forEach { result ->
+                val track = result.track
+                val album = track.album
+                val ref = MalojaImages.parseImageReference(result.image)
+                if (ref != null) {
+                    add(
+                        SearchImageRequest(
+                            ref = ref,
+                            albumArtists = album?.artists.orEmpty()
+                                .ifEmpty { track.artists },
+                            albumTitle = album?.albumtitle.orEmpty(),
+                            albumFirst = true,
+                        ),
+                    )
+                }
+            }
+            data.albums.forEach { result ->
+                val album = result.album
+                MalojaImages.parseImageReference(result.image)?.let { ref ->
+                    add(
+                        SearchImageRequest(
+                            ref = ref,
+                            albumArtists = album.artists,
+                            albumTitle = album.albumtitle,
+                            albumFirst = false,
+                        ),
+                    )
+                }
+            }
+        }.distinctBy { it.ref }
         imageJob?.cancel()
-        if (refs.isEmpty()) {
+        if (requests.isEmpty()) {
             _uiState.update { it.copy(images = emptyMap()) }
             return
         }
         imageJob = viewModelScope.launch {
             coroutineScope {
-                refs.forEach { ref ->
+                requests.forEach { request ->
                     launch {
-                        val resolution = try {
-                            resolveImage(ref.type, ref.id)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            ImageResolution.Error
+                        val resolution = imageSemaphore.withPermit {
+                            resolveSearchImage(request)
                         }
                         if (requestEpoch != epoch) return@launch
                         _uiState.update { state ->
-                            state.copy(images = state.images + (ref to resolution))
+                            state.copy(images = state.images + (request.ref to resolution))
                         }
                     }
                 }
@@ -165,7 +217,44 @@ class SearchViewModel internal constructor(
         }
     }
 
+    private suspend fun resolveSearchImage(request: SearchImageRequest): ImageResolution {
+        val hasAlbum = request.albumArtists.any { it.isNotBlank() } &&
+            request.albumTitle.isNotBlank()
+        val albumCover = if (hasAlbum) {
+            withTimeoutOrNull(ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS) {
+                try {
+                    loadAlbumCover(request.albumArtists, request.albumTitle)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } else {
+            null
+        }
+        if (request.albumFirst && albumCover is ImageResolution.Url) return albumCover
+        val own = try {
+            resolveImage(request.ref.type, request.ref.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ImageResolution.Error
+        }
+        if (own is ImageResolution.Url) return own
+        if (!request.albumFirst && albumCover is ImageResolution.Url) return albumCover
+        return own
+    }
+
+    private data class SearchImageRequest(
+        val ref: ImageReference,
+        val albumArtists: List<String>,
+        val albumTitle: String,
+        val albumFirst: Boolean,
+    )
+
     private companion object {
         const val MAX_RESULTS = 5
+        const val MAX_CONCURRENT_IMAGES = 3
     }
 }

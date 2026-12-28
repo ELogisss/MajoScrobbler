@@ -40,6 +40,12 @@ internal fun AdminCallResult<AdminActionResponse>.toEntityAdminOutcome(): Entity
 sealed interface EntityAdminMessage {
     data object Renamed : EntityAdminMessage
     data object Merged : EntityAdminMessage
+    data object AlbumAssociated : EntityAdminMessage
+    data object AlbumDissociated : EntityAdminMessage
+    data object TrackAssociated : EntityAdminMessage
+    data object TrackDissociated : EntityAdminMessage
+    data object ImageUploaded : EntityAdminMessage
+    data object ImageInvalid : EntityAdminMessage
     data class EntityExists(val value: String?) : EntityAdminMessage
     data object InvalidTarget : EntityAdminMessage
     data object SameTarget : EntityAdminMessage

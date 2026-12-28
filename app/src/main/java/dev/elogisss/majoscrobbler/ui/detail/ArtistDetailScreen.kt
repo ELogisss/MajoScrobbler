@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -33,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.AppSnackbarEffect
@@ -200,11 +202,31 @@ fun ArtistDetailScreen(
                         ListGroup(
                             entries = data.associated.mapIndexed { index, associated ->
                                 ListGroupEntry(
-                                    icon = Icons.Filled.Person,
+                                    icon = null,
                                     title = associated,
                                     onClick = { onOpenArtist(associated) },
                                     badgeShape = avatarShape,
                                     tone = badgeToneFor(index),
+                                    leading = {
+                                        EntityImageBadge(
+                                            resolution = state.extras.relatedArtistImages[associated],
+                                            hasImageId = true,
+                                            contentDescription = associated,
+                                            shape = avatarShape,
+                                            modifier = Modifier.size(48.dp),
+                                            placeholder = {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Person,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.size(24.dp),
+                                                )
+                                            },
+                                            onRetry = {
+                                                viewModel.retryRelatedArtistImage(associated)
+                                            },
+                                        )
+                                    },
                                 )
                             },
                         )
@@ -272,6 +294,11 @@ fun ArtistDetailScreen(
                             )
                         },
                         onRetry = { startRefresh(false) },
+                        onOpenPulseRange = { range ->
+                            onOpenHistoryFiltered(
+                                HistoryFilterRequest(range = range, filter = filter),
+                            )
+                        },
                     )
                     RecentScrobblesSection(
                         section = state.extras.lastScrobbles,
@@ -298,6 +325,9 @@ fun ArtistDetailScreen(
                             viewModel.mergeEntity(values.firstOrNull().orEmpty())
                         },
                         onOpenSettings = onOpenSettings,
+                        extraContent = {
+                            ArtistAdminActions(state = state, viewModel = viewModel)
+                        },
                     )
                 }
 

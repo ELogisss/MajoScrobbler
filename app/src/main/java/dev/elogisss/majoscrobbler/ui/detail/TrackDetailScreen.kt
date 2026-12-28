@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -38,6 +39,7 @@ import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.AppSnackbarEffect
 import dev.elogisss.majoscrobbler.ui.components.AppSnackbarHost
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
+import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
@@ -88,7 +90,7 @@ fun TrackDetailScreen(
     val data = section.data
     val bottomInset = LocalBottomBarInset.current
     val avatarShape = MaterialShapes.Cookie4Sided.toShape()
-    val albumBadgeShape = badgeShapeFor(2)
+    val coverShape = MaterialShapes.Cookie9Sided.toShape()
     val emptyValue = stringResource(R.string.detail_position_none)
     val refreshController = rememberUserRefreshController(isRefreshing = section.loading)
     val startRefresh: (Boolean) -> Unit = { pull ->
@@ -186,11 +188,29 @@ fun TrackDetailScreen(
                         ListGroup(
                             entries = data.track.artists.mapIndexed { index, artist ->
                                 ListGroupEntry(
-                                    icon = Icons.Filled.Person,
+                                    icon = null,
                                     title = artist,
                                     onClick = { onOpenArtist(artist) },
                                     badgeShape = avatarShape,
                                     tone = badgeToneFor(index),
+                                    leading = {
+                                        EntityImageBadge(
+                                            resolution = state.extras.relatedArtistImages[artist],
+                                            hasImageId = true,
+                                            contentDescription = artist,
+                                            shape = avatarShape,
+                                            modifier = Modifier.size(48.dp),
+                                            placeholder = {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Person,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.size(24.dp),
+                                                )
+                                            },
+                                            onRetry = { viewModel.retryRelatedArtistImage(artist) },
+                                        )
+                                    },
                                 )
                             },
                         )
@@ -200,12 +220,30 @@ fun TrackDetailScreen(
                         ListGroup(
                             entries = listOf(
                                 ListGroupEntry(
-                                    icon = Icons.Filled.Star,
+                                    icon = null,
                                     title = album.albumtitle,
                                     summary = stringResource(R.string.detail_open_album),
                                     onClick = { onOpenAlbum(album.artists, album.albumtitle) },
-                                    badgeShape = albumBadgeShape,
+                                    badgeShape = coverShape,
                                     tone = badgeToneFor(2),
+                                    leading = {
+                                        EntityImageBadge(
+                                            resolution = state.extras.relatedAlbumImage,
+                                            hasImageId = true,
+                                            contentDescription = album.albumtitle,
+                                            shape = coverShape,
+                                            modifier = Modifier.size(48.dp),
+                                            placeholder = {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Star,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.size(24.dp),
+                                                )
+                                            },
+                                            onRetry = viewModel::retryRelatedAlbumImage,
+                                        )
+                                    },
                                 ),
                             ),
                         )
@@ -245,6 +283,11 @@ fun TrackDetailScreen(
                             )
                         },
                         onRetry = { startRefresh(false) },
+                        onOpenPulseRange = { range ->
+                            onOpenHistoryFiltered(
+                                HistoryFilterRequest(range = range, filter = filter),
+                            )
+                        },
                     )
                     RecentScrobblesSection(
                         section = state.extras.lastScrobbles,

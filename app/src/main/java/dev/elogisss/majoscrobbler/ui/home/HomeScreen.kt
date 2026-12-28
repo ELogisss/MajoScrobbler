@@ -93,6 +93,8 @@ import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
+import dev.elogisss.majoscrobbler.ui.components.PulsePeriodRow
+import dev.elogisss.majoscrobbler.ui.components.PulseRowsCard
 import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
@@ -209,6 +211,13 @@ fun HomeScreen(
                 actions = searchAction,
                 titleStyle = MaterialTheme.typography.titleLarge,
                 titleMaxLines = 2,
+                titleContent = {
+                    AnimatedHomeGreeting(
+                        text = greeting,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 2,
+                    )
+                },
             )
 
             ExpressiveAnimatedVisibility(visible = state.anyOffline || state.hasCachedError) {
@@ -330,37 +339,11 @@ fun HomeScreen(
                 }
             }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SectionLabel(stringResource(R.string.home_pulse_title))
-                        PeriodDropdown(
-                            options = HomePulsePeriod.entries.map { period ->
-                                PeriodOption(
-                                    value = period,
-                                    label = stringResource(period.labelRes),
-                                    icon = when (period) {
-                                        HomePulsePeriod.DAY -> Icons.Filled.Today
-                                        HomePulsePeriod.WEEK -> Icons.Filled.ViewWeek
-                                        HomePulsePeriod.MONTH -> Icons.Filled.CalendarMonth
-                                        HomePulsePeriod.YEAR -> Icons.Filled.DateRange
-                                    },
-                                )
-                            },
-                            selected = state.pulsePeriod,
-                            onSelect = viewModel::selectPulsePeriod,
-                            modifier = Modifier.weight(1f),
-                            compact = true,
-                            contentDescription = stringResource(R.string.home_pulse_title),
-                        )
-                        HeaderIconAction(
-                            icon = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = stringResource(R.string.home_open_pulse),
-                            onClick = { onOpenPulse(state.pulsePeriod.reportStep) },
-                        )
-                    }
+                    PulsePeriodRow(
+                        selected = state.pulsePeriod,
+                        onSelect = viewModel::selectPulsePeriod,
+                        onOpen = { onOpenPulse(state.pulsePeriod.reportStep) },
+                    )
                     HomeViewerSection(
                         section = state.pulse,
                         title = stringResource(R.string.home_pulse_title),
@@ -369,10 +352,10 @@ fun HomeScreen(
                         onOpenSettings = onOpenSettings,
                         isEmpty = { it.list.isEmpty() },
                     ) { pulse ->
-                        PulseCard(
+                        PulseRowsCard(
                             points = pulse.list.takeLast(HomePulsePeriod.PULSE_PERIODS),
                             period = state.pulsePeriod,
-                            onOpenHistory = { range ->
+                            onOpenRange = { range ->
                                 onOpenHistory(HistoryFilterRequest(range = range))
                             },
                         )
@@ -687,143 +670,6 @@ internal fun ScrobbleCountsCard(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PulseCard(
-    points: List<PulsePoint>,
-    period: HomePulsePeriod,
-    onOpenHistory: (HistoryRange) -> Unit,
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val countColor = MaterialTheme.colorScheme.onSurface
-    val maxValue = points.maxOfOrNull { it.scrobbles }?.coerceAtLeast(1) ?: 1
-    val animationsEnabled = rememberSystemAnimationsEnabled()
-    val wavelength = WavyProgressIndicatorDefaults.LinearDeterminateWavelength
-    val waveSpeed = if (animationsEnabled) wavelength else 0.dp
-    val configuration = LocalConfiguration.current
-    // La app solo incluye textos en español (values por defecto); el formato de fecha sigue
-    // ese idioma aunque el dispositivo tenga otro locale.
-    val appLocale = remember(configuration) {
-        val deviceLocale = configuration.locales[0]?.toLanguageTag().orEmpty()
-        if (deviceLocale.startsWith("es")) Locale.forLanguageTag(deviceLocale) else Locale.forLanguageTag("es")
-    }
-    val labels = remember(points, appLocale) {
-        points.map { point -> formatPulseRangeLabel(point.range, appLocale) }
-    }
-
-    TonalCard {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            points.forEachIndexed { index, point ->
-                val totalFraction = (point.scrobbles.toFloat() / maxValue.toFloat())
-                    .coerceIn(0f, 1f)
-                val realFraction = if (point.scrobbles > 0) {
-                    (point.realScrobbles.toFloat() / maxValue.toFloat())
-                        .coerceIn(0f, totalFraction)
-                } else {
-                    0f
-                }
-                val targetRange = remember(point.range, period) {
-                    pulsePointHistoryRange(point.range, period)
-                }
-                PulseRow(
-                    label = labels[index],
-                    scrobbles = point.scrobbles,
-                    totalFraction = totalFraction,
-                    realFraction = realFraction,
-                    waveSpeed = waveSpeed,
-                    primary = primary,
-                    tertiary = tertiary,
-                    track = track,
-                    countColor = countColor,
-                    onClick = targetRange?.let { range -> { onOpenHistory(range) } },
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PulseRow(
-    label: String,
-    scrobbles: Int,
-    totalFraction: Float,
-    realFraction: Float,
-    waveSpeed: Dp,
-    primary: Color,
-    tertiary: Color,
-    track: Color,
-    countColor: Color,
-    onClick: (() -> Unit)?,
-) {
-    val wavelength = WavyProgressIndicatorDefaults.LinearDeterminateWavelength
-    Surface(
-        onClick = { onClick?.invoke() },
-        enabled = onClick != null,
-        shape = MaterialTheme.shapes.medium,
-        color = Color.Transparent,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.28f),
-        )
-        Box(
-            modifier = Modifier.weight(1f),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            // La capa terciaria marca el total (reales + extra); la primaria se superpone
-            // solo sobre la parte real. Ambas comparten onda y amplitud, incluso al 100 %.
-            LinearWavyProgressIndicator(
-                progress = { totalFraction },
-                modifier = Modifier.fillMaxWidth(),
-                color = tertiary,
-                trackColor = track,
-                amplitude = { 1f },
-                wavelength = wavelength,
-                waveSpeed = waveSpeed,
-                stopSize = 0.dp,
-            )
-            LinearWavyProgressIndicator(
-                progress = { realFraction },
-                modifier = Modifier.fillMaxWidth(),
-                color = primary,
-                trackColor = Color.Transparent,
-                amplitude = { 1f },
-                wavelength = wavelength,
-                waveSpeed = waveSpeed,
-                stopSize = 0.dp,
-            )
-        }
-        Text(
-            text = scrobbles.toString(),
-            style = MaterialTheme.typography.titleMedium,
-            color = countColor,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.widthIn(min = 40.dp),
-        )
         }
     }
 }

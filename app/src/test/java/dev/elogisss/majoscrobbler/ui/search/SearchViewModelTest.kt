@@ -283,6 +283,43 @@ class SearchViewModelTest {
         assertTrue(viewModel.uiState.value.images.isEmpty())
     }
 
+    @Test
+    fun trackSearchCoverFallsBackToAlbumArt() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val track = SearchTrack(
+            track = Track(
+                artists = listOf("Michael Jackson"),
+                title = "Chicago",
+                album = Album(artists = listOf("Michael Jackson"), albumtitle = "XSCAPE"),
+            ),
+            image = "/image?track_id=1008",
+        )
+        gateway.handler = { _, _ -> MalojaResult.Success(SearchResponse(tracks = listOf(track))) }
+        val albumCover = ImageResolution.Url(
+            "https://maloja.example/cacheimages/album-21",
+            fromCache = false,
+        )
+        val viewModel = SearchViewModel(
+            application = application,
+            repository = repository,
+            resolveImage = { _, _ -> ImageResolution.Placeholder },
+            loadAlbumCover = { artists, title ->
+                if (artists == listOf("Michael Jackson") && title == "XSCAPE") albumCover else null
+            },
+        )
+
+        viewModel.onQueryChange("Chicago")
+        advanceTimeBy(1000)
+        runCurrent()
+        advanceUntilIdle()
+
+        val resolved = viewModel.uiState.value.images[
+            ImageReference(ImageType.TRACK, 1008L)
+        ]
+        assertTrue(resolved is ImageResolution.Url)
+        assertEquals(albumCover, resolved)
+    }
+
     private class FakeSearchGateway : ViewerGateway {
         val requests = mutableListOf<Pair<String, Int>>()
         var handler: suspend (String, Int) -> MalojaResult<SearchResponse> = { _, _ ->

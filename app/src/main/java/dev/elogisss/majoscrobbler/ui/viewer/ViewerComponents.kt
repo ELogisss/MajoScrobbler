@@ -251,11 +251,14 @@ fun OfflineBanner(
 }
 
 /** Formatea un timestamp UNIX de Maloja en la zona horaria local. */
-fun formatScrobbleTime(epochSeconds: Long): String {
+fun formatScrobbleTime(epochSeconds: Long, locale: java.util.Locale = java.util.Locale.getDefault()): String {
     if (epochSeconds <= 0L) return ""
     return runCatching {
         Instant.ofEpochSecond(epochSeconds)
             .atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
+            .format(
+                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                    .withLocale(locale),
+            )
     }.getOrDefault(epochSeconds.toString())
 }

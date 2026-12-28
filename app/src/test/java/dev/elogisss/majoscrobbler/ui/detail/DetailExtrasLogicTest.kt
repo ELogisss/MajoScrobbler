@@ -151,8 +151,7 @@ class DetailExtrasLogicTest {
     }
 
     @Test
-    fun detailSectionLinksCarryEntityFilterAndAllTimeHistoryRange() {
-        val artist = EntityFilter.Artist("Sigur Rós")
+    fun detailSectionLinksCarryEntityFilterAndAllTimeHistoryRange() {        val artist = EntityFilter.Artist("Sigur Rós")
         val album = EntityFilter.Album(listOf("Artist A"), "Album Name")
         val track = EntityFilter.Track(listOf("Artist A"), "Track Name")
 
@@ -178,6 +177,14 @@ class DetailExtrasLogicTest {
                 detailHistoryFilterRequest(filter),
             )
         }
+    }
+
+    @Test
+    fun insightsPeriodsRoundTripWithHomePulsePeriods() {
+        DetailInsightsPeriod.entries.forEach { period ->
+            assertEquals(period, period.toHomePulsePeriod().toDetailInsightsPeriod())
+        }
+        assertEquals(4, DetailInsightsPeriod.entries.size)
     }
 
     @Test

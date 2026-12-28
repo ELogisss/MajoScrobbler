@@ -17,8 +17,11 @@ class AdminScrobbleServiceTest {
         MalojaResult.Success(AdminSession(token = "token-1"))
     }
     private val deleteCalls = mutableListOf<Pair<String, Long>>()
+    private val reparseCalls = mutableListOf<Pair<String, Long>>()
     private var deleteResult: MalojaResult<AdminActionResponse> =
         MalojaResult.Success(AdminActionResponse(status = "success", desc = "Scrobble was deleted!"))
+    private var reparseResult: MalojaResult<AdminActionResponse> =
+        MalojaResult.Success(AdminActionResponse(status = "success", desc = "Scrobble was reparsed!"))
     private var gatewayAvailable = true
 
     private val manager = AdminSessionManager(
@@ -38,6 +41,14 @@ class AdminScrobbleServiceTest {
         ): MalojaResult<AdminActionResponse> {
             deleteCalls += sessionToken to timestamp
             return deleteResult
+        }
+
+        override suspend fun reparseScrobble(
+            sessionToken: String,
+            timestamp: Long,
+        ): MalojaResult<AdminActionResponse> {
+            reparseCalls += sessionToken to timestamp
+            return reparseResult
         }
     }
 
@@ -138,6 +149,16 @@ class AdminScrobbleServiceTest {
         assertEquals(AdminCallResult.AccessDenied, result)
         assertEquals(2, deleteCalls.size)
         assertEquals(2, loginPasswords.size)
+    }
+
+    @Test
+    fun reparseUsesSavedPasswordAndSessionCookie() = runTest {
+        storedPassword = "secreta"
+
+        val result = service().reparseScrobble(981173401L)
+
+        assertTrue(result is AdminCallResult.Success)
+        assertEquals(listOf("token-1" to 981173401L), reparseCalls)
     }
 
     @Test

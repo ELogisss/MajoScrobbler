@@ -134,13 +134,18 @@ internal fun MetadataSettingsContent(
     viewModel: SettingsViewModel,
     onOpenConfig: (MetadataProvider) -> Unit,
 ) {
-    SectionLabel(stringResource(R.string.settings_metadata_section))
-    SettingsInfoCard(text = stringResource(R.string.settings_metadata_help))
+    SectionLabel(stringResource(R.string.settings_metadata_sources_section))
+    DraggableMetadataSourcesList(
+        state = state,
+        viewModel = viewModel,
+        onOpenConfig = onOpenConfig,
+    )
     ListGroup(
         entries = listOf(
             ListGroupEntry(
                 icon = Icons.Filled.Settings,
                 title = stringResource(R.string.settings_metadata_enable_title),
+                summary = stringResource(R.string.settings_metadata_enable_summary),
                 badgeShape = badgeShapeFor(0),
                 tone = badgeToneFor(0),
                 switchChecked = state.metadataFallbackEnabled,
@@ -149,20 +154,6 @@ internal fun MetadataSettingsContent(
         ),
         firstTone = 1,
     )
-
-    ExpressiveAnimatedVisibility(visible = state.metadataFallbackEnabled) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            SectionLabel(stringResource(R.string.settings_metadata_sources_section))
-            DraggableMetadataSourcesList(
-                state = state,
-                viewModel = viewModel,
-                onOpenConfig = onOpenConfig,
-            )
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
