@@ -69,8 +69,8 @@ gradle/libs.versions.toml Catálogo de versiones
 ## Configuración de la app
 
 - `namespace` y `applicationId`: `dev.elogisss.majoscrobbler`
-- `versionCode`: 13
-- `versionName`: `0.3.0-beta.7`
+- `versionCode`: 14
+- `versionName`: `0.3.0-beta.8`
 - `minSdk`: 26
 - `targetSdk`: 37
 - `compileSdk`: 37, `compileSdkMinor`: 1
