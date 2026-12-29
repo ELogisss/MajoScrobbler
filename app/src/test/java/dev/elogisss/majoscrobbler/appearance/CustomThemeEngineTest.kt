@@ -80,6 +80,15 @@ class CustomThemeEngineTest {
     }
 
     @Test
+    fun resolveCustomSchemeSourceChoosesDynamicOnlyWhenAvailableAndEnabled() {
+        assertEquals(CustomSchemeSource.DYNAMIC_SYSTEM, resolveCustomSchemeSource(true, 31))
+        assertEquals(CustomSchemeSource.DYNAMIC_SYSTEM, resolveCustomSchemeSource(true, 34))
+        assertEquals(CustomSchemeSource.CUSTOM_ENGINE, resolveCustomSchemeSource(true, 30))
+        assertEquals(CustomSchemeSource.CUSTOM_ENGINE, resolveCustomSchemeSource(false, 34))
+        assertEquals(CustomSchemeSource.CUSTOM_ENGINE, resolveCustomSchemeSource(false, 26))
+    }
+
+    @Test
     fun hueShiftPreservesToneAndChromaAndIsIdempotent() {
         val shifted = seedWithHue(seed, 120f)
         val originalHct = Hct.fromInt(seed)

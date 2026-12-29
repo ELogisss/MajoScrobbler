@@ -110,6 +110,17 @@ fun sanitizeCustomSeedArgb(value: Int): Int = sanitizeCustomColorArgb(value)
 /** True si el sistema puede aportar colores dinámicos (Android 12+). */
 fun customSystemColorsAvailable(sdkInt: Int): Boolean = sdkInt >= 31
 
+/** Fuente efectiva del esquema en modo personalizado. */
+enum class CustomSchemeSource { DYNAMIC_SYSTEM, CUSTOM_ENGINE }
+
+/** Decide si el modo personalizado usa el esquema dinámico del sistema o el motor propio. */
+fun resolveCustomSchemeSource(useSystemColors: Boolean, sdkInt: Int): CustomSchemeSource =
+    if (useSystemColors && customSystemColorsAvailable(sdkInt)) {
+        CustomSchemeSource.DYNAMIC_SYSTEM
+    } else {
+        CustomSchemeSource.CUSTOM_ENGINE
+    }
+
 /** Fija el matiz absoluto (0..360) de una semilla conservando croma y tono HCT. */
 fun seedWithHue(currentArgb: Int, hueDegrees: Float): Int {
     val current = Hct.fromInt(sanitizeCustomSeedArgb(currentArgb))
