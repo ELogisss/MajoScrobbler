@@ -567,6 +567,7 @@ object ConfigYaml {
     private fun parseColorHex(raw: String): Int? {
         val cleaned = raw.trim().removePrefix("#")
         if (cleaned.length != 6 && cleaned.length != 8) return null
+        if (!cleaned.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
         val parsed = cleaned.toLongOrNull(16) ?: return null
         val argb = if (cleaned.length == 6) {
             (0xFF000000L or parsed).toInt()

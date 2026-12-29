@@ -301,6 +301,16 @@ class ConfigYamlTest {
         assertTrue(
             (badBool as ConfigParseResult.Failure).message.contains("custom_use_system_colors"),
         )
+
+        listOf("#GGGGGG", "#-FFFFF", "#12", "#123456789").forEach { badColor ->
+            val result = ConfigYaml.parse(
+                "version: 1\nappearance:\n  custom_color: '$badColor'\n",
+            )
+            assertTrue("$badColor should be rejected", result is ConfigParseResult.Failure)
+            assertTrue(
+                (result as ConfigParseResult.Failure).message.contains("Color personalizado"),
+            )
+        }
     }
 
     @Test
