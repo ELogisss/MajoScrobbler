@@ -21,16 +21,6 @@ fun sanitizeCustomColorArgb(value: Int): Int {
     return if (opaque == 0xFF000000.toInt()) DEFAULT_CUSTOM_COLOR_ARGB else opaque
 }
 
-/** Paleta base para el selector de color personalizado (preparativo del modo CUSTOM). */
-val CustomColorPresets: List<Int> = listOf(
-    0xFF0E8A83.toInt(),
-    0xFF6750A4.toInt(),
-    0xFF1E6FD9.toInt(),
-    0xFF2E7D32.toInt(),
-    0xFFB35400.toInt(),
-    0xFFB3266E.toInt(),
-)
-
 /** Tema claro, oscuro o siguiendo al sistema. */
 enum class ThemeMode(val yamlName: String) {
     SYSTEM("system"),
