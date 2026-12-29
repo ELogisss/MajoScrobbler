@@ -110,11 +110,20 @@ fun sanitizeCustomSeedArgb(value: Int): Int = sanitizeCustomColorArgb(value)
 /** True si el sistema puede aportar colores dinámicos (Android 12+). */
 fun customSystemColorsAvailable(sdkInt: Int): Boolean = sdkInt >= 31
 
-/** Cambia solo el matiz de una semilla conservando croma y tono HCT. */
-fun hueShiftedSeed(currentArgb: Int, hueDegrees: Float): Int {
+/** Fija el matiz absoluto (0..360) de una semilla conservando croma y tono HCT. */
+fun seedWithHue(currentArgb: Int, hueDegrees: Float): Int {
     val current = Hct.fromInt(sanitizeCustomSeedArgb(currentArgb))
     val hue = ((hueDegrees % 360f) + 360f) % 360f
     return Hct.from(hue.toDouble(), current.chroma, current.tone).toInt()
+}
+
+/** Convierte una fracción 0..1 de la barra de tono en grados de matiz 0..360. */
+fun hueFromBarFraction(fraction: Float): Float = fraction.coerceIn(0f, 1f) * 360f
+
+/** Posición 0..1 del thumb de la barra a partir del matiz de una semilla. */
+fun barFractionFromSeed(argb: Int): Float {
+    val hue = Hct.fromInt(sanitizeCustomSeedArgb(argb)).hue
+    return (hue / 360.0).toFloat().coerceIn(0f, 1f)
 }
 
 /** Elige una semilla distinta de la actual dentro de las opciones de la cuadrícula. */
@@ -183,6 +192,18 @@ object CustomThemeEngine {
                 surfaceContainer = role { it.surfaceContainer() },
                 surfaceContainerHigh = role { it.surfaceContainerHigh() },
                 surfaceContainerHighest = role { it.surfaceContainerHighest() },
+                primaryFixed = role { it.primaryFixed() },
+                primaryFixedDim = role { it.primaryFixedDim() },
+                onPrimaryFixed = role { it.onPrimaryFixed() },
+                onPrimaryFixedVariant = role { it.onPrimaryFixedVariant() },
+                secondaryFixed = role { it.secondaryFixed() },
+                secondaryFixedDim = role { it.secondaryFixedDim() },
+                onSecondaryFixed = role { it.onSecondaryFixed() },
+                onSecondaryFixedVariant = role { it.onSecondaryFixedVariant() },
+                tertiaryFixed = role { it.tertiaryFixed() },
+                tertiaryFixedDim = role { it.tertiaryFixedDim() },
+                onTertiaryFixed = role { it.onTertiaryFixed() },
+                onTertiaryFixedVariant = role { it.onTertiaryFixedVariant() },
             )
         } else {
             lightColorScheme(
@@ -222,6 +243,18 @@ object CustomThemeEngine {
                 surfaceContainer = role { it.surfaceContainer() },
                 surfaceContainerHigh = role { it.surfaceContainerHigh() },
                 surfaceContainerHighest = role { it.surfaceContainerHighest() },
+                primaryFixed = role { it.primaryFixed() },
+                primaryFixedDim = role { it.primaryFixedDim() },
+                onPrimaryFixed = role { it.onPrimaryFixed() },
+                onPrimaryFixedVariant = role { it.onPrimaryFixedVariant() },
+                secondaryFixed = role { it.secondaryFixed() },
+                secondaryFixedDim = role { it.secondaryFixedDim() },
+                onSecondaryFixed = role { it.onSecondaryFixed() },
+                onSecondaryFixedVariant = role { it.onSecondaryFixedVariant() },
+                tertiaryFixed = role { it.tertiaryFixed() },
+                tertiaryFixedDim = role { it.tertiaryFixedDim() },
+                onTertiaryFixed = role { it.onTertiaryFixed() },
+                onTertiaryFixedVariant = role { it.onTertiaryFixedVariant() },
             )
         }
     }

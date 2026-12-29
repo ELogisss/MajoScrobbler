@@ -1,6 +1,10 @@
+@file:SuppressLint("RestrictedApi")
+
 package dev.elogisss.majoscrobbler.appearance
 
+import android.annotation.SuppressLint
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.google.android.material.color.utilities.Hct
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,22 +80,97 @@ class CustomThemeEngineTest {
     }
 
     @Test
-    fun hueShiftPreservesToneAndChroma() {
-        val shifted = hueShiftedSeed(seed, 120f)
+    fun hueShiftPreservesToneAndChromaAndIsIdempotent() {
+        val shifted = seedWithHue(seed, 120f)
         val originalHct = Hct.fromInt(seed)
         val shiftedHct = Hct.fromInt(shifted)
         assertTrue(abs(originalHct.chroma - shiftedHct.chroma) < 2.0)
         assertTrue(abs(originalHct.tone - shiftedHct.tone) < 2.0)
         assertTrue(abs(originalHct.hue - shiftedHct.hue) > 30.0)
+        val reapplied = seedWithHue(shifted, 120f)
+        val reappliedHct = Hct.fromInt(reapplied)
+        assertTrue(abs(reappliedHct.hue - 120.0) < 2.0)
+        assertTrue(abs(reappliedHct.tone - shiftedHct.tone) < 2.0)
     }
 
     @Test
-    fun randomSeedAlwaysBelongsToSeedChoices() {
+    fun hueBarFractionAndSeedPositionStayInSync() {
+        assertEquals(0f, hueFromBarFraction(-1f), 0f)
+        assertEquals(0f, hueFromBarFraction(0f), 0f)
+        assertEquals(180f, hueFromBarFraction(0.5f), 0f)
+        assertEquals(360f, hueFromBarFraction(1.5f), 0f)
+        val centered = seedWithHue(seed, hueFromBarFraction(0.5f))
+        assertEquals(0.5f, barFractionFromSeed(centered), 0.01f)
+    }
+
+    @Test
+    fun allPalettesContrastsAndStylesProduceValidAccessibleSchemes() {
+        CustomPaletteStyle.entries.forEach { palette ->
+            CustomContrast.entries.forEach { contrast ->
+                CustomColorStyle.entries.forEach { colorStyle ->
+                    listOf(false, true).forEach { dark ->
+                        val scheme = CustomThemeEngine.scheme(
+                            CustomThemeSpec(
+                                seedArgb = seed,
+                                paletteStyle = palette,
+                                contrast = contrast,
+                                colorStyle = colorStyle,
+                                isDark = dark,
+                            ),
+                        )
+                        listOf(
+                            scheme.primary, scheme.onPrimary, scheme.primaryContainer,
+                            scheme.onPrimaryContainer, scheme.secondary, scheme.onSecondary,
+                            scheme.secondaryContainer, scheme.onSecondaryContainer,
+                            scheme.tertiary, scheme.onTertiary, scheme.tertiaryContainer,
+                            scheme.onTertiaryContainer, scheme.background, scheme.onBackground,
+                            scheme.surface, scheme.onSurface, scheme.surfaceVariant,
+                            scheme.onSurfaceVariant, scheme.surfaceTint, scheme.inverseSurface,
+                            scheme.inverseOnSurface, scheme.outline, scheme.outlineVariant,
+                            scheme.error, scheme.onError, scheme.errorContainer,
+                            scheme.onErrorContainer, scheme.scrim, scheme.surfaceBright,
+                            scheme.surfaceDim, scheme.surfaceContainerLowest,
+                            scheme.surfaceContainerLow, scheme.surfaceContainer,
+                            scheme.surfaceContainerHigh, scheme.surfaceContainerHighest,
+                            scheme.primaryFixed, scheme.primaryFixedDim, scheme.onPrimaryFixed,
+                            scheme.onPrimaryFixedVariant, scheme.secondaryFixed,
+                            scheme.secondaryFixedDim, scheme.onSecondaryFixed,
+                            scheme.onSecondaryFixedVariant, scheme.tertiaryFixed,
+                            scheme.tertiaryFixedDim, scheme.onTertiaryFixed,
+                            scheme.onTertiaryFixedVariant,
+                        ).forEach { color ->
+                            assertEquals(1f, color.alpha, 0f)
+                            assertTrue(color != Color.Unspecified)
+                        }
+                        assertTrue(
+                            "primary/onPrimary $palette $contrast $colorStyle dark=$dark",
+                            contrastRatio(scheme.primary, scheme.onPrimary) >= 3.0,
+                        )
+                        assertTrue(
+                            "surface/onSurface $palette $contrast $colorStyle dark=$dark",
+                            contrastRatio(scheme.surface, scheme.onSurface) >= 4.5,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun contrastRatio(a: Color, b: Color): Double {
+        val la = a.luminance() + 0.05
+        val lb = b.luminance() + 0.05
+        return maxOf(la, lb) / minOf(la, lb)
+    }
+
+    @Test
+    fun randomSeedAlwaysBelongsToSeedChoicesAndChangesCurrent() {
         val random = Random(42)
         var current = CustomSeedChoices.first()
         repeat(50) {
-            current = randomCustomSeed(current, random)
-            assertTrue(current in CustomSeedChoices)
+            val next = randomCustomSeed(current, random)
+            assertTrue(next in CustomSeedChoices)
+            assertNotEquals(current, next)
+            current = next
         }
     }
 
