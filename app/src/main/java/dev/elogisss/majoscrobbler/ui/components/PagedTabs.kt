@@ -130,7 +130,12 @@ fun PagedTabs(
             )
         }.collect { (currentPage, settledPage, scrolling) ->
             if (scrolling) {
-                if (userDrag && currentPage in tabs.indices && currentPage != currentSelected) {
+                if (
+                    programmaticTarget == null &&
+                    userDrag &&
+                    currentPage in tabs.indices &&
+                    currentPage != currentSelected
+                ) {
                     selectionFromPager = true
                     haptics.light()
                     onSelect(currentPage)
@@ -162,6 +167,7 @@ fun PagedTabs(
                 onSelect = { index ->
                     tabRequest += 1
                     selectionFromPager = false
+                    userDrag = false
                     if (index != safeSelected) {
                         onSelect(index)
                     }

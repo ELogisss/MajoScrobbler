@@ -152,6 +152,51 @@ class PagedTabsTest {
     }
 
     @Test
+    fun tapDuringFlingOverridesDragAndStaysOnTappedTab() {
+        composeRule.mainClock.autoAdvance = false
+        var selected by mutableIntStateOf(0)
+        val selections = mutableListOf<Int>()
+        composeRule.setContent {
+            MajoScrobblerTheme {
+                PagedTabs(
+                    tabs = listOf("Tab 0", "Tab 1", "Tab 2"),
+                    selectedIndex = selected,
+                    onSelect = {
+                        selected = it
+                        selections += it
+                    },
+                    statePrefix = "tapFling",
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("page-$page"),
+                    )
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("page-0").performTouchInput {
+            swipeLeft(durationMillis = 40)
+        }
+        composeRule.mainClock.advanceTimeBy(32)
+        assertEquals(1, selected)
+
+        // Tocar la pestaña 0 mientras el fling sigue en curso debe redirigir el pager y no dejar
+        // que el `userDrag` antiguo publique la página intermedia 1 durante la animación.
+        composeRule.onNodeWithText("Tab 0").performClick()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.waitForIdle()
+
+        assertEquals(0, selected)
+        assertEquals(0, selections.last())
+        composeRule.onNodeWithTag("page-0").assertIsDisplayed()
+    }
+
+    @Test
     fun dragAfterProgrammaticSelectionUpdatesSelectionFromFinger() {
         composeRule.mainClock.autoAdvance = true
         var selected by mutableIntStateOf(0)
