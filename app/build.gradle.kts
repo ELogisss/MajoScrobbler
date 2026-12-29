@@ -35,8 +35,8 @@ android {
         applicationId = "dev.elogisss.majoscrobbler"
         minSdk = 26
         targetSdk = 37
-        versionCode = 14
-        versionName = "0.3.0-beta.8"
+        versionCode = 15
+        versionName = "0.3.0-beta.9"
     }
 
     signingConfigs {
