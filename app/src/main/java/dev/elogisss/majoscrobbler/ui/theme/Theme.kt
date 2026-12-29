@@ -101,22 +101,32 @@ fun MajoScrobblerTheme(
         ThemeMode.SYSTEM -> systemDark
     }
 
+    val needsCustomScheme = options.colorMode == ColorMode.CUSTOM &&
+        resolveCustomSchemeSource(
+            useSystemColors = options.customUseSystemColors,
+            sdkInt = Build.VERSION.SDK_INT,
+        ) == CustomSchemeSource.CUSTOM_ENGINE
     val customScheme = remember(
+        needsCustomScheme,
         options.customColorArgb,
         options.customPaletteStyle,
         options.customContrast,
         options.customStyle,
         darkTheme,
     ) {
-        CustomThemeEngine.scheme(
-            CustomThemeSpec(
-                seedArgb = options.customColorArgb,
-                paletteStyle = options.customPaletteStyle,
-                contrast = options.customContrast,
-                colorStyle = options.customStyle,
-                isDark = darkTheme,
-            ),
-        )
+        if (needsCustomScheme) {
+            CustomThemeEngine.scheme(
+                CustomThemeSpec(
+                    seedArgb = options.customColorArgb,
+                    paletteStyle = options.customPaletteStyle,
+                    contrast = options.customContrast,
+                    colorStyle = options.customStyle,
+                    isDark = darkTheme,
+                ),
+            )
+        } else {
+            null
+        }
     }
     val useSystemCustomColors = resolveCustomSchemeSource(
         useSystemColors = options.customUseSystemColors,
@@ -133,7 +143,7 @@ fun MajoScrobblerTheme(
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
 
-        options.colorMode == ColorMode.CUSTOM -> customScheme
+        options.colorMode == ColorMode.CUSTOM -> checkNotNull(customScheme)
         darkTheme -> brandDarkColorScheme()
         else -> brandLightColorScheme()
     }

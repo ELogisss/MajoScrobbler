@@ -249,6 +249,32 @@ class ConfigYamlTest {
     }
 
     @Test
+    fun legacyCustomColorOnlyKeepsExistingCustomThemeFields() {
+        val existing = AppearanceOptions(
+            colorMode = ColorMode.CUSTOM,
+            customColorArgb = 0xFF1E6FD9.toInt(),
+            customPaletteStyle = CustomPaletteStyle.EXPRESSIVE,
+            customContrast = CustomContrast.HIGH,
+            customStyle = CustomColorStyle.VIBRANT,
+            customUseSystemColors = true,
+        )
+        val parsed = ConfigYaml.parse(
+            "version: 1\nappearance:\n  custom_color: '#B3266E'\nrules: []\n",
+        )
+        assertTrue(parsed is ConfigParseResult.Success)
+        val imported = (parsed as ConfigParseResult.Success).config
+        val expected = existing.copy(customColorArgb = 0xFFB3266E.toInt())
+        assertEquals(
+            expected,
+            ConfigYaml.merge(
+                ParsedConfig(appearance = existing),
+                imported,
+                ImportMode.MERGE,
+            ).appearance,
+        )
+    }
+
+    @Test
     fun invalidCustomThemeValuesAreRejected() {
         val badPalette = ConfigYaml.parse(
             "version: 1\nappearance:\n  custom_palette_style: neon\n",

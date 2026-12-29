@@ -63,6 +63,7 @@ fun OptionToggleGroup(
     modifier: Modifier = Modifier,
     icons: List<ImageVector?> = emptyList(),
     compact: Boolean = false,
+    enabled: Boolean = true,
 ) {
     if (labels.isEmpty()) return
     val hasIcons = icons.any { it != null }
@@ -165,6 +166,7 @@ fun OptionToggleGroup(
                                 ToggleButton(
                                     checked = optionIndex == selectedIndex,
                                     onCheckedChange = { onSelect(optionIndex) },
+                                    enabled = enabled,
                                     interactionSource = interactionSource,
                                     shapes = shapes,
                                     modifier = with(groupScope) {

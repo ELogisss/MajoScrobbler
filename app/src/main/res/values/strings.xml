@@ -368,10 +368,8 @@
     <string name="appearance_color_own">Propio</string>
     <string name="appearance_color_custom">Personalizado</string>
     <string name="appearance_color_summary">Dinámico del sistema, paleta propia o color personalizado</string>
-    <string name="appearance_custom_color_option">Color personalizado %1$s</string>
     <string name="appearance_custom_theme_title">Tema personalizado</string>
     <string name="appearance_custom_theme_edit">Editar tema personalizado</string>
-    <string name="appearance_custom_theme_entry_summary">Paleta, contraste y color base</string>
     <string name="appearance_custom_tab_palette">Paleta</string>
     <string name="appearance_custom_tab_color">Color</string>
     <string name="appearance_custom_palette_style_section">Estilo de paleta</string>
@@ -390,7 +388,6 @@
     <string name="appearance_custom_color_style_pastel">Pastel</string>
     <string name="appearance_custom_color_style_bold">Bold</string>
     <string name="appearance_custom_color_style_vibrant">Vivante</string>
-    <string name="appearance_custom_preview_label">Vista previa</string>
     <string name="appearance_custom_preview_title">Canción de ejemplo</string>
     <string name="appearance_custom_preview_subtitle">Artista de ejemplo</string>
     <string name="appearance_custom_preview_stat">128 scrobbles</string>

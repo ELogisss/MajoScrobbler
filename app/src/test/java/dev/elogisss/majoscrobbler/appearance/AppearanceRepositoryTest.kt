@@ -1,10 +1,15 @@
 package dev.elogisss.majoscrobbler.appearance
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -18,6 +23,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AppearanceRepositoryTest {
+    private fun isolatedRepository(context: Context): AppearanceRepository {
+        val file = File(context.cacheDir, "appearance-test-${System.nanoTime()}.preferences_pb")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        return AppearanceRepository(
+            context,
+            PreferenceDataStoreFactory.create(scope = scope, produceFile = { file }),
+        )
+    }
+
     @Test
     fun defaultsAndUpdatesSurviveReads() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -138,9 +152,59 @@ class AppearanceRepositoryTest {
     }
 
     @Test
+    fun updateRoundTripWithCustomThemeFields() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = isolatedRepository(context)
+        val custom = AppearanceOptions(
+            colorMode = ColorMode.CUSTOM,
+            customColorArgb = 0xFF2E7D32.toInt(),
+            customPaletteStyle = CustomPaletteStyle.FRUIT_SALAD,
+            customContrast = CustomContrast.HIGH,
+            customStyle = CustomColorStyle.PASTEL,
+            customUseSystemColors = true,
+            themeMode = ThemeMode.DARK,
+        )
+        repository.update(custom)
+        assertEquals(custom, repository.current())
+    }
+
+    @Test
+    fun turningOffSystemColorsPreservesCustomThemeValues() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = isolatedRepository(context)
+        repository.setCustomColorArgb(0xFFB3266E.toInt())
+        repository.setCustomPaletteStyle(CustomPaletteStyle.RAINBOW)
+        repository.setCustomContrast(CustomContrast.HIGH)
+        repository.setCustomColorStyle(CustomColorStyle.VIBRANT)
+        repository.setCustomUseSystemColors(true)
+        repository.setCustomUseSystemColors(false)
+        val stored = repository.current()
+        assertEquals(0xFFB3266E.toInt(), stored.customColorArgb)
+        assertEquals(CustomPaletteStyle.RAINBOW, stored.customPaletteStyle)
+        assertEquals(CustomContrast.HIGH, stored.customContrast)
+        assertEquals(CustomColorStyle.VIBRANT, stored.customStyle)
+        assertFalse(stored.customUseSystemColors)
+    }
+
+    @Test
+    fun invalidCustomThemePreferencesFallBackToDefaults() {
+        val legacy = mutablePreferencesOf(
+            stringPreferencesKey("custom_palette_style") to "neon",
+            stringPreferencesKey("custom_contrast") to "extreme",
+            stringPreferencesKey("custom_style") to "matte",
+            booleanPreferencesKey("custom_use_system_colors") to true,
+        )
+        val options = appearanceOptionsFromPreferences(legacy)
+        assertEquals(CustomPaletteStyle.TONAL_SPOT, options.customPaletteStyle)
+        assertEquals(CustomContrast.MEDIUM, options.customContrast)
+        assertEquals(CustomColorStyle.BOLD, options.customStyle)
+        assertTrue(options.customUseSystemColors)
+    }
+
+    @Test
     fun customThemeOptionsPersistAndDefaultToTonalSpotMediumBold() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val repository = AppearanceRepository(context)
+        val repository = isolatedRepository(context)
         val defaults = repository.current()
         assertEquals(CustomPaletteStyle.TONAL_SPOT, defaults.customPaletteStyle)
         assertEquals(CustomContrast.MEDIUM, defaults.customContrast)

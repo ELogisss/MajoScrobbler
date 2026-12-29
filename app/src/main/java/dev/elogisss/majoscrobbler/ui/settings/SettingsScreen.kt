@@ -366,9 +366,10 @@ fun SettingsScreen(
     }
     // Predictive back: un submenú hijo vuelve a su padre (Metadatos o Apariencia); el picker
     // de color tiene prioridad y corre dentro de Tema personalizado.
-    PredictiveBackHandler(
-        enabled = nestedChild != null && !connectionProfileOpen && !appearanceColorPickerOpen,
-    ) { backEvent ->
+    val childBackEnabled = nestedChild != null &&
+        !connectionProfileOpen &&
+        settingsBackAction(section, appearanceColorPickerOpen) != SettingsBackAction.CLOSE_COLOR_PICKER
+    PredictiveBackHandler(enabled = childBackEnabled) { backEvent ->
         val child = nestedChild ?: return@PredictiveBackHandler
         try {
             backEvent.collect { event ->
@@ -393,10 +394,10 @@ fun SettingsScreen(
         }
     }
     PredictiveBackHandler(
-        enabled = section != SettingsSection.MAIN &&
-            !connectionProfileOpen &&
+        enabled = settingsBackAction(section, appearanceColorPickerOpen) ==
+            SettingsBackAction.CLOSE_SECTION &&
             nestedChild == null &&
-            !appearanceColorPickerOpen,
+            !connectionProfileOpen,
     ) { backEvent ->
         if (section != SettingsSection.MAIN) {
             try {
@@ -698,7 +699,6 @@ fun SettingsScreen(
 
             SettingsSection.CONNECTION,
             SettingsSection.APPEARANCE,
-            SettingsSection.APPEARANCE_CUSTOM,
             SettingsSection.DATA,
             -> Unit
         }

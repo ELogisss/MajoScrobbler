@@ -54,9 +54,11 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -87,6 +89,7 @@ import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.nav.settingsBackProgressToOverlay
 import dev.elogisss.majoscrobbler.ui.nav.settingsMainClipTopY
+import dev.elogisss.majoscrobbler.ui.nav.settingsMainFadeAlpha
 import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayMotionSpec
 import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayOffsetY
 import kotlinx.coroutines.CancellationException
@@ -265,23 +268,41 @@ fun CustomThemeScreen(
                 .fillMaxSize()
                 .then(
                     if (displayedPicker) {
-                        Modifier.drawWithContent {
-                            val clipTop = settingsMainClipTopY(
-                                overlayProgress = pickerProgress.value,
-                                heightPx = size.height,
-                            )
-                            when {
-                                clipTop <= 0f -> drawContent()
-                                clipTop < size.height -> clipRect(
-                                    left = 0f,
-                                    top = clipTop,
-                                    right = size.width,
-                                    bottom = size.height,
-                                ) {
-                                    this@drawWithContent.drawContent()
+                        Modifier
+                            .clearAndSetSemantics {}
+                            .pointerInput(displayedPicker) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        event.changes.forEach { it.consume() }
+                                    }
                                 }
                             }
-                        }
+                            .then(
+                                if (isExpressiveMotion) {
+                                    Modifier.drawWithContent {
+                                        val clipTop = settingsMainClipTopY(
+                                            overlayProgress = pickerProgress.value,
+                                            heightPx = size.height,
+                                        )
+                                        when {
+                                            clipTop <= 0f -> drawContent()
+                                            clipTop < size.height -> clipRect(
+                                                left = 0f,
+                                                top = clipTop,
+                                                right = size.width,
+                                                bottom = size.height,
+                                            ) {
+                                                this@drawWithContent.drawContent()
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Modifier.graphicsLayer {
+                                        alpha = settingsMainFadeAlpha(pickerProgress.value)
+                                    }
+                                },
+                            )
                     } else {
                         Modifier
                     },
@@ -297,10 +318,6 @@ fun CustomThemeScreen(
                     onBack = onBack,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                CustomThemePreview(
-                    scheme = previewScheme,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                )
             }
             PagedTabs(
                 tabs = listOf(
@@ -320,6 +337,10 @@ fun CustomThemeScreen(
                         .padding(top = 16.dp, bottom = 24.dp + bottomInset),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    CustomThemePreview(
+                        scheme = previewScheme,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     when (page) {
                         0 -> CustomThemePaletteTab(
                             options = effectiveOptions,
@@ -367,6 +388,7 @@ fun CustomThemeScreen(
                     onBack = { onColorPickerOpenChange(false) },
                     onSeedPreview = { previewSeed = it },
                     onSeedChange = onSeedChange,
+                    onSeedCancel = { previewSeed = null },
                     onUseSystemColorsChange = onUseSystemColorsChange,
                     onRandomSeed = onRandomSeed,
                 )
@@ -387,6 +409,8 @@ fun CustomThemePreview(
         shapes = MaterialTheme.shapes,
         typography = MaterialTheme.typography,
     ) {
+        var demoSelected by remember { mutableIntStateOf(0) }
+        var demoPlaying by remember { mutableStateOf(false) }
         TonalCard(modifier = modifier) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -428,12 +452,12 @@ fun CustomThemePreview(
                     stringResource(R.string.appearance_preview_month),
                     stringResource(R.string.appearance_preview_year),
                 ),
-                selectedIndex = 0,
-                onSelect = {},
+                selectedIndex = demoSelected,
+                onSelect = { demoSelected = it },
                 compact = true,
             )
             Button(
-                onClick = {},
+                onClick = { demoPlaying = !demoPlaying },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(ButtonDefaults.MinHeight),
@@ -441,7 +465,13 @@ fun CustomThemePreview(
                 contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
             ) {
                 Text(
-                    text = stringResource(R.string.appearance_custom_preview_play),
+                    text = stringResource(
+                        if (demoPlaying) {
+                            R.string.appearance_preview_pause
+                        } else {
+                            R.string.appearance_custom_preview_play
+                        },
+                    ),
                     style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
                 )
             }
@@ -467,11 +497,10 @@ private fun CustomThemePaletteTab(
         labels = CustomPaletteStyle.entries.map { paletteStyleLabel(it) },
         selectedIndex = options.customPaletteStyle.ordinal,
         onSelect = { index ->
-            if (controlsEnabled) {
-                CustomPaletteStyle.entries.getOrNull(index)?.let(onPaletteStyleChange)
-            }
+            CustomPaletteStyle.entries.getOrNull(index)?.let(onPaletteStyleChange)
         },
-        modifier = Modifier.fillMaxWidth().disabledControl(controlsEnabled),
+        modifier = Modifier.fillMaxWidth(),
+        enabled = controlsEnabled,
     )
     SectionLabel(
         text = stringResource(R.string.appearance_custom_palette_section),
@@ -486,14 +515,14 @@ private fun CustomThemePaletteTab(
             rowPresets.forEachIndexed { columnIndex, preset ->
                 val presetIndex = rowIndex * 2 + columnIndex + 1
                 val selected = isPresetActive(options.customColorArgb, preset)
-                val scheme = remember(
+                val swatch = remember(
                     preset,
                     options.customPaletteStyle,
                     options.customContrast,
                     options.customStyle,
                     isDark,
                 ) {
-                    CustomThemeEngine.scheme(
+                    CustomThemeEngine.swatch(
                         CustomThemeSpec(
                             seedArgb = preset,
                             paletteStyle = options.customPaletteStyle,
@@ -519,8 +548,8 @@ private fun CustomThemePaletteTab(
                         .semantics { contentDescription = label }
                         .expressiveContentSize(),
                     shape = MaterialTheme.shapes.large,
-                    color = scheme.surfaceContainer,
-                    contentColor = scheme.onSurface,
+                    color = swatch.surfaceContainer,
+                    contentColor = swatch.onSurface,
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -534,13 +563,13 @@ private fun CustomThemePaletteTab(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(24.dp)
-                                    .background(scheme.primary, MaterialTheme.shapes.medium),
+                                    .background(swatch.primary, MaterialTheme.shapes.medium),
                             )
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = null,
-                                    tint = scheme.primary,
+                                    tint = swatch.primary,
                                     modifier = Modifier.padding(start = 4.dp).size(20.dp),
                                 )
                             }
@@ -549,13 +578,13 @@ private fun CustomThemePaletteTab(
                             modifier = Modifier
                                 .fillMaxWidth(0.9f)
                                 .height(14.dp)
-                                .background(scheme.primaryContainer, MaterialTheme.shapes.small),
+                                .background(swatch.primaryContainer, MaterialTheme.shapes.small),
                         )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.65f)
                                 .height(12.dp)
-                                .background(scheme.secondaryContainer, MaterialTheme.shapes.small),
+                                .background(swatch.secondaryContainer, MaterialTheme.shapes.small),
                         )
                     }
                 }
@@ -601,11 +630,10 @@ private fun CustomThemeColorTab(
         labels = CustomContrast.entries.map { contrastLabel(it) },
         selectedIndex = options.customContrast.ordinal,
         onSelect = { index ->
-            if (controlsEnabled) {
-                CustomContrast.entries.getOrNull(index)?.let(onContrastChange)
-            }
+            CustomContrast.entries.getOrNull(index)?.let(onContrastChange)
         },
-        modifier = Modifier.fillMaxWidth().disabledControl(controlsEnabled),
+        modifier = Modifier.fillMaxWidth(),
+        enabled = controlsEnabled,
     )
     SectionLabel(
         text = stringResource(R.string.appearance_custom_theme_section),
@@ -627,11 +655,10 @@ private fun CustomThemeColorTab(
         labels = CustomColorStyle.entries.map { colorStyleLabel(it) },
         selectedIndex = options.customStyle.ordinal,
         onSelect = { index ->
-            if (controlsEnabled) {
-                CustomColorStyle.entries.getOrNull(index)?.let(onColorStyleChange)
-            }
+            CustomColorStyle.entries.getOrNull(index)?.let(onColorStyleChange)
         },
-        modifier = Modifier.fillMaxWidth().disabledControl(controlsEnabled),
+        modifier = Modifier.fillMaxWidth(),
+        enabled = controlsEnabled,
     )
     val seedColor = Color(sanitizeCustomColorArgb(options.customColorArgb))
     ListGroup(
@@ -662,7 +689,7 @@ private fun CustomThemeColorTab(
                 summary = if (systemAvailable) {
                     stringResource(R.string.appearance_custom_system_colors_summary)
                 } else {
-                    stringResource(R.string.appearance_custom_system_colors_unavailable)
+                    null
                 },
                 enabled = systemAvailable,
                 switchChecked = options.customUseSystemColors,

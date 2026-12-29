@@ -70,6 +70,16 @@ data class CustomThemeSpec(
     val isDark: Boolean = false,
 )
 
+/** Colores mínimos para previsualizar una semilla sin evaluar todo el esquema. */
+data class CustomThemeSwatch(
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val secondaryContainer: Color,
+    val surfaceContainer: Color,
+    val onSurface: Color,
+)
+
 /** Semillas de las tarjetas de paletas predefinidas. */
 val CustomPalettePresets: List<Int> = listOf(
     0xFF0E8A83.toInt(),
@@ -128,8 +138,11 @@ fun seedWithHue(currentArgb: Int, hueDegrees: Float): Int {
     return Hct.from(hue.toDouble(), current.chroma, current.tone).toInt()
 }
 
-/** Convierte una fracción 0..1 de la barra de tono en grados de matiz 0..360. */
-fun hueFromBarFraction(fraction: Float): Float = fraction.coerceIn(0f, 1f) * 360f
+/** Convierte una fracción 0..1 de la barra de tono en grados de matiz [0, 360). */
+fun hueFromBarFraction(fraction: Float): Float =
+    fraction.coerceIn(0f, 1f) * MAX_HUE_DEGREES
+
+private const val MAX_HUE_DEGREES = 359.999f
 
 /** Posición 0..1 del thumb de la barra a partir del matiz de una semilla. */
 fun barFractionFromSeed(argb: Int): Float {
@@ -147,12 +160,14 @@ fun randomCustomSeed(currentArgb: Int, random: Random): Int {
 
 /** Motor puro que traduce una semilla y preferencias Material en un ColorScheme de Compose. */
 object CustomThemeEngine {
-    fun scheme(spec: CustomThemeSpec): ColorScheme {
+    private val dynamicColors = MaterialDynamicColors()
+
+    fun dynamicScheme(spec: CustomThemeSpec): DynamicScheme {
         val seed = Hct.fromInt(sanitizeCustomSeedArgb(spec.seedArgb))
         val contrast = (
             spec.contrast.contrastLevel + colorStyleContrastOffset(spec.colorStyle)
         ).coerceIn(-1.0, 1.0)
-        val dynamicScheme: DynamicScheme = when (spec.paletteStyle) {
+        return when (spec.paletteStyle) {
             CustomPaletteStyle.TONAL_SPOT -> SchemeTonalSpot(seed, spec.isDark, contrast)
             CustomPaletteStyle.VIBRANT -> SchemeVibrant(seed, spec.isDark, contrast)
             CustomPaletteStyle.EXPRESSIVE -> SchemeExpressive(seed, spec.isDark, contrast)
@@ -160,11 +175,12 @@ object CustomThemeEngine {
             CustomPaletteStyle.RAINBOW -> SchemeRainbow(seed, spec.isDark, contrast)
             CustomPaletteStyle.MONOCHROME -> SchemeMonochrome(seed, spec.isDark, contrast)
         }
-        val colors = MaterialDynamicColors()
-        fun role(selector: (MaterialDynamicColors) -> DynamicColor): Color {
-            val argb = selector(colors).getArgb(dynamicScheme)
-            return Color(applyColorStyle(argb, spec.colorStyle))
-        }
+    }
+
+    fun scheme(spec: CustomThemeSpec): ColorScheme {
+        val dynamicScheme = dynamicScheme(spec)
+        fun role(selector: (MaterialDynamicColors) -> DynamicColor): Color =
+            Color(styledArgb(spec, dynamicScheme, selector))
         return if (spec.isDark) {
             darkColorScheme(
                 primary = role { it.primary() },
@@ -272,6 +288,28 @@ object CustomThemeEngine {
 
     fun roleColor(spec: CustomThemeSpec, role: (ColorScheme) -> Color): Color =
         role(scheme(spec))
+
+    /** Muestra ligera para tarjetas y cuadrículas: calcula solo los roles visibles. */
+    fun swatch(spec: CustomThemeSpec): CustomThemeSwatch {
+        val dynamicScheme = dynamicScheme(spec)
+        return CustomThemeSwatch(
+            primary = Color(styledArgb(spec, dynamicScheme) { it.primary() }),
+            onPrimary = Color(styledArgb(spec, dynamicScheme) { it.onPrimary() }),
+            primaryContainer = Color(styledArgb(spec, dynamicScheme) { it.primaryContainer() }),
+            secondaryContainer = Color(styledArgb(spec, dynamicScheme) { it.secondaryContainer() }),
+            surfaceContainer = Color(styledArgb(spec, dynamicScheme) { it.surfaceContainer() }),
+            onSurface = Color(styledArgb(spec, dynamicScheme) { it.onSurface() }),
+        )
+    }
+
+    private fun styledArgb(
+        spec: CustomThemeSpec,
+        dynamicScheme: DynamicScheme,
+        selector: (MaterialDynamicColors) -> DynamicColor,
+    ): Int = applyColorStyle(
+        selector(dynamicColors).getArgb(dynamicScheme),
+        spec.colorStyle,
+    )
 
     private fun colorStyleContrastOffset(style: CustomColorStyle): Double = when (style) {
         CustomColorStyle.PASTEL -> -0.15

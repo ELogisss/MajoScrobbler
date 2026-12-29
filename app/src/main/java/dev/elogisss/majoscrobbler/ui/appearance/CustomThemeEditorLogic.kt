@@ -2,7 +2,8 @@ package dev.elogisss.majoscrobbler.ui.appearance
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import dev.elogisss.majoscrobbler.appearance.CustomSchemeSource
 import dev.elogisss.majoscrobbler.appearance.resolveCustomSchemeSource
 
@@ -10,14 +11,7 @@ internal fun Modifier.disabledControl(enabled: Boolean): Modifier =
     if (enabled) {
         this
     } else {
-        this.alpha(0.5f).pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent()
-                    event.changes.forEach { it.consume() }
-                }
-            }
-        }
+        this.alpha(0.5f).semantics { disabled() }
     }
 
 internal fun isPresetActive(seedArgb: Int, presetArgb: Int): Boolean =

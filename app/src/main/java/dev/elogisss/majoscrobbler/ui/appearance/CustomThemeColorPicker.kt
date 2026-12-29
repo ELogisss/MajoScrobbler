@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,8 +48,9 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
@@ -81,6 +83,7 @@ fun CustomColorPickerContent(
     onBack: () -> Unit,
     onSeedPreview: (Int) -> Unit,
     onSeedChange: (Int) -> Unit,
+    onSeedCancel: () -> Unit,
     onUseSystemColorsChange: (Boolean) -> Unit,
     onRandomSeed: () -> Unit,
     modifier: Modifier = Modifier,
@@ -112,6 +115,7 @@ fun CustomColorPickerContent(
                 enabled = controlsEnabled,
                 onSeedPreview = onSeedPreview,
                 onSeedChange = onSeedChange,
+                onSeedCancel = onSeedCancel,
             )
             if (!systemColorsAvailable) {
                 TonalCard {
@@ -136,7 +140,7 @@ fun CustomColorPickerContent(
                         summary = if (systemColorsAvailable) {
                             stringResource(R.string.appearance_custom_system_colors_summary)
                         } else {
-                            stringResource(R.string.appearance_custom_system_colors_unavailable)
+                            null
                         },
                         enabled = systemColorsAvailable,
                         switchChecked = options.customUseSystemColors,
@@ -151,8 +155,7 @@ fun CustomColorPickerContent(
                 enabled = controlsEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(ButtonDefaults.MinHeight)
-                    .then(if (controlsEnabled) Modifier else Modifier.disabledControl(false)),
+                    .height(ButtonDefaults.MinHeight),
                 shapes = ButtonDefaults.shapes(),
                 contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
             ) {
@@ -180,14 +183,17 @@ private fun HueBar(
     enabled: Boolean,
     onSeedPreview: (Int) -> Unit,
     onSeedChange: (Int) -> Unit,
+    onSeedCancel: () -> Unit,
 ) {
     val currentOnSeedChange by rememberUpdatedState(onSeedChange)
     val currentOnSeedPreview by rememberUpdatedState(onSeedPreview)
+    val currentOnSeedCancel by rememberUpdatedState(onSeedCancel)
     val currentBaseSeed by rememberUpdatedState(options.customColorArgb)
     var dragSeed by remember { mutableStateOf<Int?>(null) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
     val displayedSeed = dragSeed ?: options.customColorArgb
-    val fraction = barFractionFromSeed(displayedSeed)
-    val barFraction = fraction.coerceIn(0f, 1f)
+    val seedFraction = barFractionFromSeed(displayedSeed).coerceIn(0f, 1f)
+    val barFraction = dragFraction ?: seedFraction
     val hueStops = remember {
         listOf(
             Color.hsl(0f, 0.9f, 0.55f),
@@ -200,41 +206,74 @@ private fun HueBar(
         )
     }
     val hueDescription = stringResource(R.string.appearance_custom_hue_bar_description)
+    val percent = stringResource(
+        R.string.appearance_ambient_percent,
+        (barFraction * 100f).roundToInt(),
+    )
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
+            .disabledControl(enabled)
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(barFraction, 0f..1f)
                 contentDescription = hueDescription
+                stateDescription = percent
+                setProgress { target ->
+                    if (enabled) {
+                        val seed = seedWithHue(
+                            currentBaseSeed,
+                            hueFromBarFraction(target.coerceIn(0f, 1f)),
+                        )
+                        currentOnSeedPreview(seed)
+                        currentOnSeedChange(seed)
+                    }
+                    true
+                }
             }
-            .then(if (enabled) Modifier else Modifier.disabledControl(false))
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
-                    val down = awaitFirstDown()
-                    val width = size.width.toFloat().coerceAtLeast(1f)
-                    fun seedForX(x: Float): Int =
-                        seedWithHue(currentBaseSeed, hueFromBarFraction(x / width))
-
-                    var latest = seedForX(down.position.x)
-                    dragSeed = latest
-                    currentOnSeedPreview(latest)
-                    down.consume()
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            change.consume()
-                            break
+                    var latestSeed: Int? = null
+                    var completed = false
+                    try {
+                        val down = awaitFirstDown()
+                        val width = size.width.toFloat().coerceAtLeast(1f)
+                        fun update(x: Float) {
+                            val fraction = (x / width).coerceIn(0f, 1f)
+                            val seed = seedWithHue(
+                                currentBaseSeed,
+                                hueFromBarFraction(fraction),
+                            )
+                            dragFraction = fraction
+                            dragSeed = seed
+                            latestSeed = seed
+                            currentOnSeedPreview(seed)
                         }
-                        latest = seedForX(change.position.x)
-                        dragSeed = latest
-                        currentOnSeedPreview(latest)
-                        change.consume()
+
+                        update(down.position.x)
+                        down.consume()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            update(change.position.x)
+                            change.consume()
+                        }
+                        completed = true
+                    } finally {
+                        val finalSeed = latestSeed
+                        if (completed && finalSeed != null) {
+                            currentOnSeedChange(finalSeed)
+                        } else {
+                            currentOnSeedCancel()
+                        }
+                        dragSeed = null
+                        dragFraction = null
                     }
-                    currentOnSeedChange(latest)
-                    dragSeed = null
                 }
             },
     ) {
@@ -269,25 +308,27 @@ private fun SeedGrid(
     onSeedChange: (Int) -> Unit,
 ) {
     val currentSeed = options.customColorArgb
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        CustomSeedChoices.chunked(5).forEach { rowChoices ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                rowChoices.forEach { choice ->
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val columns = (maxWidth / 56.dp).toInt().coerceIn(5, 10)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CustomSeedChoices.chunked(columns).forEach { rowChoices ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowChoices.forEach { choice ->
                     val selected = isCustomSeedSelected(currentSeed, choice)
-                    val scheme = remember(
+                    val swatch = remember(
                         choice,
                         options.customPaletteStyle,
                         options.customContrast,
                         options.customStyle,
                         isDark,
                     ) {
-                        CustomThemeEngine.scheme(
+                        CustomThemeEngine.swatch(
                             CustomThemeSpec(
                                 seedArgb = choice,
                                 paletteStyle = options.customPaletteStyle,
@@ -307,7 +348,6 @@ private fun SeedGrid(
                             .heightIn(min = 48.dp)
                             .aspectRatio(1f)
                             .clip(MaterialTheme.shapes.medium)
-                            .then(if (enabled) Modifier else Modifier.disabledControl(false))
                             .selectable(
                                 selected = selected,
                                 role = Role.RadioButton,
@@ -322,27 +362,28 @@ private fun SeedGrid(
                                 .fillMaxSize()
                                 .padding(3.dp)
                                 .clip(MaterialTheme.shapes.medium)
-                                .background(scheme.primary),
+                                .background(swatch.primary),
                         )
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .fillMaxSize(0.52f)
                                 .clip(MaterialTheme.shapes.medium)
-                                .background(scheme.primaryContainer),
+                                .background(swatch.primaryContainer),
                         )
                         if (selected) {
                             Icon(
                                 imageVector = Icons.Filled.Check,
                                 contentDescription = null,
-                                tint = scheme.onPrimary,
+                                tint = swatch.onPrimary,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
                     }
-                }
-                repeat(5 - rowChoices.size) {
-                    Box(modifier = Modifier.weight(1f))
+                    }
+                    repeat(columns - rowChoices.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }

@@ -106,10 +106,12 @@ class CustomThemeEngineTest {
     fun hueBarFractionAndSeedPositionStayInSync() {
         assertEquals(0f, hueFromBarFraction(-1f), 0f)
         assertEquals(0f, hueFromBarFraction(0f), 0f)
-        assertEquals(180f, hueFromBarFraction(0.5f), 0f)
-        assertEquals(360f, hueFromBarFraction(1.5f), 0f)
+        assertEquals(180f, hueFromBarFraction(0.5f), 0.01f)
+        assertEquals(359.999f, hueFromBarFraction(1.5f), 0.01f)
         val centered = seedWithHue(seed, hueFromBarFraction(0.5f))
         assertEquals(0.5f, barFractionFromSeed(centered), 0.01f)
+        val rightEdge = seedWithHue(seed, hueFromBarFraction(1f))
+        assertTrue(barFractionFromSeed(rightEdge) > 0.99f)
     }
 
     @Test
@@ -191,5 +193,81 @@ class CustomThemeEngineTest {
         assertEquals(18, CustomSeedChoices.size)
         assertEquals(CustomSeedChoices.size, CustomSeedChoices.distinct().size)
         assertTrue(CustomSeedChoices.all { (it ushr 24) == 0xFF })
+    }
+
+    @Test
+    fun sanitizeSeedRejectsTransparentAndBlackAndForcesOpaque() {
+        assertEquals(DEFAULT_CUSTOM_COLOR_ARGB, sanitizeCustomSeedArgb(0))
+        assertEquals(DEFAULT_CUSTOM_COLOR_ARGB, sanitizeCustomSeedArgb(0xFF000000.toInt()))
+        assertEquals(0xFF1E6FD9.toInt(), sanitizeCustomSeedArgb(0x001E6FD9))
+        assertEquals(0xFF1E6FD9.toInt(), sanitizeCustomSeedArgb(0xFF1E6FD9.toInt()))
+    }
+
+    @Test
+    fun swatchMatchesFullSchemeRoles() {
+        val spec = CustomThemeSpec(
+            seedArgb = seed,
+            paletteStyle = CustomPaletteStyle.EXPRESSIVE,
+            contrast = CustomContrast.HIGH,
+            colorStyle = CustomColorStyle.VIBRANT,
+            isDark = true,
+        )
+        val scheme = CustomThemeEngine.scheme(spec)
+        val swatch = CustomThemeEngine.swatch(spec)
+        assertEquals(scheme.primary, swatch.primary)
+        assertEquals(scheme.onPrimary, swatch.onPrimary)
+        assertEquals(scheme.primaryContainer, swatch.primaryContainer)
+        assertEquals(scheme.secondaryContainer, swatch.secondaryContainer)
+        assertEquals(scheme.surfaceContainer, swatch.surfaceContainer)
+        assertEquals(scheme.onSurface, swatch.onSurface)
+    }
+
+    @Test
+    fun extremeSeedsProduceValidAccessibleSchemesAcrossAllStyles() {
+        val seeds = CustomPalettePresets + CustomSeedChoices + listOf(0xFFFFFFFF.toInt(), 0xFF808080.toInt())
+        seeds.forEach { seedValue ->
+            CustomColorStyle.entries.forEach { colorStyle ->
+                listOf(false, true).forEach { dark ->
+                    val scheme = CustomThemeEngine.scheme(
+                        CustomThemeSpec(
+                            seedArgb = seedValue,
+                            paletteStyle = CustomPaletteStyle.TONAL_SPOT,
+                            contrast = CustomContrast.MEDIUM,
+                            colorStyle = colorStyle,
+                            isDark = dark,
+                        ),
+                    )
+                    listOf(
+                        scheme.primary to scheme.onPrimary,
+                        scheme.primaryContainer to scheme.onPrimaryContainer,
+                        scheme.secondary to scheme.onSecondary,
+                        scheme.secondaryContainer to scheme.onSecondaryContainer,
+                        scheme.tertiary to scheme.onTertiary,
+                        scheme.tertiaryContainer to scheme.onTertiaryContainer,
+                        scheme.surface to scheme.onSurface,
+                        scheme.error to scheme.onError,
+                        scheme.errorContainer to scheme.onErrorContainer,
+                        scheme.surfaceContainer to scheme.onSurface,
+                    ).forEach { (background, foreground) ->
+                        assertEquals(1f, background.alpha, 0f)
+                        assertEquals(1f, foreground.alpha, 0f)
+                        assertTrue(
+                            "contrast seed=$seedValue style=$colorStyle dark=$dark",
+                            contrastRatio(background, foreground) >= 3.0,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun hueShiftHandlesNegativeAndAchromaticSeeds() {
+        val negative = seedWithHue(seed, -90f)
+        val negativeHue = Hct.fromInt(negative).hue
+        assertTrue(negativeHue in 260.0..275.0)
+        val gray = seedWithHue(0xFF808080.toInt(), 90f)
+        val grayHct = Hct.fromInt(gray)
+        assertTrue(grayHct.chroma < 2.0)
     }
 }
