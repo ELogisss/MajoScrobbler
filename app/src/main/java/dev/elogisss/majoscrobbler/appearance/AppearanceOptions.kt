@@ -275,6 +275,10 @@ fun sanitizeAmbientFps(value: Int): Int =
 data class AppearanceOptions(
     val colorMode: ColorMode = ColorMode.DYNAMIC,
     val customColorArgb: Int = DEFAULT_CUSTOM_COLOR_ARGB,
+    val customPaletteStyle: CustomPaletteStyle = CustomPaletteStyle.TONAL_SPOT,
+    val customContrast: CustomContrast = CustomContrast.MEDIUM,
+    val customStyle: CustomColorStyle = CustomColorStyle.BOLD,
+    val customUseSystemColors: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val shapeIntensity: ShapeIntensity = ShapeIntensity.BALANCED,
     val densityScale: Float = DEFAULT_DENSITY_SCALE,

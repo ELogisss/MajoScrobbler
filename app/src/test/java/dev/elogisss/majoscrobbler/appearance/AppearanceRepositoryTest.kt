@@ -138,6 +138,32 @@ class AppearanceRepositoryTest {
     }
 
     @Test
+    fun customThemeOptionsPersistAndDefaultToTonalSpotMediumBold() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = AppearanceRepository(context)
+        val defaults = repository.current()
+        assertEquals(CustomPaletteStyle.TONAL_SPOT, defaults.customPaletteStyle)
+        assertEquals(CustomContrast.MEDIUM, defaults.customContrast)
+        assertEquals(CustomColorStyle.BOLD, defaults.customStyle)
+        assertFalse(defaults.customUseSystemColors)
+
+        repository.setColorMode(ColorMode.CUSTOM)
+        repository.setCustomColorArgb(0xFF1E6FD9.toInt())
+        repository.setCustomPaletteStyle(CustomPaletteStyle.EXPRESSIVE)
+        repository.setCustomContrast(CustomContrast.HIGH)
+        repository.setCustomColorStyle(CustomColorStyle.VIBRANT)
+        repository.setCustomUseSystemColors(true)
+
+        val stored = repository.current()
+        assertEquals(ColorMode.CUSTOM, stored.colorMode)
+        assertEquals(0xFF1E6FD9.toInt(), stored.customColorArgb)
+        assertEquals(CustomPaletteStyle.EXPRESSIVE, stored.customPaletteStyle)
+        assertEquals(CustomContrast.HIGH, stored.customContrast)
+        assertEquals(CustomColorStyle.VIBRANT, stored.customStyle)
+        assertTrue(stored.customUseSystemColors)
+    }
+
+    @Test
     fun legacyDensityAndTextSizePreferenceMigratesToScale() {
         val legacy = mutablePreferencesOf(
             stringPreferencesKey("density") to "compact",
