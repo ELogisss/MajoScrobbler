@@ -1,6 +1,7 @@
 package dev.elogisss.majoscrobbler.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -32,10 +33,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,6 +56,36 @@ import dev.elogisss.majoscrobbler.ui.theme.LocalShapeIntensity
 
 /** Ancho máximo del contenido de una columna en pantallas anchas. */
 val MaxContentWidth = 840.dp
+
+/** True mientras se mantiene pulsada la fila o tarjeta que contiene una insignia. */
+val LocalBadgePressed = compositionLocalOf { false }
+
+/** Gira 45° en sentido horario solo la figura Material de la insignia al mantener pulsado. */
+@Composable
+internal fun Modifier.badgeShapePressRotation(): Modifier {
+    val pressed = LocalBadgePressed.current
+    val rotation by animateFloatAsState(
+        targetValue = if (pressed) 45f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "badgeShapePressRotation",
+    )
+    return graphicsLayer { rotationZ = rotation }
+}
+
+/** Pequeño énfasis del icono interior al mantener pulsada la insignia (sin rotarlo). */
+@Composable
+internal fun Modifier.badgeIconPressScale(): Modifier {
+    val pressed = LocalBadgePressed.current
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 1.14f else 1f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "badgeIconPressScale",
+    )
+    return graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
 
 /** Lista ordenada y estable de formas Expressive para insignias (nunca círculos). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -259,16 +293,22 @@ fun ShapedIconBadge(
     val container = tone.containerColor()
     val content = tone.contentColor()
     Box(
-        modifier = modifier
-            .size(48.dp)
-            .background(color = container, shape = shape),
+        modifier = modifier.size(48.dp),
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(color = container, shape = shape)
+                .badgeShapePressRotation(),
+        )
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = content,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier
+                .size(24.dp)
+                .badgeIconPressScale(),
         )
     }
 }
@@ -409,14 +449,25 @@ fun OptionCard(
     badgeShape: Shape = badgeShapeFor(0),
     tone: BadgeTone = BadgeTone.PRIMARY,
     trailing: (@Composable () -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val pressed = if (interactionSource != null) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
     Surface(
-        modifier = modifier.fillMaxWidth().expressiveContentSize(),
+        modifier = Modifier
+            .clip(shape)
+            .then(modifier)
+            .fillMaxWidth()
+            .expressiveContentSize(),
         shape = shape,
         color = scheme.surfaceContainer,
     ) {
+        CompositionLocalProvider(LocalBadgePressed provides pressed) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -444,6 +495,7 @@ fun OptionCard(
                 trailing?.invoke()
             }
             content?.invoke(this)
+        }
         }
     }
 }
@@ -492,11 +544,15 @@ fun ListRow(
     val resolvedContainer = containerColor ?: scheme.surfaceContainer
     val resolvedContent = contentColor ?: scheme.onSurface
     val resolvedSummary = contentColor?.copy(alpha = 0.82f) ?: scheme.onSurfaceVariant
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val indication = LocalIndication.current
     val rowModifier = modifier
         .fillMaxWidth()
         .heightIn(min = 72.dp)
         .expressiveContentSize()
     val body: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalBadgePressed provides pressed) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -543,13 +599,16 @@ fun ListRow(
                 )
             }
         }
+        }
     }
     if (onClick != null) {
-        val interactionSource = remember { MutableInteractionSource() }
         Surface(
             onClick = onClick,
             enabled = enabled,
-            modifier = rowModifier.expressivePressScale(interactionSource),
+            modifier = Modifier
+                .clip(shape)
+                .then(rowModifier)
+                .expressivePressScale(interactionSource),
             shape = shape,
             color = resolvedContainer,
             contentColor = resolvedContent,
@@ -559,12 +618,18 @@ fun ListRow(
         }
     } else if (switchChecked != null && onSwitchChange != null) {
         Surface(
-            modifier = rowModifier.toggleable(
-                value = switchChecked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = onSwitchChange,
-            ),
+            modifier = Modifier
+                .clip(shape)
+                .then(rowModifier)
+                .expressivePressScale(interactionSource)
+                .toggleable(
+                    value = switchChecked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    interactionSource = interactionSource,
+                    indication = indication,
+                    onValueChange = onSwitchChange,
+                ),
             shape = shape,
             color = resolvedContainer,
             contentColor = resolvedContent,
@@ -573,7 +638,7 @@ fun ListRow(
         }
     } else {
         Surface(
-            modifier = rowModifier,
+            modifier = Modifier.clip(shape).then(rowModifier),
             shape = shape,
             color = resolvedContainer,
             contentColor = resolvedContent,

@@ -132,9 +132,12 @@ fun HistoryScreen(
     onBack: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
+    onFilterActiveChange: (Boolean) -> Unit = {},
     viewModel: HistoryViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val filterActive = state.filter != null
+    LaunchedEffect(filterActive) { onFilterActiveChange(filterActive) }
     val searchAction: (@Composable () -> Unit)? = if (onOpenSearch != null) {
         { SearchHeaderAction(onClick = onOpenSearch) }
     } else {

@@ -32,11 +32,14 @@ const val DEFAULT_IGNORE_REMOTE_PLAYBACK: Boolean = true
 val ChartPeriodNames: List<String> = listOf("TODAY", "WEEK", "MONTH", "YEAR", "ALL")
 val ChartEntityNames: List<String> = listOf("ARTISTS", "ALBUMS", "TRACKS")
 val MetadataProviderNames: List<String> = listOf(
+    "SPOTIFY",
     "MUSICBRAINZ",
     "LASTFM",
-    "SPOTIFY",
     "DEEZER",
 )
+
+/** Fuentes que necesitan credenciales y empiezan desactivadas en una instalación nueva. */
+val DEFAULT_DISABLED_METADATA_SOURCES: Set<String> = setOf("LASTFM", "SPOTIFY")
 
 const val METADATA_SOURCE_MALOJA: String = "MALOJA"
 
@@ -125,7 +128,7 @@ data class SettingsPreferences(
     val externalImagesEnabled: Boolean = false,
     val metadataFallbackEnabled: Boolean = false,
     val metadataSourceOrder: List<String> = MetadataSourceNames,
-    val metadataDisabledSources: Set<String> = emptySet(),
+    val metadataDisabledSources: Set<String> = DEFAULT_DISABLED_METADATA_SOURCES,
     val scrobbleFraction: Double = DEFAULT_SCROBBLE_FRACTION,
     val minTrackDurationSeconds: Int = DEFAULT_MIN_TRACK_DURATION_SECONDS,
     val ignoreRemotePlayback: Boolean = DEFAULT_IGNORE_REMOTE_PLAYBACK,
@@ -229,11 +232,18 @@ class SettingsRepository(
     }
 
     val metadataDisabledSources: Flow<Set<String>> = appContext.settingsDataStore.data.map { prefs ->
-        parseMetadataDisabledSources(
-            rawDisabled = prefs[KEY_METADATA_DISABLED_SOURCES],
-            oldEnabledList = prefs[KEY_METADATA_SOURCES],
-            legacyProvider = prefs[KEY_METADATA_PROVIDER],
-        )
+        val rawDisabled = prefs[KEY_METADATA_DISABLED_SOURCES]
+        val oldEnabledList = prefs[KEY_METADATA_SOURCES]
+        val legacyProvider = prefs[KEY_METADATA_PROVIDER]
+        if (rawDisabled == null && oldEnabledList == null && legacyProvider == null) {
+            DEFAULT_DISABLED_METADATA_SOURCES
+        } else {
+            parseMetadataDisabledSources(
+                rawDisabled = rawDisabled,
+                oldEnabledList = oldEnabledList,
+                legacyProvider = legacyProvider,
+            )
+        }
     }
 
     /** Client ID de Spotify para el flujo Client Credentials (el secreto va cifrado aparte). */
@@ -262,11 +272,19 @@ class SettingsRepository(
                 rawOrder = prefs[KEY_METADATA_SOURCE_ORDER] ?: prefs[KEY_METADATA_SOURCES],
                 legacyProvider = prefs[KEY_METADATA_PROVIDER],
             ),
-            metadataDisabledSources = parseMetadataDisabledSources(
-                rawDisabled = prefs[KEY_METADATA_DISABLED_SOURCES],
-                oldEnabledList = prefs[KEY_METADATA_SOURCES],
-                legacyProvider = prefs[KEY_METADATA_PROVIDER],
-            ),
+            metadataDisabledSources = if (
+                prefs[KEY_METADATA_DISABLED_SOURCES] == null &&
+                prefs[KEY_METADATA_SOURCES] == null &&
+                prefs[KEY_METADATA_PROVIDER] == null
+            ) {
+                DEFAULT_DISABLED_METADATA_SOURCES
+            } else {
+                parseMetadataDisabledSources(
+                    rawDisabled = prefs[KEY_METADATA_DISABLED_SOURCES],
+                    oldEnabledList = prefs[KEY_METADATA_SOURCES],
+                    legacyProvider = prefs[KEY_METADATA_PROVIDER],
+                )
+            },
             scrobbleFraction = sanitizeScrobbleFraction(
                 prefs[KEY_SCROBBLE_FRACTION] ?: DEFAULT_SCROBBLE_FRACTION,
             ),

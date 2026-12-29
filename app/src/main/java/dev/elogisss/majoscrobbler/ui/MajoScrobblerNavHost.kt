@@ -693,17 +693,14 @@ private fun AppNavGraph(
         horizontalExit(motionScheme, minimalMotion, transitionDirection(isPop = false), animationsEnabled)
     }
     val popEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+        // Sin retraso al volver: la pantalla de destino empieza a aparecer mientras la saliente
+        // se funde, evitando el fotograma en blanco entre fichas y Chart/Inicio.
         horizontalEnter(
             motionScheme,
             minimalMotion,
             transitionDirection(isPop = true),
             animationsEnabled,
-            startDelayMillis = detailEnterDelayMillis(
-                fromRoute = initialState.destination.route,
-                toRoute = targetState.destination.route,
-                animationsEnabled = animationsEnabled,
-                minimalMotion = minimalMotion,
-            ),
+            startDelayMillis = 0,
         )
     }
     val popExitTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
@@ -974,9 +971,11 @@ private fun MainTabsPager(
     activityViewModelOwner: ViewModelStoreOwner? = null,
 ) {
     val currentRoute = MainTabs[pagerState.currentPage].route
+    var historyFilterActive by remember { mutableStateOf(false) }
     val userScrollEnabled = mainPagerUserScrollEnabled(
         currentRoute = currentRoute,
         settingsInSubmenu = settingsSectionName != SettingsSection.MAIN.name,
+        historyFilterActive = historyFilterActive,
     )
     HorizontalPager(
         state = pagerState,
@@ -1032,6 +1031,7 @@ private fun MainTabsPager(
                         onBack = onBackFromFilteredSecondary,
                         onOpenSettings = onOpenSettings,
                         onOpenSearch = onOpenSearch,
+                        onFilterActiveChange = { historyFilterActive = it },
                         viewModel = historyViewModel ?: viewModel(),
                     )
                 }

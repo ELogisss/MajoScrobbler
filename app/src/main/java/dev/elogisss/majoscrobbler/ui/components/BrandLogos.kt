@@ -88,14 +88,20 @@ fun BrandLogoBadge(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(
-        modifier = modifier
-            .size(48.dp)
-            .background(color = container, shape = shape),
+        modifier = modifier.size(48.dp),
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(color = container, shape = shape)
+                .badgeShapePressRotation(),
+        )
         BrandLogoImage(
             logo = logo,
-            modifier = Modifier.size(logoSize),
+            modifier = Modifier
+                .size(logoSize)
+                .badgeIconPressScale(),
             tint = content,
             contentDescription = contentDescription,
         )

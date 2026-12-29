@@ -5,6 +5,7 @@ import dev.elogisss.majoscrobbler.viewer.HistoryPeriod
 import dev.elogisss.majoscrobbler.viewer.HistoryRange
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -19,7 +20,9 @@ fun formatPulseRangeLabel(
     locale: Locale,
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): String {
-    if (range.fromStamp <= 0L) return range.description
+    if (range.fromStamp <= 0L) {
+        return localizedFallbackRangeLabel(range.description, locale)
+    }
     val from = Instant.ofEpochSecond(range.fromStamp).atZone(zoneId)
     val to = if (range.toStamp > range.fromStamp) {
         Instant.ofEpochSecond(range.toStamp).atZone(zoneId)
@@ -37,6 +40,26 @@ fun formatPulseRangeLabel(
     return runCatching {
         DateTimeFormatter.ofPattern(pattern, locale).format(from)
     }.getOrDefault(range.description)
+}
+
+/** Limpia descripciones inglesas de Maloja («until December 2026», «until Week 40 2026»). */
+private fun localizedFallbackRangeLabel(description: String, locale: Locale): String {
+    val trimmed = description.trim()
+    val untilMatch = Regex("^until\\s+", RegexOption.IGNORE_CASE).find(trimmed)
+        ?: return description
+    val remainder = trimmed.substring(untilMatch.range.last + 1).trim()
+    val weekMatch = Regex("^Week\\s+(\\d+)\\s+(\\d{4})$", RegexOption.IGNORE_CASE)
+        .matchEntire(remainder)
+    if (weekMatch != null) {
+        val weekWord = if (locale.language == "es") "Semana" else "Week"
+        return "$weekWord ${weekMatch.groupValues[1]} ${weekMatch.groupValues[2]}"
+    }
+    val parsedMonth = runCatching {
+        YearMonth.parse(remainder, DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))
+    }.getOrNull() ?: return remainder
+    return runCatching {
+        DateTimeFormatter.ofPattern("MMM yyyy", locale).format(parsedMonth)
+    }.getOrDefault(remainder)
 }
 
 /**

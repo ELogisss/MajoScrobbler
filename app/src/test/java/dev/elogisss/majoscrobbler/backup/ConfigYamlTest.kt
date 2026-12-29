@@ -147,7 +147,8 @@ class ConfigYamlTest {
     @Test
     fun appearanceRoundTripPreservesAllOptions() {
         val appearance = AppearanceOptions(
-            colorMode = ColorMode.OWN,
+            colorMode = ColorMode.CUSTOM,
+            customColorArgb = 0xFF6750A4.toInt(),
             themeMode = ThemeMode.DARK,
             shapeIntensity = ShapeIntensity.BOLD,
             densityScale = 0.85f,
@@ -181,6 +182,7 @@ class ConfigYamlTest {
         )
 
         assertTrue(yaml.contains("appearance:"))
+        assertTrue(yaml.contains("custom_color: '#6750A4'"))
         assertTrue(yaml.contains("density_scale: 0.85"))
         assertTrue(yaml.contains("text_scale: 1.25"))
         assertTrue(yaml.contains("spring_intensity: 0.35"))

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
+import dev.elogisss.majoscrobbler.ui.components.appLocaleFor
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.withCached
 import dev.elogisss.majoscrobbler.ui.viewer.withResult
@@ -47,6 +48,7 @@ class InsightsViewModel internal constructor(
     private val repository: ViewerRepository,
     private val profileChanges: Flow<String> = emptyFlow(),
 ) : AndroidViewModel(application) {
+    private val appLocale = appLocaleFor(application.resources.configuration)
     private val initialFilter: EntityFilter? = InsightsRoutes.parseFilter(
         entityType = savedStateHandle.get<String>(InsightsRoutes.ENTITY_TYPE_ARG),
         artists = savedStateHandle.get<String>(InsightsRoutes.ARTISTS_ARG),
@@ -208,11 +210,11 @@ class InsightsViewModel internal constructor(
                                 kind = kind,
                                 filter = filter,
                                 params = params,
-                                rows = pulseRows(cached.data.list),
+                                rows = pulseRows(cached.data.list, appLocale),
                                 fetchedAt = cached.fetchedAt,
                             )
                         },
-                    ).mapRows { response -> pulseRows(response.list) }
+                    ).mapRows { response -> pulseRows(response.list, appLocale) }
 
                     InsightsKind.PERFORMANCE -> repository.performance(
                         query = performanceQuery(filter, params, kind),
@@ -223,11 +225,11 @@ class InsightsViewModel internal constructor(
                                 kind = kind,
                                 filter = filter,
                                 params = params,
-                                rows = performanceRows(cached.data.list),
+                                rows = performanceRows(cached.data.list, appLocale),
                                 fetchedAt = cached.fetchedAt,
                             )
                         },
-                    ).mapRows { response -> performanceRows(response.list) }
+                    ).mapRows { response -> performanceRows(response.list, appLocale) }
                 }
                 if (epoch != profileEpoch ||
                     _uiState.value.kind != kind ||

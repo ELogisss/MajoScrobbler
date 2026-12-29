@@ -78,6 +78,10 @@ fun PagedTabs(
 
     var userDrag by remember { mutableStateOf(false) }
     var selectionFromPager by remember { mutableStateOf(false) }
+    // Mientras hay una animación programática hacia una pestaña, no dejamos que un
+    // `settledPage` transitorio (p. ej. al cancelar la animación anterior) publique una
+    // selección antigua y devuelva la pantalla a la pestaña previa.
+    var programmaticTarget by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(safeSelected, tabRequest) {
         // Si la selección viene del propio pager (arrastre/fling), el pager ya está en esa página
@@ -85,18 +89,29 @@ fun PagedTabs(
         val cameFromPager = selectionFromPager
         selectionFromPager = false
         if (cameFromPager && pagerState.currentPage == safeSelected) return@LaunchedEffect
+        programmaticTarget = safeSelected
         // Sin condición currentPage: si una animación previa se canceló a medias,
         // currentPageOffsetFraction puede no ser cero y animateScrollToPage asienta la página.
-        pagerState.animateScrollToPage(
-            page = safeSelected,
-            animationSpec = tabScrollAnimationSpec(),
-        )
+        try {
+            pagerState.animateScrollToPage(
+                page = safeSelected,
+                animationSpec = tabScrollAnimationSpec(),
+            )
+        } finally {
+            if (programmaticTarget == safeSelected && pagerState.settledPage == safeSelected) {
+                programmaticTarget = null
+            }
+        }
     }
 
     LaunchedEffect(pagerState) {
         pagerState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
-                is DragInteraction.Start -> userDrag = true
+                is DragInteraction.Start -> {
+                    userDrag = true
+                    programmaticTarget = null
+                }
+
                 is DragInteraction.Cancel -> userDrag = false
                 is DragInteraction.Stop -> Unit
             }
@@ -120,6 +135,11 @@ fun PagedTabs(
                     haptics.light()
                     onSelect(currentPage)
                 }
+                return@collect
+            }
+            val target = programmaticTarget
+            if (target != null) {
+                if (settledPage == target) programmaticTarget = null
                 return@collect
             }
             val fromDrag = userDrag

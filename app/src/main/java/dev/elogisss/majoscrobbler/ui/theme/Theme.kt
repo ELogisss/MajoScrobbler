@@ -97,11 +97,15 @@ fun MajoScrobblerTheme(
         ThemeMode.SYSTEM -> systemDark
     }
 
+    val customScheme = remember(options.customColorArgb, darkTheme) {
+        customColorScheme(options.customColorArgb, darkTheme)
+    }
     val colorScheme = when {
         options.colorMode == ColorMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
 
+        options.colorMode == ColorMode.CUSTOM -> customScheme
         darkTheme -> brandDarkColorScheme()
         else -> brandLightColorScheme()
     }
@@ -262,6 +266,92 @@ private fun brandDarkColorScheme(): ColorScheme = darkColorScheme(
     surfaceContainerHigh = Color(0xFF192120),
     surfaceContainerHighest = Color(0xFF1D2827),
 )
+
+/**
+ * Esquema tonal generado a partir de un color base elegido por el usuario (modo personalizado).
+ * Derivados por rol con la misma estructura que los esquemas de marca, en claro y oscuro.
+ */
+private fun customColorScheme(seedArgb: Int, dark: Boolean): ColorScheme {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(seedArgb or 0xFF000000.toInt(), hsv)
+    val baseHue = hsv[0] / 360f
+    val mainSat = (hsv[1] * 0.9f).coerceIn(0.35f, 0.85f)
+    fun tone(hueShift: Float, sat: Float, light: Float): Color {
+        val hue = ((baseHue + hueShift) % 1f + 1f) % 1f
+        return Color.hsl(hue * 360f, sat.coerceIn(0f, 1f), light.coerceIn(0f, 1f))
+    }
+    return if (dark) {
+        darkColorScheme(
+            primary = tone(0f, mainSat * 0.75f, 0.74f),
+            onPrimary = tone(0f, mainSat * 0.6f, 0.14f),
+            primaryContainer = tone(0f, mainSat * 0.55f, 0.28f),
+            onPrimaryContainer = tone(0f, mainSat * 0.5f, 0.90f),
+            inversePrimary = tone(0f, mainSat * 0.5f, 0.45f),
+            secondary = tone(0.04f, mainSat * 0.35f, 0.72f),
+            onSecondary = tone(0.04f, mainSat * 0.3f, 0.14f),
+            secondaryContainer = tone(0.04f, mainSat * 0.3f, 0.25f),
+            onSecondaryContainer = tone(0.04f, mainSat * 0.3f, 0.85f),
+            tertiary = tone(0.115f, mainSat * 0.55f, 0.76f),
+            onTertiary = tone(0.115f, mainSat * 0.4f, 0.16f),
+            tertiaryContainer = tone(0.115f, mainSat * 0.45f, 0.30f),
+            onTertiaryContainer = tone(0.115f, mainSat * 0.4f, 0.90f),
+            background = tone(0f, 0.10f, 0.07f),
+            onBackground = tone(0f, 0.08f, 0.90f),
+            surface = tone(0f, 0.10f, 0.07f),
+            onSurface = tone(0f, 0.08f, 0.90f),
+            surfaceVariant = tone(0f, 0.12f, 0.15f),
+            onSurfaceVariant = tone(0f, 0.10f, 0.72f),
+            surfaceTint = tone(0f, mainSat * 0.75f, 0.74f),
+            inverseSurface = tone(0f, 0.08f, 0.92f),
+            inverseOnSurface = tone(0f, 0.08f, 0.20f),
+            outline = tone(0f, 0.10f, 0.50f),
+            outlineVariant = tone(0f, 0.10f, 0.28f),
+            scrim = Color(0xFF000000),
+            surfaceBright = tone(0f, 0.10f, 0.16f),
+            surfaceDim = tone(0f, 0.10f, 0.05f),
+            surfaceContainerLowest = tone(0f, 0.10f, 0.04f),
+            surfaceContainerLow = tone(0f, 0.10f, 0.09f),
+            surfaceContainer = tone(0f, 0.10f, 0.11f),
+            surfaceContainerHigh = tone(0f, 0.10f, 0.14f),
+            surfaceContainerHighest = tone(0f, 0.10f, 0.17f),
+        )
+    } else {
+        lightColorScheme(
+            primary = tone(0f, mainSat, 0.36f),
+            onPrimary = tone(0f, mainSat * 0.4f, 0.98f),
+            primaryContainer = tone(0f, mainSat * 0.55f, 0.86f),
+            onPrimaryContainer = tone(0f, mainSat * 0.6f, 0.14f),
+            inversePrimary = tone(0f, mainSat * 0.6f, 0.76f),
+            secondary = tone(0.04f, mainSat * 0.35f, 0.40f),
+            onSecondary = tone(0.04f, mainSat * 0.25f, 0.98f),
+            secondaryContainer = tone(0.04f, mainSat * 0.3f, 0.88f),
+            onSecondaryContainer = tone(0.04f, mainSat * 0.35f, 0.14f),
+            tertiary = tone(0.115f, mainSat * 0.55f, 0.42f),
+            onTertiary = tone(0.115f, mainSat * 0.35f, 0.98f),
+            tertiaryContainer = tone(0.115f, mainSat * 0.45f, 0.88f),
+            onTertiaryContainer = tone(0.115f, mainSat * 0.5f, 0.14f),
+            background = tone(0f, 0.10f, 0.975f),
+            onBackground = tone(0f, 0.12f, 0.12f),
+            surface = tone(0f, 0.10f, 0.975f),
+            onSurface = tone(0f, 0.12f, 0.12f),
+            surfaceVariant = tone(0f, 0.12f, 0.90f),
+            onSurfaceVariant = tone(0f, 0.10f, 0.38f),
+            surfaceTint = tone(0f, mainSat, 0.36f),
+            inverseSurface = tone(0f, 0.10f, 0.15f),
+            inverseOnSurface = tone(0f, 0.08f, 0.95f),
+            outline = tone(0f, 0.10f, 0.48f),
+            outlineVariant = tone(0f, 0.10f, 0.78f),
+            scrim = Color(0xFF000000),
+            surfaceBright = tone(0f, 0.10f, 0.985f),
+            surfaceDim = tone(0f, 0.10f, 0.86f),
+            surfaceContainerLowest = tone(0f, 0.08f, 1.0f),
+            surfaceContainerLow = tone(0f, 0.10f, 0.96f),
+            surfaceContainer = tone(0f, 0.10f, 0.94f),
+            surfaceContainerHigh = tone(0f, 0.10f, 0.91f),
+            surfaceContainerHighest = tone(0f, 0.10f, 0.89f),
+        )
+    }
+}
 
 /** Movimiento instantáneo cuando el sistema tiene "quitar animaciones" activado. */
 private object InstantMotionScheme : MotionScheme {

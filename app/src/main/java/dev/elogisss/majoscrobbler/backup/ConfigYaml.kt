@@ -20,6 +20,7 @@ import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
+import dev.elogisss.majoscrobbler.appearance.sanitizeCustomColorArgb
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.appearance.TextSize
@@ -41,6 +42,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor
 /** Opciones presentes en un bloque `appearance:`; los `null` conservan el valor actual. */
 data class AppearanceOverrides(
     val colorMode: ColorMode? = null,
+    val customColorArgb: Int? = null,
     val themeMode: ThemeMode? = null,
     val shapeIntensity: ShapeIntensity? = null,
     val densityScale: Float? = null,
@@ -68,6 +70,7 @@ data class AppearanceOverrides(
 ) {
     fun applyTo(base: AppearanceOptions): AppearanceOptions = AppearanceOptions(
         colorMode = colorMode ?: base.colorMode,
+        customColorArgb = customColorArgb ?: base.customColorArgb,
         themeMode = themeMode ?: base.themeMode,
         shapeIntensity = shapeIntensity ?: base.shapeIntensity,
         densityScale = densityScale ?: base.densityScale,
@@ -163,6 +166,7 @@ object ConfigYaml {
         if (appearance != null) {
             root["appearance"] = linkedMapOf<String, Any?>(
                 "color" to appearance.colorMode.yamlName,
+                "custom_color" to formatColorHex(appearance.customColorArgb),
                 "theme" to appearance.themeMode.yamlName,
                 "shapes" to appearance.shapeIntensity.yamlName,
                 "density_scale" to appearance.densityScale,
@@ -339,6 +343,12 @@ object ConfigYaml {
             ?: return AppearanceParse.Error("`appearance` debe ser un mapa")
 
         val colorRaw = map["color"].asStringOrNull()
+        val customColorRaw = map["custom_color"].asStringOrNull()
+        val customColorArgb = when {
+            customColorRaw == null -> null
+            else -> parseColorHex(customColorRaw)
+                ?: return AppearanceParse.Error("Color personalizado inválido: `$customColorRaw`")
+        }
         val themeRaw = map["theme"].asStringOrNull()
         val shapesRaw = map["shapes"].asStringOrNull()
         val legacyDensityRaw = map["density"].asStringOrNull()
@@ -479,6 +489,7 @@ object ConfigYaml {
 
         val overrides = AppearanceOverrides(
             colorMode = color,
+            customColorArgb = customColorArgb,
             themeMode = theme,
             shapeIntensity = shapes,
             densityScale = densityScale,
@@ -509,6 +520,21 @@ object ConfigYaml {
             options = overrides.applyTo(defaults),
             overrides = overrides,
         )
+    }
+
+    private fun formatColorHex(argb: Int): String =
+        "#%06X".format(sanitizeCustomColorArgb(argb) and 0xFFFFFF)
+
+    private fun parseColorHex(raw: String): Int? {
+        val cleaned = raw.trim().removePrefix("#")
+        if (cleaned.length != 6 && cleaned.length != 8) return null
+        val parsed = cleaned.toLongOrNull(16) ?: return null
+        val argb = if (cleaned.length == 6) {
+            (0xFF000000L or parsed).toInt()
+        } else {
+            parsed.toInt()
+        }
+        return sanitizeCustomColorArgb(argb)
     }
 
     private sealed interface HeadersParse {

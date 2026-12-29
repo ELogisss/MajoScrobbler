@@ -201,7 +201,7 @@ fun HomeScreen(
                     end = 24.dp,
                     bottom = 24.dp + bottomInset,
                 ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PageHeader(
                 title = greeting,
@@ -494,8 +494,8 @@ fun HomeScreen(
         }}
 }
 
-/** Altura fija del bloque de Top (5 filas de 72 dp + separaciones de 2 dp + margen). */
-internal val HomeTopPanelHeight = 384.dp
+/** Altura fija del bloque de Top (5 filas de 72 dp + separaciones de 2 dp). */
+internal val HomeTopPanelHeight = 368.dp
 
 /** Escala la altura fija con el tamaño de fuente del sistema para no recortar filas. */
 internal fun homeTopPanelHeight(fontScale: Float): Dp =

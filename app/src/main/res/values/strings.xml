@@ -366,7 +366,9 @@
     <string name="appearance_color_title">Color</string>
     <string name="appearance_color_dynamic">Dinámico</string>
     <string name="appearance_color_own">Propio</string>
-    <string name="appearance_color_summary">Dinámico del sistema o paleta propia</string>
+    <string name="appearance_color_custom">Personalizado</string>
+    <string name="appearance_color_summary">Dinámico del sistema, paleta propia o color personalizado</string>
+    <string name="appearance_custom_color_option">Color personalizado %1$s</string>
     <string name="appearance_theme_title">Tema</string>
     <string name="appearance_theme_system">Sistema</string>
     <string name="appearance_theme_light">Claro</string>

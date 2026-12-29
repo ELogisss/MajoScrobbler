@@ -33,6 +33,10 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch { repository.setColorMode(value) }
     }
 
+    fun onCustomColorChange(value: Int) {
+        viewModelScope.launch { repository.setCustomColorArgb(value) }
+    }
+
     fun onThemeModeChange(value: ThemeMode) {
         viewModelScope.launch { repository.setThemeMode(value) }
     }

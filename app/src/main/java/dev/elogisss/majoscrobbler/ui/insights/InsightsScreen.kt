@@ -405,13 +405,11 @@ fun InsightsScreen(
                                     ListRow(
                                         icon = null,
                                         title = row.label.ifBlank { "—" },
-                                        summary = stringResource(
-                                            if (state.kind == InsightsKind.PULSE) {
-                                                R.string.insights_pulse_row_summary
-                                            } else {
-                                                R.string.insights_performance_row_summary
-                                            },
-                                        ),
+                                        summary = if (state.kind == InsightsKind.PULSE) {
+                                            null
+                                        } else {
+                                            stringResource(R.string.insights_performance_row_summary)
+                                        },
                                         shape = listGroupShape(index = index, count = rows.size),
                                         badgeShape = badgeShape,
                                         tone = badgeToneFor(index),

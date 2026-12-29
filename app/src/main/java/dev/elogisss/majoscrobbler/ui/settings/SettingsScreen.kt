@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -2152,16 +2154,22 @@ private fun NavigationSettingsContent(
     }
     SectionLabel(stringResource(R.string.settings_nav_scroll_section))
     OptionCardGroup {
+        val hideNavInteraction = remember { MutableInteractionSource() }
+        val indication = LocalIndication.current
+        val hideNavShape = optionCardShape(0, 1)
         OptionCard(
             icon = Icons.Filled.VisibilityOff,
             title = stringResource(R.string.settings_nav_hide_label),
             summary = stringResource(R.string.settings_nav_hide_summary),
-            shape = optionCardShape(0, 1),
+            shape = hideNavShape,
             badgeShape = badgeShapeFor(3),
             tone = badgeToneFor(3),
+            interactionSource = hideNavInteraction,
             modifier = Modifier.toggleable(
                 value = appearance.hideNavOnScroll,
                 role = Role.Switch,
+                interactionSource = hideNavInteraction,
+                indication = indication,
                 onValueChange = appearanceViewModel::onHideNavOnScrollChange,
             ),
             trailing = {
@@ -2209,6 +2217,7 @@ private fun AppearanceSettingsContent(
         options = appearance,
         animationsEnabled = animationsEnabled,
         onColorModeChange = appearanceViewModel::onColorModeChange,
+        onCustomColorChange = appearanceViewModel::onCustomColorChange,
         onThemeModeChange = appearanceViewModel::onThemeModeChange,
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
         onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
@@ -2242,6 +2251,7 @@ private fun AmbientSettingsContent(
         options = appearance,
         animationsEnabled = animationsEnabled,
         onColorModeChange = appearanceViewModel::onColorModeChange,
+        onCustomColorChange = appearanceViewModel::onCustomColorChange,
         onThemeModeChange = appearanceViewModel::onThemeModeChange,
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
         onDensityScaleChange = appearanceViewModel::onDensityScaleChange,

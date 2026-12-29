@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AspectRatio
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
@@ -59,9 +61,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -71,6 +75,7 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
+import dev.elogisss.majoscrobbler.appearance.CustomColorPresets
 import dev.elogisss.majoscrobbler.appearance.DEFAULT_DENSITY_SCALE
 import dev.elogisss.majoscrobbler.appearance.DEFAULT_SPRING_INTENSITY
 import dev.elogisss.majoscrobbler.appearance.DEFAULT_TEXT_SCALE
@@ -127,6 +132,7 @@ fun AppearanceOptionsContent(
     options: AppearanceOptions,
     animationsEnabled: Boolean,
     onColorModeChange: (ColorMode) -> Unit,
+    onCustomColorChange: (Int) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onShapeIntensityChange: (ShapeIntensity) -> Unit,
     onDensityScaleChange: (Float) -> Unit,
@@ -159,6 +165,12 @@ fun AppearanceOptionsContent(
             (value * 100f).roundToInt(),
         )
     }
+    val customColorLabel: (Int) -> String = { argb ->
+        context.getString(
+            R.string.appearance_custom_color_option,
+            "#%06X".format(argb and 0xFFFFFF),
+        )
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -171,20 +183,32 @@ fun AppearanceOptionsContent(
             OptionCardGroup {
                 AppearanceOptionCard(
                     index = 0,
-                    count = 2,
+                    count = 3,
                     icon = Icons.Filled.Palette,
                     title = stringResource(R.string.appearance_color_title),
                     summary = stringResource(R.string.appearance_color_summary),
                     options = listOf(
                         ColorMode.DYNAMIC to stringResource(R.string.appearance_color_dynamic),
                         ColorMode.OWN to stringResource(R.string.appearance_color_own),
+                        ColorMode.CUSTOM to stringResource(R.string.appearance_color_custom),
                     ),
                     selected = options.colorMode,
                     onSelect = onColorModeChange,
+                    content = if (options.colorMode == ColorMode.CUSTOM) {
+                        {
+                            CustomColorPicker(
+                                selected = options.customColorArgb,
+                                onSelect = onCustomColorChange,
+                                label = customColorLabel,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
                 AppearanceOptionCard(
                     index = 1,
-                    count = 2,
+                    count = 3,
                     icon = Icons.Filled.Brightness6,
                     title = stringResource(R.string.appearance_theme_title),
                     summary = stringResource(R.string.appearance_theme_summary),
@@ -727,6 +751,7 @@ private fun <T> AppearanceOptionCard(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
+    content: (@Composable () -> Unit)? = null,
 ) {
     OptionCard(
         icon = icon,
@@ -741,6 +766,52 @@ private fun <T> AppearanceOptionCard(
             selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0),
             onSelect = { optionIndex -> onSelect(options[optionIndex].first) },
         )
+        content?.invoke()
+    }
+}
+
+@Composable
+private fun CustomColorPicker(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    label: (Int) -> String,
+) {
+    val shape = MaterialTheme.shapes.medium
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CustomColorPresets.forEach { argb ->
+            val isSelected = (argb and 0xFFFFFF) == (selected and 0xFFFFFF)
+            val swatch = Color(argb)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(argb) },
+                    )
+                    .padding(4.dp)
+                    .clip(shape)
+                    .background(swatch),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = label(argb),
+                        tint = if (swatch.luminance() > 0.5f) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

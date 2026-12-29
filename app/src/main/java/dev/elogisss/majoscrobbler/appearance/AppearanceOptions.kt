@@ -1,15 +1,35 @@
 package dev.elogisss.majoscrobbler.appearance
 
-/** Modo de color: dinámico del sistema (Android 12+) o esquema propio. */
+/** Modo de color: dinámico del sistema, esquema propio o color personalizado. */
 enum class ColorMode(val yamlName: String) {
     DYNAMIC("dynamic"),
-    OWN("own");
+    OWN("own"),
+    CUSTOM("custom");
 
     companion object {
         fun fromYaml(value: String?): ColorMode? =
             entries.firstOrNull { it.yamlName.equals(value, ignoreCase = true) }
     }
 }
+
+/** Color base por defecto para el modo personalizado (teal de marca). */
+const val DEFAULT_CUSTOM_COLOR_ARGB: Int = 0xFF1C6A64.toInt()
+
+/** Asegura un color personalizado opaco y válido. */
+fun sanitizeCustomColorArgb(value: Int): Int {
+    val opaque = value or 0xFF000000.toInt()
+    return if (opaque == 0xFF000000.toInt()) DEFAULT_CUSTOM_COLOR_ARGB else opaque
+}
+
+/** Paleta base para el selector de color personalizado (preparativo del modo CUSTOM). */
+val CustomColorPresets: List<Int> = listOf(
+    0xFF0E8A83.toInt(),
+    0xFF6750A4.toInt(),
+    0xFF1E6FD9.toInt(),
+    0xFF2E7D32.toInt(),
+    0xFFB35400.toInt(),
+    0xFFB3266E.toInt(),
+)
 
 /** Tema claro, oscuro o siguiendo al sistema. */
 enum class ThemeMode(val yamlName: String) {
@@ -254,6 +274,7 @@ fun sanitizeAmbientFps(value: Int): Int =
 /** Opciones de apariencia que alimentan `MaterialExpressiveTheme`. */
 data class AppearanceOptions(
     val colorMode: ColorMode = ColorMode.DYNAMIC,
+    val customColorArgb: Int = DEFAULT_CUSTOM_COLOR_ARGB,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val shapeIntensity: ShapeIntensity = ShapeIntensity.BALANCED,
     val densityScale: Float = DEFAULT_DENSITY_SCALE,

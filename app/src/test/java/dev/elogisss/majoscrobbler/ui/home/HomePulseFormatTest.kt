@@ -77,4 +77,18 @@ class HomePulseFormatTest {
         val range = RangeInfo(description = "January 2001")
         assertEquals("January 2001", formatPulseRangeLabel(range, Locale.forLanguageTag("es-ES")))
     }
+
+    @Test
+    fun fallbackTranslatesUntilLabelsToSpanish() {
+        val es = Locale.forLanguageTag("es-ES")
+        assertEquals("2026", formatPulseRangeLabel(RangeInfo(description = "until 2026"), es))
+        assertEquals(
+            "dic 2026",
+            formatPulseRangeLabel(RangeInfo(description = "until December 2026"), es),
+        )
+        assertEquals(
+            "Semana 40 2026",
+            formatPulseRangeLabel(RangeInfo(description = "until Week 40 2026"), es),
+        )
+    }
 }

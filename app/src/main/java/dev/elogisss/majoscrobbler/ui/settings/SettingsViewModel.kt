@@ -14,6 +14,7 @@ import dev.elogisss.majoscrobbler.network.ServerOrigin
 import dev.elogisss.majoscrobbler.rules.AppFilterConfig
 import dev.elogisss.majoscrobbler.security.AdminLoginResult
 import dev.elogisss.majoscrobbler.security.LoadedCustomHeaders
+import dev.elogisss.majoscrobbler.settings.DEFAULT_DISABLED_METADATA_SOURCES
 import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.settings.METADATA_SOURCE_MALOJA
 import dev.elogisss.majoscrobbler.settings.MetadataProviderNames
@@ -80,7 +81,7 @@ data class SettingsUiState(
     val externalImagesEnabled: Boolean = false,
     val metadataFallbackEnabled: Boolean = false,
     val metadataSourceOrder: List<String> = MetadataSourceNames,
-    val metadataDisabledSources: Set<String> = emptySet(),
+    val metadataDisabledSources: Set<String> = DEFAULT_DISABLED_METADATA_SOURCES,
     val lastfmApiKeyInput: String = "",
     val hasSavedLastfmApiKey: Boolean = false,
     val lastfmKeySavedNotice: Boolean = false,

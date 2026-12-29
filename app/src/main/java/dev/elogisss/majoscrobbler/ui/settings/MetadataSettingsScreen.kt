@@ -419,17 +419,6 @@ internal fun MetadataProviderConfigContent(
                         }
                     }
                 }
-                Text(
-                    text = stringResource(
-                        if (state.hasSavedLastfmApiKey) {
-                            R.string.settings_metadata_lastfm_key_saved
-                        } else {
-                            R.string.settings_metadata_lastfm_key_missing
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             if (state.lastfmKeySavedNotice) {
                 SettingsInfoCard(text = stringResource(R.string.settings_metadata_key_saved_notice))
@@ -491,17 +480,6 @@ internal fun MetadataProviderConfigContent(
                         }
                     }
                 }
-                Text(
-                    text = stringResource(
-                        if (state.hasSavedSpotifyCredentials) {
-                            R.string.settings_metadata_spotify_saved
-                        } else {
-                            R.string.settings_metadata_spotify_missing
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             if (state.spotifyCredentialsSavedNotice) {
                 SettingsInfoCard(

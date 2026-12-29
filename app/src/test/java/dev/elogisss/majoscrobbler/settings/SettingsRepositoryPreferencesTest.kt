@@ -49,6 +49,11 @@ class SettingsRepositoryPreferencesTest {
         assertEquals("WEEK", repository.chartPeriod.first())
         assertEquals("ARTISTS", repository.chartEntity.first())
         assertEquals(false, repository.externalImagesEnabled.first())
+        assertEquals(DEFAULT_DISABLED_METADATA_SOURCES, repository.metadataDisabledSources.first())
+        assertEquals(
+            DEFAULT_DISABLED_METADATA_SOURCES,
+            repository.uiPreferences.first().metadataDisabledSources,
+        )
         val thresholds = repository.scrobbleThresholds()
         assertEquals(30_000L, thresholds.minimumTrackDurationMs)
         assertEquals(0.5, thresholds.fraction, 0.0001)
@@ -123,12 +128,12 @@ class SettingsRepositoryPreferencesTest {
     @Test
     fun legacySingleMetadataProviderMigratesToOrderedSources() {
         assertEquals(
-            listOf("MALOJA", "LASTFM", "MUSICBRAINZ", "SPOTIFY", "DEEZER"),
+            listOf("MALOJA", "LASTFM", "SPOTIFY", "MUSICBRAINZ", "DEEZER"),
             parseMetadataSourceOrder(null, "LASTFM"),
         )
         assertEquals(MetadataSourceNames, parseMetadataSourceOrder(null, null))
         assertEquals(
-            listOf("MALOJA", "DEEZER", "MUSICBRAINZ", "LASTFM", "SPOTIFY"),
+            listOf("MALOJA", "DEEZER", "MUSICBRAINZ", "SPOTIFY", "LASTFM"),
             parseMetadataSourceOrder("DEEZER, MUSICBRAINZ, DEEZER", null),
         )
         assertEquals(
