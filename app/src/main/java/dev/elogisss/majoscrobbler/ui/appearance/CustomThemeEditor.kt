@@ -695,7 +695,7 @@ private fun CustomThemeColorTab(
                     null
                 },
                 enabled = systemAvailable,
-                switchChecked = options.customUseSystemColors,
+                switchChecked = options.customUseSystemColors && systemAvailable,
                 onSwitchChange = onUseSystemColorsChange,
                 badgeShape = badgeShapeFor(1),
                 tone = badgeToneFor(1),

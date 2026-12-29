@@ -387,7 +387,7 @@
     <string name="appearance_custom_color_style_section">Estilo de color</string>
     <string name="appearance_custom_color_style_pastel">Pastel</string>
     <string name="appearance_custom_color_style_bold">Bold</string>
-    <string name="appearance_custom_color_style_vibrant">Vivante</string>
+    <string name="appearance_custom_color_style_vibrant">Vibrante</string>
     <string name="appearance_custom_preview_title">Canción de ejemplo</string>
     <string name="appearance_custom_preview_subtitle">Artista de ejemplo</string>
     <string name="appearance_custom_preview_stat">128 scrobbles</string>
@@ -395,7 +395,7 @@
     <string name="appearance_custom_base_color_title">Color base</string>
     <string name="appearance_custom_base_color_summary">Toca para elegir el color del tema</string>
     <string name="appearance_custom_system_colors_title">Colores del sistema</string>
-    <string name="appearance_custom_system_colors_summary">Usa la paleta dinámica de Android 12 o superior</string>
+    <string name="appearance_custom_system_colors_summary">Usa la paleta dinámica de Android 12+</string>
     <string name="appearance_custom_system_colors_unavailable">Los colores del sistema requieren Android 12 o superior; se usa el tema personalizado.</string>
     <string name="appearance_custom_system_colors_active">Con colores del sistema activos, el color base y la paleta no se editan.</string>
     <string name="appearance_custom_random">Aleatorio</string>

@@ -143,7 +143,7 @@ fun CustomColorPickerContent(
                             null
                         },
                         enabled = systemColorsAvailable,
-                        switchChecked = options.customUseSystemColors,
+                        switchChecked = options.customUseSystemColors && systemColorsAvailable,
                         onSwitchChange = onUseSystemColorsChange,
                         badgeShape = badgeShapeFor(0),
                         tone = badgeToneFor(0),
@@ -221,16 +221,15 @@ private fun HueBar(
                 stateDescription = percent
                 setProgress { target ->
                     if (!enabled) {
-                        false
-                    } else {
-                        val seed = seedWithHue(
-                            currentBaseSeed,
-                            hueFromBarFraction(target.coerceIn(0f, 1f)),
-                        )
-                        currentOnSeedPreview(seed)
-                        currentOnSeedChange(seed)
-                        true
+                        return@setProgress false
                     }
+                    val seed = seedWithHue(
+                        currentBaseSeed,
+                        hueFromBarFraction(target.coerceIn(0f, 1f)),
+                    )
+                    currentOnSeedPreview(seed)
+                    currentOnSeedChange(seed)
+                    true
                 }
             }
             .pointerInput(enabled) {
@@ -375,12 +374,19 @@ private fun SeedGrid(
                                 .background(swatch.primaryContainer),
                         )
                         if (selected) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = swatch.onPrimary,
-                                modifier = Modifier.size(22.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .background(swatch.primary, MaterialTheme.shapes.small),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = swatch.onPrimary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                     }
