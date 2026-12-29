@@ -1,19 +1,16 @@
-# MajoScrobbler v0.3.0-beta.9
+# MajoScrobbler v0.3.0-beta.10
 
-Novena beta de la serie 0.3 con el pulido MAJO-VIDEO v3 y temas personalizados Material 3 Expressive.
+Décima beta de la serie 0.3 con correcciones del tema personalizado, mejoras de navegación y optimización de compilación y CI.
 
 ## Cambios
 
-- **Tema personalizado:** nueva pantalla en Apariencia → Tema con dos pestañas (Paleta y Color), pseudoprevisualización en vivo y motor de paletas Material (HCT) con estilos Tonal Spot, Vibrante, Expresivo, Fruit Salad, Arcoíris y Monocromo.
-- **Ajustes de color:** contraste Bajo/Medio/Alto, tema Sistema/Claro/Oscuro, estilo Pastel/Bold/Vivante, paletas predefinidas y selector de color anidado con barra de tono, cuadrícula de semillas, Colores del sistema, Aleatorio y predictive back.
-- **Persistencia:** las nuevas opciones se guardan en DataStore y se exportan/importan en YAML conservando compatibilidad con respaldos anteriores.
-- **Inicio:** el encabezado reserva dos líneas para que Pulse y la lista no se muevan al cambiar de frase; menos separación vertical en Top y Últimos scrobbles.
-- **Pulse:** etiquetas de periodo en español (sin «until») y sin el subtítulo repetido «Scrobbles en este periodo».
-- **Ajustes:** las figuras Material de las filas giran 45° al mantener pulsado (solo la figura, no el icono); los iconos reciben una animación sutil y la tuerca de navegación gira al pulsarla; el ripple queda recortado a la forma redondeada.
-- **Apariencia:** cambio de pestañas estable al hacer scroll (sin volver a Tema ni quedarse en blanco).
-- **Metadatos:** menos textos redundantes en Spotify y Last.fm; Spotify y Last.fm desactivados por defecto sin credenciales y orden de fuentes actualizado.
-- **Historial:** el gesto horizontal del pager queda bloqueado mientras hay un filtro activo.
-- **Navegación:** transición de vuelta desde Canción/Artista a Charts sin fotograma en blanco.
+- **Tema personalizado:** mejor contraste del check en la cuadrícula de semillas; el switch de Colores del sistema se muestra desactivado y apagado en Android 12 o inferior; la barra de tono deshabilitada no responde a accesibilidad; el resumen de Colores del sistema ya no se corta en móvil.
+- **Textos:** corregido «Vivante» por «Vibrante».
+- **Respaldo YAML:** `custom_color` rechaza valores hexadecimales malformados con un error claro.
+- **Pestañas:** tocar una pestaña durante un fling redirige el pager sin que el arrastre anterior publique una página intermedia.
+- **Barras del sistema:** los iconos de estado y navegación siguen el tema claro/oscuro de la app.
+- **Compilación:** Room y KSP aislados en el módulo `:data` para que editar UI en `:app` no ejecute KSP; caché de build y ejecución paralela activadas.
+- **CI:** tests y lint en una sola invocación de Gradle; `assembleRelease` solo en `main` y tags; lint bloqueante y navegación sin API restringida.
 
 ## Problemas conocidos
 
