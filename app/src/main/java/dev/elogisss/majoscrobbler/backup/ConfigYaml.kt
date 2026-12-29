@@ -5,6 +5,9 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
+import dev.elogisss.majoscrobbler.appearance.CustomColorStyle
+import dev.elogisss.majoscrobbler.appearance.CustomContrast
+import dev.elogisss.majoscrobbler.appearance.CustomPaletteStyle
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
 import dev.elogisss.majoscrobbler.appearance.HapticStrength
@@ -43,6 +46,10 @@ import org.yaml.snakeyaml.constructor.SafeConstructor
 data class AppearanceOverrides(
     val colorMode: ColorMode? = null,
     val customColorArgb: Int? = null,
+    val customPaletteStyle: CustomPaletteStyle? = null,
+    val customContrast: CustomContrast? = null,
+    val customStyle: CustomColorStyle? = null,
+    val customUseSystemColors: Boolean? = null,
     val themeMode: ThemeMode? = null,
     val shapeIntensity: ShapeIntensity? = null,
     val densityScale: Float? = null,
@@ -71,6 +78,10 @@ data class AppearanceOverrides(
     fun applyTo(base: AppearanceOptions): AppearanceOptions = AppearanceOptions(
         colorMode = colorMode ?: base.colorMode,
         customColorArgb = customColorArgb ?: base.customColorArgb,
+        customPaletteStyle = customPaletteStyle ?: base.customPaletteStyle,
+        customContrast = customContrast ?: base.customContrast,
+        customStyle = customStyle ?: base.customStyle,
+        customUseSystemColors = customUseSystemColors ?: base.customUseSystemColors,
         themeMode = themeMode ?: base.themeMode,
         shapeIntensity = shapeIntensity ?: base.shapeIntensity,
         densityScale = densityScale ?: base.densityScale,
@@ -167,6 +178,10 @@ object ConfigYaml {
             root["appearance"] = linkedMapOf<String, Any?>(
                 "color" to appearance.colorMode.yamlName,
                 "custom_color" to formatColorHex(appearance.customColorArgb),
+                "custom_palette_style" to appearance.customPaletteStyle.yamlName,
+                "custom_contrast" to appearance.customContrast.yamlName,
+                "custom_style" to appearance.customStyle.yamlName,
+                "custom_use_system_colors" to appearance.customUseSystemColors,
                 "theme" to appearance.themeMode.yamlName,
                 "shapes" to appearance.shapeIntensity.yamlName,
                 "density_scale" to appearance.densityScale,
@@ -349,6 +364,14 @@ object ConfigYaml {
             else -> parseColorHex(customColorRaw)
                 ?: return AppearanceParse.Error("Color personalizado inválido: `$customColorRaw`")
         }
+        val customPaletteStyleRaw = map["custom_palette_style"].asStringOrNull()
+        val customContrastRaw = map["custom_contrast"].asStringOrNull()
+        val customStyleRaw = map["custom_style"].asStringOrNull()
+        val customUseSystemColorsRaw = when (val rawUse = map["custom_use_system_colors"]) {
+            null -> null
+            is Boolean -> rawUse
+            else -> return AppearanceParse.Error("`custom_use_system_colors` debe ser booleano")
+        }
         val themeRaw = map["theme"].asStringOrNull()
         val shapesRaw = map["shapes"].asStringOrNull()
         val legacyDensityRaw = map["density"].asStringOrNull()
@@ -428,6 +451,18 @@ object ConfigYaml {
             ColorMode.fromYaml(it)
                 ?: return AppearanceParse.Error("Color de apariencia desconocido: `$it`")
         }
+        val customPaletteStyle = customPaletteStyleRaw?.let {
+            CustomPaletteStyle.fromYaml(it)
+                ?: return AppearanceParse.Error("Estilo de paleta desconocido: `$it`")
+        }
+        val customContrast = customContrastRaw?.let {
+            CustomContrast.fromYaml(it)
+                ?: return AppearanceParse.Error("Contraste de tema desconocido: `$it`")
+        }
+        val customStyle = customStyleRaw?.let {
+            CustomColorStyle.fromYaml(it)
+                ?: return AppearanceParse.Error("Estilo de color desconocido: `$it`")
+        }
         val theme = themeRaw?.let {
             ThemeMode.fromYaml(it)
                 ?: return AppearanceParse.Error("Tema de apariencia desconocido: `$it`")
@@ -490,6 +525,10 @@ object ConfigYaml {
         val overrides = AppearanceOverrides(
             colorMode = color,
             customColorArgb = customColorArgb,
+            customPaletteStyle = customPaletteStyle,
+            customContrast = customContrast,
+            customStyle = customStyle,
+            customUseSystemColors = customUseSystemColorsRaw,
             themeMode = theme,
             shapeIntensity = shapes,
             densityScale = densityScale,
