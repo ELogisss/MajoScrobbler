@@ -289,6 +289,52 @@ object CustomThemeEngine {
     fun roleColor(spec: CustomThemeSpec, role: (ColorScheme) -> Color): Color =
         role(scheme(spec))
 
+    /** Esquema reducido para la pseudoprevisualización en vivo (evita recalcular 50+ roles por frame). */
+    fun previewScheme(spec: CustomThemeSpec): ColorScheme {
+        val dynamicScheme = dynamicScheme(spec)
+        fun role(selector: (MaterialDynamicColors) -> DynamicColor): Color =
+            Color(styledArgb(spec, dynamicScheme, selector))
+        return if (spec.isDark) {
+            darkColorScheme(
+                primary = role { it.primary() },
+                onPrimary = role { it.onPrimary() },
+                primaryContainer = role { it.primaryContainer() },
+                onPrimaryContainer = role { it.onPrimaryContainer() },
+                secondaryContainer = role { it.secondaryContainer() },
+                onSecondaryContainer = role { it.onSecondaryContainer() },
+                tertiaryContainer = role { it.tertiaryContainer() },
+                onTertiaryContainer = role { it.onTertiaryContainer() },
+                surface = role { it.surface() },
+                onSurface = role { it.onSurface() },
+                surfaceVariant = role { it.surfaceVariant() },
+                onSurfaceVariant = role { it.onSurfaceVariant() },
+                surfaceContainer = role { it.surfaceContainer() },
+                surfaceContainerHigh = role { it.surfaceContainerHigh() },
+                surfaceContainerHighest = role { it.surfaceContainerHighest() },
+                outline = role { it.outline() },
+            )
+        } else {
+            lightColorScheme(
+                primary = role { it.primary() },
+                onPrimary = role { it.onPrimary() },
+                primaryContainer = role { it.primaryContainer() },
+                onPrimaryContainer = role { it.onPrimaryContainer() },
+                secondaryContainer = role { it.secondaryContainer() },
+                onSecondaryContainer = role { it.onSecondaryContainer() },
+                tertiaryContainer = role { it.tertiaryContainer() },
+                onTertiaryContainer = role { it.onTertiaryContainer() },
+                surface = role { it.surface() },
+                onSurface = role { it.onSurface() },
+                surfaceVariant = role { it.surfaceVariant() },
+                onSurfaceVariant = role { it.onSurfaceVariant() },
+                surfaceContainer = role { it.surfaceContainer() },
+                surfaceContainerHigh = role { it.surfaceContainerHigh() },
+                surfaceContainerHighest = role { it.surfaceContainerHighest() },
+                outline = role { it.outline() },
+            )
+        }
+    }
+
     /** Muestra ligera para tarjetas y cuadrículas: calcula solo los roles visibles. */
     fun swatch(spec: CustomThemeSpec): CustomThemeSwatch {
         val dynamicScheme = dynamicScheme(spec)

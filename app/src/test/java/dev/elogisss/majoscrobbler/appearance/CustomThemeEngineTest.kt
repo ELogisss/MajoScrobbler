@@ -262,6 +262,38 @@ class CustomThemeEngineTest {
     }
 
     @Test
+    fun extremeSeedsAcrossAllPaletteStylesAndColorStylesStayValid() {
+        val extremeSeeds = listOf(0xFFFFFFFF.toInt(), 0xFF808080.toInt())
+        extremeSeeds.forEach { seedValue ->
+            CustomPaletteStyle.entries.forEach { palette ->
+                CustomColorStyle.entries.forEach { colorStyle ->
+                    listOf(false, true).forEach { dark ->
+                        val scheme = CustomThemeEngine.scheme(
+                            CustomThemeSpec(
+                                seedArgb = seedValue,
+                                paletteStyle = palette,
+                                contrast = CustomContrast.MEDIUM,
+                                colorStyle = colorStyle,
+                                isDark = dark,
+                            ),
+                        )
+                        assertTrue(scheme.primary.alpha > 0f)
+                        assertTrue(scheme.surfaceContainerHighest.alpha > 0f)
+                        assertTrue(
+                            "primary seed=$seedValue $palette $colorStyle dark=$dark",
+                            contrastRatio(scheme.primary, scheme.onPrimary) >= 3.0,
+                        )
+                        assertTrue(
+                            "surface seed=$seedValue $palette $colorStyle dark=$dark",
+                            contrastRatio(scheme.surface, scheme.onSurface) >= 4.5,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun hueShiftHandlesNegativeAndAchromaticSeeds() {
         val negative = seedWithHue(seed, -90f)
         val negativeHue = Hct.fromInt(negative).hue

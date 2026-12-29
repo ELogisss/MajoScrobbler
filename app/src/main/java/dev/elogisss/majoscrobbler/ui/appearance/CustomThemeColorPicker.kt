@@ -220,15 +220,17 @@ private fun HueBar(
                 contentDescription = hueDescription
                 stateDescription = percent
                 setProgress { target ->
-                    if (enabled) {
+                    if (!enabled) {
+                        false
+                    } else {
                         val seed = seedWithHue(
                             currentBaseSeed,
                             hueFromBarFraction(target.coerceIn(0f, 1f)),
                         )
                         currentOnSeedPreview(seed)
                         currentOnSeedChange(seed)
+                        true
                     }
-                    true
                 }
             }
             .pointerInput(enabled) {
@@ -239,10 +241,11 @@ private fun HueBar(
                     try {
                         val down = awaitFirstDown()
                         val width = size.width.toFloat().coerceAtLeast(1f)
+                        val gestureBaseSeed = currentBaseSeed
                         fun update(x: Float) {
                             val fraction = (x / width).coerceIn(0f, 1f)
                             val seed = seedWithHue(
-                                currentBaseSeed,
+                                gestureBaseSeed,
                                 hueFromBarFraction(fraction),
                             )
                             dragFraction = fraction
@@ -308,7 +311,7 @@ private fun SeedGrid(
     onSeedChange: (Int) -> Unit,
 ) {
     val currentSeed = options.customColorArgb
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().disabledControl(enabled)) {
         val columns = (maxWidth / 56.dp).toInt().coerceIn(5, 10)
         Column(
             modifier = Modifier.fillMaxWidth(),

@@ -107,6 +107,7 @@ internal fun rememberThemeIsDark(mode: ThemeMode): Boolean = when (mode) {
 internal fun rememberCustomThemeScheme(
     options: AppearanceOptions,
     isDark: Boolean,
+    lightweight: Boolean = false,
 ): ColorScheme {
     val context = LocalContext.current
     val source = customThemePreviewSource(options.customUseSystemColors, Build.VERSION.SDK_INT)
@@ -126,15 +127,18 @@ internal fun rememberCustomThemeScheme(
         ) {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else {
-            CustomThemeEngine.scheme(
-                CustomThemeSpec(
-                    seedArgb = options.customColorArgb,
-                    paletteStyle = options.customPaletteStyle,
-                    contrast = options.customContrast,
-                    colorStyle = options.customStyle,
-                    isDark = isDark,
-                ),
+            val spec = CustomThemeSpec(
+                seedArgb = options.customColorArgb,
+                paletteStyle = options.customPaletteStyle,
+                contrast = options.customContrast,
+                colorStyle = options.customStyle,
+                isDark = isDark,
             )
+            if (lightweight) {
+                CustomThemeEngine.previewScheme(spec)
+            } else {
+                CustomThemeEngine.scheme(spec)
+            }
         }
     }
 }
@@ -148,7 +152,7 @@ fun CustomThemeEntryCard(
     modifier: Modifier = Modifier,
 ) {
     val isDark = rememberThemeIsDark(options.themeMode)
-    val scheme = rememberCustomThemeScheme(options, isDark)
+    val scheme = rememberCustomThemeScheme(options, isDark, lightweight = true)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -218,7 +222,7 @@ fun CustomThemeScreen(
     } else {
         options
     }
-    val previewScheme = rememberCustomThemeScheme(effectiveOptions, isDark)
+    val previewScheme = rememberCustomThemeScheme(effectiveOptions, isDark, lightweight = true)
     LaunchedEffect(options.customColorArgb) { previewSeed = null }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var displayedPicker by remember { mutableStateOf(colorPickerOpen) }
@@ -333,7 +337,6 @@ fun CustomThemeScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp)
                         .padding(top = 16.dp, bottom = 24.dp + bottomInset),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {

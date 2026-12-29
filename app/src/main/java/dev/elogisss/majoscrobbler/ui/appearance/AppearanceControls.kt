@@ -60,7 +60,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -153,9 +153,9 @@ fun AppearanceOptionsContent(
     showAmbient: Boolean = true,
     showAmbientSectionLabel: Boolean = true,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val percentValueText: (Float) -> String = { value ->
-        context.getString(
+        resources.getString(
             R.string.appearance_ambient_percent,
             (value * 100f).roundToInt(),
         )
@@ -454,7 +454,7 @@ fun AppearanceOptionsContent(
                     if (isSnow) {
                         AmbientValueSlider(
                             valueText = { value ->
-                                context.getString(
+                                resources.getString(
                                     R.string.appearance_ambient_multiplier_value,
                                     value,
                                 )
@@ -646,7 +646,7 @@ private fun AmbientFpsSlider(
     onSelect: (Int) -> Unit,
 ) {
     if (options.isEmpty()) return
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val selectedIndex = options.indexOf(selected).takeIf { it >= 0 }
         ?: options.indices.minByOrNull { kotlin.math.abs(options[it] - selected) } ?: 0
     val defaultIndex = options.indexOf(defaultFps).takeIf { it >= 0 }
@@ -668,7 +668,7 @@ private fun AmbientFpsSlider(
             steps = (options.size - 2).coerceAtLeast(0),
             valueText = { raw ->
                 val fps = options[raw.roundToInt().coerceIn(0, options.lastIndex)]
-                context.getString(R.string.appearance_ambient_fps_value, fps)
+                resources.getString(R.string.appearance_ambient_fps_value, fps)
             },
             onValueChange = { raw ->
                 onSelect(options[raw.roundToInt().coerceIn(0, options.lastIndex)])
