@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.network.CustomHeader
 import dev.elogisss.majoscrobbler.network.ServerOrigin
 import dev.elogisss.majoscrobbler.scrobble.ScrobbleThresholds

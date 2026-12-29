@@ -2,12 +2,12 @@ package dev.elogisss.majoscrobbler.send
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.maloja.NewScrobbleResult
 import dev.elogisss.majoscrobbler.network.CustomHeader
 import dev.elogisss.majoscrobbler.security.ApiKeyCipher
 import dev.elogisss.majoscrobbler.security.ApiKeyStore
 import dev.elogisss.majoscrobbler.security.SecretKeyProvider
-import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.settings.SettingsRepository
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.flow.first

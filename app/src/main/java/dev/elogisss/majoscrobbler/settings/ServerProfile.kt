@@ -1,10 +1,9 @@
 package dev.elogisss.majoscrobbler.settings
 
+import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
-
-const val DEFAULT_SERVER_PROFILE_ID: String = "default"
 
 /** Perfil de servidor Maloja; sus secretos viven cifrados en [dev.elogisss.majoscrobbler.security.ApiKeyStore]. */
 @Serializable

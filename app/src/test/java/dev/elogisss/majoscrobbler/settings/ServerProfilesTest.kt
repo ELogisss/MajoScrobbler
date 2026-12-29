@@ -2,6 +2,7 @@ package dev.elogisss.majoscrobbler.settings
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.network.CustomHeader
 import dev.elogisss.majoscrobbler.security.ApiKeyCipher
 import dev.elogisss.majoscrobbler.security.ApiKeyStore

@@ -10,8 +10,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
+import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.scrobble.ScrobbleThresholds
-import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob

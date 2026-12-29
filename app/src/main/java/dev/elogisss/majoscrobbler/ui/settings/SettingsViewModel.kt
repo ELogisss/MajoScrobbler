@@ -7,6 +7,7 @@ import dev.elogisss.majoscrobbler.MajoScrobblerApp
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
 import dev.elogisss.majoscrobbler.backup.PendingHistoryImportOutcome
+import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.maloja.MalojaClient
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
 import dev.elogisss.majoscrobbler.metadata.MetadataProvider
@@ -15,7 +16,6 @@ import dev.elogisss.majoscrobbler.rules.AppFilterConfig
 import dev.elogisss.majoscrobbler.security.AdminLoginResult
 import dev.elogisss.majoscrobbler.security.LoadedCustomHeaders
 import dev.elogisss.majoscrobbler.settings.DEFAULT_DISABLED_METADATA_SOURCES
-import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.settings.METADATA_SOURCE_MALOJA
 import dev.elogisss.majoscrobbler.settings.MetadataProviderNames
 import dev.elogisss.majoscrobbler.settings.MetadataSourceNames

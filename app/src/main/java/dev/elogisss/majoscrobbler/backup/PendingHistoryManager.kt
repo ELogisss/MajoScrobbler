@@ -1,9 +1,9 @@
 package dev.elogisss.majoscrobbler.backup
 
+import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.data.PendingScrobble
 import dev.elogisss.majoscrobbler.data.PendingScrobbleDao
 import dev.elogisss.majoscrobbler.data.ScrobbleStatus
-import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
 import kotlinx.coroutines.flow.first
 
 sealed interface PendingHistoryImportOutcome {

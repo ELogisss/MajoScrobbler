@@ -4,7 +4,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.ksp)
 }
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -79,12 +78,8 @@ android {
     }
 
     sourceSets {
-        getByName("debug").assets.directories.add("$projectDir/schemas")
+        getByName("debug").assets.directories.add(rootProject.file("data/schemas").absolutePath)
     }
-}
-
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -99,9 +94,7 @@ dependencies {
     implementation(libs.androidx.graphics.shapes)
     implementation(libs.google.material)
 
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
+    implementation(project(":data"))
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.datastore.preferences)
@@ -124,6 +117,7 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.room.runtime)
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.okhttp)
     testImplementation(libs.okhttp.mockwebserver)

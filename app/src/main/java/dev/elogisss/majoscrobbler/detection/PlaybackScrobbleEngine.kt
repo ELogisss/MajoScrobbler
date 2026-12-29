@@ -1,5 +1,6 @@
 package dev.elogisss.majoscrobbler.detection
 
+import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.data.PendingScrobble
 import dev.elogisss.majoscrobbler.rules.ScrobbleRulesConfig
 import dev.elogisss.majoscrobbler.rules.filterForQueue
@@ -7,7 +8,6 @@ import dev.elogisss.majoscrobbler.scrobble.CompletedPlay
 import dev.elogisss.majoscrobbler.scrobble.PlaybackTrack
 import dev.elogisss.majoscrobbler.scrobble.ScrobbleThresholds
 import dev.elogisss.majoscrobbler.scrobble.ScrobbleTracker
-import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
 
 /** Instantánea de reproducción tomada de una MediaSession. */
 data class PlaybackSnapshot(

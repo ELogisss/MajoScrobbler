@@ -42,7 +42,8 @@ Salidas principales:
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
 - Release APK: `app/build/outputs/apk/release/app-release.apk`
 - Informe lint: `app/build/reports/lint-results-debug.html`
-- Esquemas Room: `app/schemas/`
+- Esquemas Room: `data/schemas/` (Room exporta ahí sus esquemas vía KSP en `:data`; `:app` los
+  añade como assets de debug para los tests de migración)
 
 Tests del cliente API aislado:
 
@@ -55,6 +56,7 @@ cd maloja-api
 
 ```text
 app/                     Aplicación Android (:app)
+data/                    Módulo Android library (:data) con Room, DAOs y esquemas
 maloja-api/              Cliente Kotlin/JVM de la API de Maloja (included build)
 branding/                SVG de marca y reglas de identidad visual
 screenshots/             Capturas del README (datos demo)
@@ -63,8 +65,9 @@ screenshots/             Capturas del README (datos demo)
 gradle/libs.versions.toml Catálogo de versiones
 ```
 
-`settings.gradle.kts` incluye `:app` e `includeBuild("maloja-api")` con sustitución de dependencia
-`dev.elogisss.majoscrobbler:maloja-api` por el proyecto local.
+`settings.gradle.kts` incluye `:app` y `:data`, e `includeBuild("maloja-api")` con sustitución de
+dependencia `dev.elogisss.majoscrobbler:maloja-api` por el proyecto local. Room y KSP viven solo
+en `:data`, así que editar UI en `:app` no ejecuta KSP.
 
 ## Configuración de la app
 
@@ -76,8 +79,8 @@ gradle/libs.versions.toml Catálogo de versiones
 - `compileSdk`: 37, `compileSdkMinor`: 1
 - Java y Kotlin: JVM 17
 - Release: `isMinifyEnabled = true` con `proguard-android-optimize.txt` y `app/proguard-rules.pro`
-- Debug: `app/schemas` se añade como assets; Room exporta ahí sus esquemas vía KSP
-- `gradle.properties`: configuration cache activada, `-Xmx2048m`, UTF-8, AndroidX, estilo oficial de Kotlin
+- `gradle.properties`: configuration cache, build cache y parallel activados, `-Xmx2048m`, UTF-8,
+  AndroidX, estilo oficial de Kotlin
 
 Manifiesto y red:
 
