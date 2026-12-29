@@ -1,6 +1,8 @@
 package dev.elogisss.majoscrobbler.ui.theme
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
@@ -24,6 +26,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.CustomSchemeSource
@@ -99,6 +103,14 @@ fun MajoScrobblerTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
         ThemeMode.SYSTEM -> systemDark
+    }
+    val view = LocalView.current
+    SideEffect {
+        val window = view.context.findActivity()?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !darkTheme
+            isAppearanceLightNavigationBars = !darkTheme
+        }
     }
 
     val needsCustomScheme = options.colorMode == ColorMode.CUSTOM &&
@@ -176,7 +188,6 @@ fun MajoScrobblerTheme(
         LocalDensity provides density,
         LocalMinimumInteractiveComponentSize provides minimumInteractiveSize,
     ) {
-        val view = LocalView.current
         val appHaptics = remember(options.hapticStrength, view) {
             AppHaptics(options.hapticStrength) { constant ->
                 view.performHapticFeedback(constant)
@@ -200,6 +211,12 @@ fun MajoScrobblerTheme(
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** Escala los radios del tema según la intensidad de formas elegida. */
