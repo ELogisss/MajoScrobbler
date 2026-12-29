@@ -26,9 +26,6 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Test
-        run: ./gradlew :app:testDebugUnitTest
-
       - name: Decode signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -43,7 +40,7 @@ jobs:
           chmod 600 "$KEYSTORE_PATH"
           echo "KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
-      - name: Build signed release APK
+      - name: Test and build signed release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -54,7 +51,7 @@ jobs:
             echo "Faltan los secrets KEYSTORE_PASSWORD o KEY_PASSWORD" >&2
             exit 1
           fi
-          ./gradlew :app:assembleRelease
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease
 
       - name: Verify signature
         run: |

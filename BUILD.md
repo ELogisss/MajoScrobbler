@@ -150,25 +150,24 @@ están en `.gitignore`.
 revisiones de PR (`pull_request_review`):
 
 1. Checkout.
-2. JDK 17 (Temurin) y Gradle setup.
-3. `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest`.
-4. `./gradlew :app:lintDebug` con `continue-on-error: true`; si falla, sube el informe
-   `lint-report-debug`.
-5. `./gradlew :app:assembleRelease` (sin secretos, APK sin firmar).
+2. JDK 17 (Temurin) y `gradle/actions/setup-gradle` con caché.
+3. Una sola invocación de Gradle ejecuta `:app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug`;
+   en `main` y tags añade `:app:assembleRelease`. En PRs y ramas no se compila release.
+4. Lint es bloqueante; si el job falla, sube el informe `lint-report-debug`.
 
 ## Release
 
 `.github/workflows/release.yml` se dispara con tags `v*` y tiene `contents: write`:
 
-1. Checkout del tag, JDK 17 y Gradle setup.
-2. `./gradlew :app:testDebugUnitTest`.
-3. Decodifica `KEYSTORE_BASE64` a un keystore temporal en `$RUNNER_TEMP`.
-4. Compila el release firmado con `KEYSTORE_PASSWORD`, `KEY_PASSWORD` y alias `majo`.
-5. Verifica la firma con `apksigner`.
-6. Prepara assets: `MajoScrobbler-<tag>.apk` y `MajoScrobbler-<tag>.apk.sha256`.
-7. Crea la release con `.github/RELEASE_NOTES.md` más la sección SHA-256. Si el tag contiene `-`,
+1. Checkout del tag, JDK 17 y `gradle/actions/setup-gradle`.
+2. Decodifica `KEYSTORE_BASE64` a un keystore temporal en `$RUNNER_TEMP`.
+3. Una sola invocación de Gradle ejecuta `:app:testDebugUnitTest :app:assembleRelease`
+   firmado con `KEYSTORE_PASSWORD`, `KEY_PASSWORD` y alias `majo`.
+4. Verifica la firma con `apksigner`.
+5. Prepara assets: `MajoScrobbler-<tag>.apk` y `MajoScrobbler-<tag>.apk.sha256`.
+6. Crea la release con `.github/RELEASE_NOTES.md` más la sección SHA-256. Si el tag contiene `-`,
    se marca como prerelease.
-8. Borra el keystore temporal (`if: always()`).
+7. Borra el keystore temporal (`if: always()`).
 
 Secretos necesarios en GitHub Actions:
 

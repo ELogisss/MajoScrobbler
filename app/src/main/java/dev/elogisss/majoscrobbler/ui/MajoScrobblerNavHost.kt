@@ -183,7 +183,7 @@ fun MajoScrobblerNavHost(
         mutableStateOf<FilterOriginState?>(null)
     }
     val filteredHomeEntryId = rememberSaveable { mutableStateOf<String?>(null) }
-    val currentBackStack by navController.currentBackStack.collectAsState()
+    val currentBackStack by navController.visibleEntries.collectAsState()
     var settingsSectionName by rememberSaveable { mutableStateOf(SettingsSection.MAIN.name) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destinationRoute = backStackEntry?.destination?.route
