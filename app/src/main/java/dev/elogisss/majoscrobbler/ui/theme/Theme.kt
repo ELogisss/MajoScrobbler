@@ -127,7 +127,9 @@ fun MajoScrobblerTheme(
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
 
-        options.colorMode == ColorMode.CUSTOM && useSystemCustomColors -> {
+        options.colorMode == ColorMode.CUSTOM &&
+            useSystemCustomColors &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
 

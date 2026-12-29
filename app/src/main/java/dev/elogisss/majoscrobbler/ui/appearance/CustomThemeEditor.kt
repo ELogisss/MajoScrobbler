@@ -117,7 +117,10 @@ internal fun rememberCustomThemeScheme(
         source,
         context,
     ) {
-        if (source == CustomSchemeSource.DYNAMIC_SYSTEM) {
+        if (
+            source == CustomSchemeSource.DYNAMIC_SYSTEM &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        ) {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else {
             CustomThemeEngine.scheme(
@@ -201,12 +204,19 @@ fun CustomThemeScreen(
     bottomInset: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val previewScheme = rememberCustomThemeScheme(options, isDark)
     val systemAvailable = customSystemColorsAvailable(Build.VERSION.SDK_INT)
     val controlsEnabled = customThemeControlsEnabled(
         useSystemColors = options.customUseSystemColors,
         sdkInt = Build.VERSION.SDK_INT,
     )
+    var previewSeed by remember { mutableStateOf<Int?>(null) }
+    val effectiveOptions = if (previewSeed != null) {
+        options.copy(customColorArgb = previewSeed!!)
+    } else {
+        options
+    }
+    val previewScheme = rememberCustomThemeScheme(effectiveOptions, isDark)
+    LaunchedEffect(options.customColorArgb) { previewSeed = null }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var displayedPicker by remember { mutableStateOf(colorPickerOpen) }
     val pickerProgress = remember { Animatable(if (colorPickerOpen) 1f else 0f) }
@@ -312,7 +322,7 @@ fun CustomThemeScreen(
                 ) {
                     when (page) {
                         0 -> CustomThemePaletteTab(
-                            options = options,
+                            options = effectiveOptions,
                             isDark = isDark,
                             controlsEnabled = controlsEnabled,
                             animationsEnabled = animationsEnabled,
@@ -321,7 +331,7 @@ fun CustomThemeScreen(
                         )
 
                         else -> CustomThemeColorTab(
-                            options = options,
+                            options = effectiveOptions,
                             controlsEnabled = controlsEnabled,
                             systemAvailable = systemAvailable,
                             onContrastChange = onContrastChange,
@@ -349,12 +359,13 @@ fun CustomThemeScreen(
                     },
             ) {
                 CustomColorPickerContent(
-                    options = options,
+                    options = effectiveOptions,
                     isDark = isDark,
                     controlsEnabled = controlsEnabled,
                     systemColorsAvailable = systemAvailable,
                     bottomInset = bottomInset,
                     onBack = { onColorPickerOpenChange(false) },
+                    onSeedPreview = { previewSeed = it },
                     onSeedChange = onSeedChange,
                     onUseSystemColorsChange = onUseSystemColorsChange,
                     onRandomSeed = onRandomSeed,

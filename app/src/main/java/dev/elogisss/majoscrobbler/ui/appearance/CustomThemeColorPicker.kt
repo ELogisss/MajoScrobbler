@@ -79,6 +79,7 @@ fun CustomColorPickerContent(
     systemColorsAvailable: Boolean,
     bottomInset: Dp,
     onBack: () -> Unit,
+    onSeedPreview: (Int) -> Unit,
     onSeedChange: (Int) -> Unit,
     onUseSystemColorsChange: (Boolean) -> Unit,
     onRandomSeed: () -> Unit,
@@ -109,6 +110,7 @@ fun CustomColorPickerContent(
             HueBar(
                 options = options,
                 enabled = controlsEnabled,
+                onSeedPreview = onSeedPreview,
                 onSeedChange = onSeedChange,
             )
             if (!systemColorsAvailable) {
@@ -176,12 +178,14 @@ fun CustomColorPickerContent(
 private fun HueBar(
     options: AppearanceOptions,
     enabled: Boolean,
+    onSeedPreview: (Int) -> Unit,
     onSeedChange: (Int) -> Unit,
 ) {
     val currentOnSeedChange by rememberUpdatedState(onSeedChange)
-    val baseSeed = options.customColorArgb
-    var dragSeed by remember(baseSeed) { mutableStateOf<Int?>(null) }
-    val displayedSeed = dragSeed ?: baseSeed
+    val currentOnSeedPreview by rememberUpdatedState(onSeedPreview)
+    val currentBaseSeed by rememberUpdatedState(options.customColorArgb)
+    var dragSeed by remember { mutableStateOf<Int?>(null) }
+    val displayedSeed = dragSeed ?: options.customColorArgb
     val fraction = barFractionFromSeed(displayedSeed)
     val barFraction = fraction.coerceIn(0f, 1f)
     val hueStops = remember {
@@ -205,15 +209,17 @@ private fun HueBar(
                 contentDescription = hueDescription
             }
             .then(if (enabled) Modifier else Modifier.disabledControl(false))
-            .pointerInput(enabled, baseSeed) {
+            .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val width = size.width.toFloat().coerceAtLeast(1f)
                     fun seedForX(x: Float): Int =
-                        seedWithHue(baseSeed, hueFromBarFraction(x / width))
+                        seedWithHue(currentBaseSeed, hueFromBarFraction(x / width))
 
-                    dragSeed = seedForX(down.position.x)
+                    var latest = seedForX(down.position.x)
+                    dragSeed = latest
+                    currentOnSeedPreview(latest)
                     down.consume()
                     while (true) {
                         val event = awaitPointerEvent()
@@ -222,10 +228,12 @@ private fun HueBar(
                             change.consume()
                             break
                         }
-                        dragSeed = seedForX(change.position.x)
+                        latest = seedForX(change.position.x)
+                        dragSeed = latest
+                        currentOnSeedPreview(latest)
                         change.consume()
                     }
-                    dragSeed?.let { currentOnSeedChange(it) }
+                    currentOnSeedChange(latest)
                     dragSeed = null
                 }
             },
