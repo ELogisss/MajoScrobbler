@@ -73,6 +73,48 @@ class HomePulseFormatTest {
     }
 
     @Test
+    fun monthLabelsFromMalojaStringsNeverShowADayNumber() {
+        val es = Locale.forLanguageTag("es-ES")
+        val month = RangeInfo(
+            fromString = "2026/1",
+            toStr = "2026/1",
+            fromStamp = stamp(2026, 1, 1),
+            toStamp = stamp(2026, 2, 1) - 1,
+            description = "January 2026",
+        )
+        assertEquals("ene 2026", formatPulseRangeLabel(month, es))
+        assertEquals("dic 2026", formatPulseRangeLabel(
+            month.copy(fromString = "2026/12", toStr = "2026/12"),
+            es,
+        ))
+    }
+
+    @Test
+    fun compositeRangesUseTheirOwnPeriodEndInsteadOfSharedStart() {
+        val es = Locale.forLanguageTag("es-ES")
+        val first = RangeInfo(
+            fromString = "2026/9/22",
+            toStr = "2026/12/28",
+            fromStamp = stamp(2026, 9, 22),
+            toStamp = stamp(2026, 12, 29) - 1,
+            description = "since September 22",
+        )
+        val second = first.copy(
+            toStr = "2026/12/29",
+            toStamp = stamp(2026, 12, 30) - 1,
+        )
+        assertEquals("28 dic", formatPulseRangeLabel(first, es))
+        assertEquals("29 dic", formatPulseRangeLabel(second, es))
+        assertEquals(
+            "dic 2026",
+            formatPulseRangeLabel(
+                first.copy(fromString = "2026/9", toStr = "2026/12"),
+                es,
+            ),
+        )
+    }
+
+    @Test
     fun fallsBackToDescriptionWhenNoTimestamp() {
         val range = RangeInfo(description = "January 2001")
         assertEquals("January 2001", formatPulseRangeLabel(range, Locale.forLanguageTag("es-ES")))

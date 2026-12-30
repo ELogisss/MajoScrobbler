@@ -7,6 +7,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -18,7 +19,7 @@ import java.util.Locale
 fun formatPulseRangeLabel(
     range: RangeInfo,
     locale: Locale,
-    zoneId: ZoneId = ZoneId.systemDefault(),
+    zoneId: ZoneId = ZoneOffset.UTC,
 ): String {
     if (range.fromStamp <= 0L) {
         return localizedFallbackRangeLabel(range.description, locale)
@@ -29,17 +30,79 @@ fun formatPulseRangeLabel(
     } else {
         from
     }
+    // Los rangos compuestos (trailing/cumulative) comparten el inicio del primer scrobble;
+    // la fecha que identifica cada fila es el final de su periodo.
+    val composite = range.fromString.isNotBlank() &&
+        range.toStr.isNotBlank() &&
+        range.fromString != range.toStr
+    val anchor = if (composite) to else from
+    val anchorString = (if (composite) range.toStr else range.fromString).trim()
+    formatPulseStringLabel(anchorString, anchor, locale, zoneId)?.let { return it }
+    return formatPulseTimestampLabel(from, to, composite, range.description, locale)
+}
+
+private fun formatPulseStringLabel(
+    value: String,
+    anchor: java.time.ZonedDateTime,
+    locale: Locale,
+    zoneId: ZoneId,
+): String? {
+    if (value.isBlank()) return null
+    val parts = value.split('/').filter { it.isNotEmpty() }
+    val pattern: String
+    val date: java.time.temporal.TemporalAccessor
+    when {
+        parts.size >= 3 -> {
+            val year = parts[0].toIntOrNull() ?: return null
+            val month = parts[1].toIntOrNull() ?: return null
+            val day = parts[2].toIntOrNull() ?: return null
+            pattern = "d MMM"
+            date = runCatching { LocalDate.of(year, month, day) }.getOrNull() ?: return null
+        }
+
+        parts.size == 2 && parts[1].startsWith("W", ignoreCase = true) -> {
+            pattern = "d MMM"
+            date = anchor
+        }
+
+        parts.size == 2 -> {
+            val year = parts[0].toIntOrNull() ?: return null
+            val month = parts[1].toIntOrNull() ?: return null
+            pattern = "MMM yyyy"
+            date = runCatching { YearMonth.of(year, month) }.getOrNull() ?: return null
+        }
+
+        parts.size == 1 -> {
+            val year = parts[0].toIntOrNull() ?: return null
+            pattern = "yyyy"
+            date = runCatching { LocalDate.of(year, 1, 1) }.getOrNull() ?: return null
+        }
+
+        else -> return null
+    }
+    return runCatching {
+        DateTimeFormatter.ofPattern(pattern, locale).withZone(zoneId).format(date)
+    }.getOrNull()
+}
+
+private fun formatPulseTimestampLabel(
+    from: java.time.ZonedDateTime,
+    to: java.time.ZonedDateTime,
+    composite: Boolean,
+    fallback: String,
+    locale: Locale,
+): String {
     val sameYear = from.year == to.year
     val sameMonth = sameYear && from.monthValue == to.monthValue
     val pattern = when {
-        ChronoUnit.DAYS.between(from, to) >= 300 -> "yyyy"
+        !composite && ChronoUnit.DAYS.between(from, to) >= 300 -> "yyyy"
         sameMonth && from.dayOfMonth == 1 && to.dayOfMonth >= 25 -> "MMM yyyy"
         sameYear && from.dayOfMonth == 1 && to.dayOfMonth >= 25 -> "MMM"
         else -> "d MMM"
     }
     return runCatching {
         DateTimeFormatter.ofPattern(pattern, locale).format(from)
-    }.getOrDefault(range.description)
+    }.getOrDefault(fallback)
 }
 
 /** Limpia descripciones inglesas de Maloja («until December 2026», «until Week 40 2026»). */
@@ -69,7 +132,7 @@ private fun localizedFallbackRangeLabel(description: String, locale: Locale): St
 fun pulsePointHistoryRange(
     range: RangeInfo,
     period: HomePulsePeriod,
-    zoneId: ZoneId = ZoneId.systemDefault(),
+    zoneId: ZoneId = ZoneOffset.UTC,
 ): HistoryRange? {
     val date = if (range.fromStamp > 0L) {
         Instant.ofEpochSecond(range.fromStamp).atZone(zoneId).toLocalDate()

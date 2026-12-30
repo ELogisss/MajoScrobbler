@@ -181,7 +181,7 @@ public class MalojaClient(
             addText("step", step)
             stepN?.let { addQueryParameter("stepn", it.toString()) }
             trail?.let { addQueryParameter("trail", it.toString()) }
-            addFlag("cumulative", cumulative)
+            if (cumulative == true) addQueryParameter("cumulative", "yes")
             addFlag("reverse", reverse)
             page?.let { addQueryParameter("page", it.toString()) }
             perpage?.let { addQueryParameter("perpage", it.toString()) }
@@ -214,7 +214,7 @@ public class MalojaClient(
             addText("step", step)
             stepN?.let { addQueryParameter("stepn", it.toString()) }
             trail?.let { addQueryParameter("trail", it.toString()) }
-            addFlag("cumulative", cumulative)
+            if (cumulative == true) addQueryParameter("cumulative", "yes")
             addFlag("separate", separate)
         }
 
@@ -236,7 +236,7 @@ public class MalojaClient(
             addText("step", step)
             stepN?.let { addQueryParameter("stepn", it.toString()) }
             trail?.let { addQueryParameter("trail", it.toString()) }
-            addFlag("cumulative", cumulative)
+            if (cumulative == true) addQueryParameter("cumulative", "yes")
             addFlag("separate", separate)
             page?.let { addQueryParameter("page", it.toString()) }
             perpage?.let { addQueryParameter("perpage", it.toString()) }
@@ -259,7 +259,7 @@ public class MalojaClient(
             addText("step", step)
             stepN?.let { addQueryParameter("stepn", it.toString()) }
             trail?.let { addQueryParameter("trail", it.toString()) }
-            addFlag("cumulative", cumulative)
+            if (cumulative == true) addQueryParameter("cumulative", "yes")
             page?.let { addQueryParameter("page", it.toString()) }
             perpage?.let { addQueryParameter("perpage", it.toString()) }
         }
@@ -281,7 +281,7 @@ public class MalojaClient(
             addText("step", step)
             stepN?.let { addQueryParameter("stepn", it.toString()) }
             trail?.let { addQueryParameter("trail", it.toString()) }
-            addFlag("cumulative", cumulative)
+            if (cumulative == true) addQueryParameter("cumulative", "yes")
             page?.let { addQueryParameter("page", it.toString()) }
             perpage?.let { addQueryParameter("perpage", it.toString()) }
         }

@@ -304,7 +304,7 @@ class MalojaClientGatewayTest {
         assertEquals("month", request?.queryParameter("step"))
         assertEquals("3", request?.queryParameter("stepn"))
         assertEquals("3", request?.queryParameter("trail"))
-        assertEquals("no", request?.queryParameter("cumulative"))
+        assertNull(request?.queryParameter("cumulative"))
         assertEquals("yes", request?.queryParameter("separate"))
     }
 

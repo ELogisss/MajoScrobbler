@@ -9,24 +9,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -229,11 +230,8 @@ private fun WeekPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (HistoryRange) -> Unit,
 ) {
-    var yearInput by remember { mutableStateOf(HistoryRange.weekNumber(anchor).first.toString()) }
-    val year = yearInput.toIntOrNull()?.takeIf { it in 1..9999 }
     val (anchorYear, anchorWeek) = HistoryRange.weekNumber(anchor)
-    val selectedYear = year ?: anchorYear
-    val formatter = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
+    var selectedYear by remember { mutableIntStateOf(anchorYear) }
     val weeks = remember(selectedYear) {
         (1..53).mapNotNull { week -> isoWeekDate(selectedYear, week)?.let { week to it } }
     }
@@ -241,34 +239,32 @@ private fun WeekPickerDialog(
         title = stringResource(R.string.history_picker_week_title),
         onDismiss = onDismiss,
     ) {
-        YearInput(
-            value = yearInput,
-            onValueChange = { yearInput = it.filter(Char::isDigit).take(4) },
-            onApply = { year?.let { y ->
-                onSelect(HistoryRange(HistoryPeriod.WEEK, isoWeekDate(y, 1) ?: LocalDate.of(y, 1, 4)))
-            } },
-            applyLabel = stringResource(R.string.history_picker_go_week),
+        YearStepper(
+            year = selectedYear,
+            onYearChange = { selectedYear = it },
         )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 340.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            weeks.forEach { (week, start) ->
-                val end = start.plusDays(6)
-                val label = stringResource(
-                    R.string.history_picker_week_option,
-                    week,
-                    formatter.format(start),
-                    formatter.format(end),
-                )
-                PickerOption(
-                    text = label,
-                    selected = selectedYear == anchorYear && week == anchorWeek,
-                    onClick = { onSelect(HistoryRange(HistoryPeriod.WEEK, start)) },
-                )
+        key(selectedYear) {
+            val listState = rememberLazyListState(
+                initialFirstVisibleItemIndex = if (selectedYear == anchorYear) {
+                    (anchorWeek - 3).coerceIn(0, (weeks.size - 1).coerceAtLeast(0))
+                } else {
+                    0
+                },
+            )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 340.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(weeks, key = { it.first }) { (week, start) ->
+                    PickerOption(
+                        text = stringResource(R.string.history_picker_week_number, week),
+                        selected = selectedYear == anchorYear && week == anchorWeek,
+                        onClick = { onSelect(HistoryRange(HistoryPeriod.WEEK, start)) },
+                    )
+                }
             }
         }
     }
@@ -281,42 +277,48 @@ private fun MonthPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (HistoryRange) -> Unit,
 ) {
-    var yearInput by remember { mutableStateOf(anchor.year.toString()) }
-    val parsedYear = yearInput.toIntOrNull()?.takeIf { it in 1..9999 }
-    val year = parsedYear ?: anchor.year
+    var selectedYear by remember { mutableIntStateOf(anchor.year) }
     val months = remember(locale) {
         (1..12).map { month ->
-            month to DateTimeFormatter.ofPattern("MMMM", locale).format(LocalDate.of(2000, month, 1))
+            month to DateTimeFormatter.ofPattern("MMMM", locale)
+                .format(LocalDate.of(2000, month, 1))
+                .replaceFirstChar { it.titlecase(locale) }
         }
     }
     PickerDialogFrame(
         title = stringResource(R.string.history_picker_month_title),
         onDismiss = onDismiss,
     ) {
-        YearInput(
-            value = yearInput,
-            onValueChange = { yearInput = it.filter(Char::isDigit).take(4) },
-            onApply = { parsedYear?.let { y ->
-                onSelect(HistoryRange(HistoryPeriod.MONTH, LocalDate.of(y, anchor.monthValue, 1)))
-            } },
-            applyLabel = stringResource(R.string.history_picker_go_month),
+        YearStepper(
+            year = selectedYear,
+            onYearChange = { selectedYear = it },
         )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 340.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            months.forEach { (month, name) ->
-                val label = name.replaceFirstChar { it.titlecase(locale) } + " $year"
-                PickerOption(
-                    text = label,
-                    selected = year == anchor.year && month == anchor.monthValue,
-                    onClick = {
-                        onSelect(HistoryRange(HistoryPeriod.MONTH, LocalDate.of(year, month, 1)))
-                    },
-                )
+        key(selectedYear) {
+            val listState = rememberLazyListState(
+                initialFirstVisibleItemIndex = if (selectedYear == anchor.year) {
+                    (anchor.monthValue - 3).coerceIn(0, 11)
+                } else {
+                    0
+                },
+            )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 340.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(months, key = { it.first }) { (month, name) ->
+                    PickerOption(
+                        text = name,
+                        selected = selectedYear == anchor.year && month == anchor.monthValue,
+                        onClick = {
+                            onSelect(
+                                HistoryRange(HistoryPeriod.MONTH, LocalDate.of(selectedYear, month, 1)),
+                            )
+                        },
+                    )
+                }
             }
         }
     }
@@ -328,37 +330,34 @@ private fun YearPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (HistoryRange) -> Unit,
 ) {
-    var yearInput by remember { mutableStateOf(anchor.year.toString()) }
-    val parsedYear = yearInput.toIntOrNull()?.takeIf { it in 1..9999 }
-    val baseYear = parsedYear ?: anchor.year
-    val years = remember(baseYear) {
-        ((baseYear + 2) downTo (baseYear - 12)).toList()
+    var selectedYear by remember { mutableIntStateOf(anchor.year) }
+    val years = remember(selectedYear) {
+        ((selectedYear + 2) downTo (selectedYear - 12)).toList()
     }
     PickerDialogFrame(
         title = stringResource(R.string.history_picker_year_title),
         onDismiss = onDismiss,
     ) {
-        YearInput(
-            value = yearInput,
-            onValueChange = { yearInput = it.filter(Char::isDigit).take(4) },
-            onApply = { parsedYear?.let { y ->
-                onSelect(HistoryRange(HistoryPeriod.YEAR, LocalDate.of(y, 1, 1)))
-            } },
-            applyLabel = stringResource(R.string.history_picker_go_year),
+        YearStepper(
+            year = selectedYear,
+            onYearChange = { selectedYear = it },
         )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 340.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            years.forEach { year ->
-                PickerOption(
-                    text = year.toString(),
-                    selected = year == anchor.year,
-                    onClick = { onSelect(HistoryRange(HistoryPeriod.YEAR, LocalDate.of(year, 1, 1))) },
-                )
+        key(selectedYear) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 340.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(years, key = { it }) { year ->
+                    PickerOption(
+                        text = year.toString(),
+                        selected = year == anchor.year,
+                        onClick = {
+                            onSelect(HistoryRange(HistoryPeriod.YEAR, LocalDate.of(year, 1, 1)))
+                        },
+                    )
+                }
             }
         }
     }
@@ -401,33 +400,43 @@ private fun PickerDialogFrame(
 }
 
 @Composable
-private fun YearInput(
-    value: String,
-    onValueChange: (String) -> Unit,
-    onApply: () -> Unit,
-    applyLabel: String,
+private fun YearStepper(
+    year: Int,
+    onYearChange: (Int) -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = { Text(stringResource(R.string.history_picker_year_label)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        FilledTonalIconButton(
+            onClick = { onYearChange((year - 1).coerceIn(1, 9999)) },
+            enabled = year > 1,
+            modifier = Modifier.size(48.dp),
+            shapes = IconButtonDefaults.shapes(),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ChevronLeft,
+                contentDescription = stringResource(R.string.history_picker_previous_year),
+            )
+        }
+        Text(
+            text = year.toString(),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
-        Button(
-            onClick = onApply,
-            enabled = value.toIntOrNull()?.let { it in 1..9999 } == true,
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-            modifier = Modifier.heightIn(min = ButtonDefaults.MinHeight),
+        FilledTonalIconButton(
+            onClick = { onYearChange((year + 1).coerceIn(1, 9999)) },
+            enabled = year < 9999,
+            modifier = Modifier.size(48.dp),
+            shapes = IconButtonDefaults.shapes(),
         ) {
-            Text(applyLabel, style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight))
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = stringResource(R.string.history_picker_next_year),
+            )
         }
     }
 }

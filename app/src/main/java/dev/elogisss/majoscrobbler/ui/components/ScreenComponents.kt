@@ -450,23 +450,17 @@ fun OptionCard(
     tone: BadgeTone = BadgeTone.PRIMARY,
     trailing: (@Composable () -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
+    onClick: (() -> Unit)? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val pressed = if (interactionSource != null) {
-        interactionSource.collectIsPressedAsState().value
+    val effectiveInteraction = interactionSource ?: remember { MutableInteractionSource() }
+    val pressed = if (onClick != null || interactionSource != null) {
+        effectiveInteraction.collectIsPressedAsState().value
     } else {
         false
     }
-    Surface(
-        modifier = Modifier
-            .clip(shape)
-            .then(modifier)
-            .fillMaxWidth()
-            .expressiveContentSize(),
-        shape = shape,
-        color = scheme.surfaceContainer,
-    ) {
+    val body: @Composable () -> Unit = {
         CompositionLocalProvider(LocalBadgePressed provides pressed) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -496,6 +490,37 @@ fun OptionCard(
             }
             content?.invoke(this)
         }
+        }
+    }
+    val surfaceModifier = Modifier
+        .clip(shape)
+        .then(modifier)
+        .fillMaxWidth()
+        .expressiveContentSize()
+        .then(
+            if (onClick != null) {
+                Modifier.expressivePressScale(effectiveInteraction)
+            } else {
+                Modifier
+            },
+        )
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = surfaceModifier,
+            shape = shape,
+            color = scheme.surfaceContainer,
+            interactionSource = effectiveInteraction,
+        ) {
+            body()
+        }
+    } else {
+        Surface(
+            modifier = surfaceModifier,
+            shape = shape,
+            color = scheme.surfaceContainer,
+        ) {
+            body()
         }
     }
 }

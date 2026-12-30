@@ -16,11 +16,13 @@ import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,7 +112,7 @@ fun PulseRowsCard(
     TonalCard(modifier = modifier) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             points.forEachIndexed { index, point ->
                 val totalFraction = (point.scrobbles.toFloat() / maxValue.toFloat())
@@ -156,6 +158,7 @@ private fun PulseRow(
     onClick: (() -> Unit)?,
 ) {
     val wavelength = WavyProgressIndicatorDefaults.LinearDeterminateWavelength
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 44.dp) {
     Surface(
         onClick = { onClick?.invoke() },
         enabled = onClick != null,
@@ -166,8 +169,8 @@ private fun PulseRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(vertical = 4.dp),
+                .heightIn(min = 44.dp)
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -215,5 +218,6 @@ private fun PulseRow(
                 modifier = Modifier.widthIn(min = 40.dp),
             )
         }
+    }
     }
 }

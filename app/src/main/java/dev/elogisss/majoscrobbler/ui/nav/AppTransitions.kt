@@ -46,23 +46,16 @@ internal fun routeHasTransparentBackground(route: String?): Boolean = when (rout
 }
 
 /**
- * Retraso de entrada cuando se pasa entre dos rutas transparentes: la saliente termina su
- * fundido antes de que la nueva empiece a aparecer, para que no se solapen.
+ * Sin retraso de entrada entre rutas transparentes: la saliente y la entrante se funden a la
+ * vez sobre el fondo ambiental. Un retraso dejaba ver un fotograma vacío como si hubiera una
+ * página intermedia entre Inicio y Pulsar/fichas.
  */
 internal fun detailEnterDelayMillis(
     fromRoute: String?,
     toRoute: String?,
     animationsEnabled: Boolean,
     minimalMotion: Boolean = false,
-): Int = if (
-    animationsEnabled &&
-    routeHasTransparentBackground(fromRoute) &&
-    routeHasTransparentBackground(toRoute)
-) {
-    NAV_FADE_DURATION_MS
-} else {
-    0
-}
+): Int = 0
 
 internal fun settingsOverlayOffsetY(progress: Float, heightPx: Float): Float =
     -heightPx * (1f - progress.coerceIn(0f, 1f))

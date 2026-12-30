@@ -183,7 +183,7 @@ class NavTransitionsTest {
     }
 
     @Test
-    fun transparentEnterIsDelayedBetweenAnyTransparentRoutesWithAnimations() {
+    fun transparentRoutesNeverDelayEntryToAvoidBlankFrames() {
         val transparentPairs = listOf(
             NavRoutes.HOME to DetailRoutes.ARTIST,
             NavRoutes.SEARCH to DetailRoutes.TRACK,
@@ -197,7 +197,7 @@ class NavTransitionsTest {
         transparentPairs.forEach { (from, to) ->
             assertEquals(
                 "$from -> $to",
-                NAV_FADE_DURATION_MS,
+                0,
                 detailEnterDelayMillis(
                     fromRoute = from,
                     toRoute = to,
@@ -206,20 +206,12 @@ class NavTransitionsTest {
             )
         }
         assertEquals(
-            NAV_FADE_DURATION_MS,
+            0,
             detailEnterDelayMillis(
                 fromRoute = NavRoutes.HOME,
                 toRoute = DetailRoutes.ARTIST,
                 animationsEnabled = true,
                 minimalMotion = true,
-            ),
-        )
-        assertEquals(
-            0,
-            detailEnterDelayMillis(
-                fromRoute = DetailRoutes.ARTIST,
-                toRoute = DetailRoutes.TRACK,
-                animationsEnabled = false,
             ),
         )
         assertTrue(routeHasTransparentBackground(NavRoutes.HOME))

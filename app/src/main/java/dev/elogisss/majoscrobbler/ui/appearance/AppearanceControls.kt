@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
@@ -109,7 +110,9 @@ import dev.elogisss.majoscrobbler.ui.components.OptionCard
 import dev.elogisss.majoscrobbler.ui.components.OptionCardGroup
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
 import dev.elogisss.majoscrobbler.ui.components.SliderPreset
+import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.optionCardShape
@@ -126,8 +129,7 @@ import java.time.LocalDate
 fun AppearanceOptionsContent(
     options: AppearanceOptions,
     animationsEnabled: Boolean,
-    onColorModeChange: (ColorMode) -> Unit,
-    onOpenCustomTheme: () -> Unit,
+    onOpenColorSettings: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onShapeIntensityChange: (ShapeIntensity) -> Unit,
     onDensityScaleChange: (Float) -> Unit,
@@ -170,33 +172,30 @@ fun AppearanceOptionsContent(
             }
             SectionLabel(stringResource(R.string.appearance_section_theme))
             OptionCardGroup {
-                AppearanceOptionCard(
-                    index = 0,
-                    count = 3,
+                val colorModeLabel = when (options.colorMode) {
+                    ColorMode.DYNAMIC -> stringResource(R.string.appearance_color_dynamic)
+                    ColorMode.OWN -> stringResource(R.string.appearance_color_own)
+                    ColorMode.CUSTOM -> stringResource(R.string.appearance_color_custom)
+                }
+                OptionCard(
                     icon = Icons.Filled.Palette,
                     title = stringResource(R.string.appearance_color_title),
-                    summary = stringResource(R.string.appearance_color_summary),
-                    options = listOf(
-                        ColorMode.DYNAMIC to stringResource(R.string.appearance_color_dynamic),
-                        ColorMode.OWN to stringResource(R.string.appearance_color_own),
-                        ColorMode.CUSTOM to stringResource(R.string.appearance_color_custom),
-                    ),
-                    selected = options.colorMode,
-                    onSelect = onColorModeChange,
-                    content = if (options.colorMode == ColorMode.CUSTOM) {
-                        {
-                            CustomThemeEntryCard(
-                                options = options,
-                                onOpen = onOpenCustomTheme,
-                            )
-                        }
-                    } else {
-                        null
+                    summary = colorModeLabel,
+                    shape = optionCardShape(0, 2),
+                    badgeShape = badgeShapeFor(0),
+                    tone = badgeToneFor(0),
+                    onClick = onOpenColorSettings,
+                    trailing = {
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     },
                 )
                 AppearanceOptionCard(
                     index = 1,
-                    count = 3,
+                    count = 2,
                     icon = Icons.Filled.Brightness6,
                     title = stringResource(R.string.appearance_theme_title),
                     summary = stringResource(R.string.appearance_theme_summary),
@@ -617,6 +616,44 @@ fun AppearanceOptionsContent(
             }
         }
     }
+
+@Composable
+fun AppearanceColorContent(
+    options: AppearanceOptions,
+    onColorModeChange: (ColorMode) -> Unit,
+    onOpenCustomTheme: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SectionLabel(stringResource(R.string.appearance_section_theme))
+        OptionCardGroup {
+            AppearanceOptionCard(
+                index = 0,
+                count = 1,
+                icon = Icons.Filled.Palette,
+                title = stringResource(R.string.appearance_color_title),
+                summary = stringResource(R.string.appearance_color_summary),
+                options = listOf(
+                    ColorMode.DYNAMIC to stringResource(R.string.appearance_color_dynamic),
+                    ColorMode.OWN to stringResource(R.string.appearance_color_own),
+                    ColorMode.CUSTOM to stringResource(R.string.appearance_color_custom),
+                ),
+                selected = options.colorMode,
+                onSelect = onColorModeChange,
+            )
+        }
+        SectionLabel(stringResource(R.string.appearance_custom_theme_title))
+        TonalCard {
+            CustomThemeEntryCard(
+                options = options,
+                onOpen = onOpenCustomTheme,
+            )
+        }
+    }
+}
 
 @Composable
 private fun AmbientValueSlider(

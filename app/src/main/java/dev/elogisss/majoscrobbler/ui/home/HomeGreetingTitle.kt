@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
@@ -69,7 +70,10 @@ fun AnimatedHomeGreeting(
         outgoing = null
     }
 
-    Box(modifier = modifier.fillMaxWidth().heightIn(min = minHeight)) {
+    Box(
+        modifier = modifier.fillMaxWidth().heightIn(min = minHeight),
+        contentAlignment = Alignment.CenterStart,
+    ) {
         outgoing?.let { old ->
             Text(
                 text = old,

@@ -200,6 +200,7 @@ fun HistoryScreen(
                         bottom = 24.dp + bottomInset,
                     ),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
+                    overscrollEffect = null,
                 ) {
                     item(key = "header") {
                         PageHeader(
@@ -289,25 +290,6 @@ fun HistoryScreen(
                                             )
                                         }
                                     }
-                                }
-                                if (state.totalCount != null) {
-                                    Text(
-                                        text = pluralStringResource(
-                                            R.plurals.history_scrobble_count,
-                                            state.totalCount ?: 0,
-                                            state.totalCount ?: 0,
-                                        ),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                } else if (!state.filterLoading) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.history_scrobble_count_unavailable,
-                                        ),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
                                 }
                                 if (state.filterLoading && !state.fromCache) {
                                     LinearWavyProgressIndicator(
@@ -427,13 +409,46 @@ fun HistoryScreen(
                     }
 
                     item(key = "scrobbles_label") {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(expressiveItemModifier())
                                 .padding(top = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            SectionLabel(stringResource(R.string.history_section_scrobbles))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(end = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                SectionLabel(stringResource(R.string.history_section_scrobbles))
+                                val countText = when {
+                                    state.totalCount != null -> pluralStringResource(
+                                        R.plurals.history_scrobble_count,
+                                        state.totalCount ?: 0,
+                                        state.totalCount ?: 0,
+                                    )
+
+                                    !state.filterLoading -> stringResource(
+                                        R.string.history_scrobble_count_unavailable,
+                                    )
+
+                                    else -> null
+                                }
+                                if (countText != null) {
+                                    Text(
+                                        text = countText,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            if (state.filterLoading && !state.fromCache) {
+                                LinearWavyProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
 

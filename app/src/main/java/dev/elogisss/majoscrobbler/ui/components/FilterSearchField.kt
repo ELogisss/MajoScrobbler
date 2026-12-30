@@ -325,13 +325,7 @@ fun FilterSearchField(
         focusManager.clearFocus()
         keyboard?.hide()
     }
-    LaunchedEffect(
-        suggestionsVisible,
-        query,
-        searchSection?.loading,
-        searchSection?.data,
-        searchSection?.error,
-    ) {
+    LaunchedEffect(suggestionsVisible, query) {
         if (suggestionsVisible) {
             withFrameNanos { }
             bringIntoView.bringIntoView()

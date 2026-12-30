@@ -36,6 +36,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
@@ -92,6 +93,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -124,6 +126,7 @@ import dev.elogisss.majoscrobbler.ui.admin.ManualScrobbleScreen
 import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.appearance.AppearanceColorContent
 import dev.elogisss.majoscrobbler.ui.appearance.AppearanceOptionsContent
 import dev.elogisss.majoscrobbler.ui.appearance.AppearanceViewModel
 import dev.elogisss.majoscrobbler.ui.appearance.CustomThemeScreen
@@ -187,6 +190,7 @@ internal enum class SettingsSection(val titleRes: Int) {
     SCROBBLING(R.string.settings_scrobble_title),
     APPS(R.string.settings_apps_title),
     APPEARANCE(R.string.appearance_title),
+    APPEARANCE_COLOR(R.string.appearance_color_title),
     APPEARANCE_CUSTOM(R.string.appearance_custom_theme_title),
     SCREENS(R.string.settings_screens_title),
     DATA(R.string.settings_group_data),
@@ -209,6 +213,7 @@ private val settingsSectionOrder = listOf(
     SettingsSection.MANUAL_SCROBBLE,
     SettingsSection.ALBUMLESS_TRACKS,
     SettingsSection.APPEARANCE,
+    SettingsSection.APPEARANCE_COLOR,
     SettingsSection.APPEARANCE_CUSTOM,
     SettingsSection.SCREENS,
     SettingsSection.DATA,
@@ -221,9 +226,14 @@ internal fun isMetadataConfigSection(section: SettingsSection): Boolean =
 internal fun isAppearanceCustomSection(section: SettingsSection): Boolean =
     section == SettingsSection.APPEARANCE_CUSTOM
 
+internal fun isAppearanceColorSection(section: SettingsSection): Boolean =
+    section == SettingsSection.APPEARANCE_COLOR
+
 /** Destino de atrás dentro de Ajustes: un submenú vuelve a su padre. */
 internal fun settingsBackTarget(section: SettingsSection): SettingsSection = when (section) {
-    SettingsSection.APPEARANCE_CUSTOM -> SettingsSection.APPEARANCE
+    SettingsSection.APPEARANCE_COLOR,
+    SettingsSection.APPEARANCE_CUSTOM,
+    -> SettingsSection.APPEARANCE
     SettingsSection.METADATA_LASTFM,
     SettingsSection.METADATA_SPOTIFY,
     -> SettingsSection.METADATA
@@ -257,7 +267,7 @@ internal fun settingsDirection(from: SettingsSection, to: SettingsSection): Int 
     return if (toOrder > fromOrder) 1 else -1
 }
 
-private enum class ConnectionProfileTab(val labelRes: Int) {
+internal enum class ConnectionProfileTab(val labelRes: Int) {
     SERVER(R.string.settings_section_server),
     HEADERS(R.string.settings_tab_headers),
     ADMIN(R.string.settings_tab_session),
@@ -362,6 +372,7 @@ fun SettingsScreen(
     val nestedChild = when {
         isMetadataConfigSection(section) -> section
         isAppearanceCustomSection(section) -> section
+        isAppearanceColorSection(section) -> section
         else -> null
     }
     // Predictive back: un submenú hijo vuelve a su padre (Metadatos o Apariencia); el picker
@@ -471,7 +482,9 @@ fun SettingsScreen(
                     animationSpec = settingsOverlayMotionSpec(),
                 )
             }
-            if (!isMetadataConfigSection(section) && !isAppearanceCustomSection(section)) {
+            if (!isMetadataConfigSection(section) && !isAppearanceCustomSection(section) &&
+                !isAppearanceColorSection(section)
+            ) {
                 childOverlaySection = null
             }
         }
@@ -492,7 +505,6 @@ fun SettingsScreen(
                 connectionProfileId = null
                 connectionProfileTabName = ConnectionProfileTab.SERVER.name
             }
-            SettingsSection.APPEARANCE -> appearanceTabName = AppearanceTab.THEME.name
             SettingsSection.DATA -> dataTabName = DataTab.CACHE.name
             else -> Unit
         }
@@ -537,8 +549,8 @@ fun SettingsScreen(
                             appearance = appearance,
                             appearanceViewModel = appearanceViewModel,
                             animationsEnabled = animationsEnabled,
-                            onOpenCustomTheme = {
-                                openSection(SettingsSection.APPEARANCE_CUSTOM)
+                            onOpenColorSettings = {
+                                openSection(SettingsSection.APPEARANCE_COLOR)
                             },
                         )
 
@@ -659,6 +671,15 @@ fun SettingsScreen(
 
             SettingsSection.ABOUT -> AboutSettingsContent(versionName = versionName)
 
+            SettingsSection.APPEARANCE_COLOR -> AppearanceColorSettingsContent(
+                appearance = appearance,
+                appearanceViewModel = appearanceViewModel,
+                onOpenCustomTheme = {
+                    appearanceViewModel.onColorModeChange(ColorMode.CUSTOM)
+                    openSection(SettingsSection.APPEARANCE_CUSTOM)
+                },
+            )
+
             SettingsSection.APPEARANCE_CUSTOM -> CustomThemeScreen(
                 options = appearance,
                 isDark = appearanceIsDark,
@@ -738,7 +759,8 @@ fun SettingsScreen(
                             onOpenAlbumlessTracks = openAlbumlessTracksInSettings,
                             selectedSection = when {
                                 isMetadataConfigSection(detailSection) -> SettingsSection.METADATA
-                                isAppearanceCustomSection(detailSection) -> SettingsSection.APPEARANCE
+                                isAppearanceCustomSection(detailSection) ||
+                                    isAppearanceColorSection(detailSection) -> SettingsSection.APPEARANCE
                                 else -> detailSection
                             },
                         )
@@ -786,10 +808,16 @@ fun SettingsScreen(
 
                                     else -> SettingsPage(
                                         titleRes = target.titleRes,
-                                        onBack = if (isMetadataConfigSection(target)) {
-                                            { openSection(SettingsSection.METADATA) }
-                                        } else {
-                                            null
+                                        onBack = when {
+                                            isMetadataConfigSection(target) -> {
+                                                { openSection(SettingsSection.METADATA) }
+                                            }
+
+                                            isAppearanceColorSection(target) -> {
+                                                { openSection(SettingsSection.APPEARANCE) }
+                                            }
+
+                                            else -> null
                                         },
                                         bottomInset = 0.dp,
                                         modifier = Modifier.fillMaxSize(),
@@ -825,7 +853,9 @@ fun SettingsScreen(
                             isAppearanceCustomSection(target) ||
                             isPagedSection(target)
                         val backTarget = if (
-                            isMetadataConfigSection(target) || isAppearanceCustomSection(target)
+                            isMetadataConfigSection(target) ||
+                            isAppearanceCustomSection(target) ||
+                            isAppearanceColorSection(target)
                         ) {
                             { updateSection(settingsBackTarget(target).name) }
                         } else {
@@ -1719,7 +1749,7 @@ private fun ConnectionProfileDialogs(
 }
 
 @Composable
-private fun ProfileServerSettingsContent(
+internal fun ProfileServerSettingsContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
     isHttp: Boolean,
@@ -1858,7 +1888,7 @@ private fun ProfileServerSettingsContent(
 }
 
 @Composable
-private fun HeadersSettingsContent(
+internal fun HeadersSettingsContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
 ) {
@@ -1928,7 +1958,7 @@ private fun HeadersSettingsContent(
 }
 
 @Composable
-private fun AdminSettingsContent(
+internal fun AdminSettingsContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
     isHttp: Boolean,
@@ -2291,13 +2321,12 @@ private fun AppearanceSettingsContent(
     appearance: AppearanceOptions,
     appearanceViewModel: AppearanceViewModel,
     animationsEnabled: Boolean,
-    onOpenCustomTheme: () -> Unit,
+    onOpenColorSettings: () -> Unit,
 ) {
     AppearanceOptionsContent(
         options = appearance,
         animationsEnabled = animationsEnabled,
-        onColorModeChange = appearanceViewModel::onColorModeChange,
-        onOpenCustomTheme = onOpenCustomTheme,
+        onOpenColorSettings = onOpenColorSettings,
         onThemeModeChange = appearanceViewModel::onThemeModeChange,
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
         onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
@@ -2322,6 +2351,19 @@ private fun AppearanceSettingsContent(
 }
 
 @Composable
+private fun AppearanceColorSettingsContent(
+    appearance: AppearanceOptions,
+    appearanceViewModel: AppearanceViewModel,
+    onOpenCustomTheme: () -> Unit,
+) {
+    AppearanceColorContent(
+        options = appearance,
+        onColorModeChange = appearanceViewModel::onColorModeChange,
+        onOpenCustomTheme = onOpenCustomTheme,
+    )
+}
+
+@Composable
 private fun AmbientSettingsContent(
     appearance: AppearanceOptions,
     appearanceViewModel: AppearanceViewModel,
@@ -2330,8 +2372,7 @@ private fun AmbientSettingsContent(
     AppearanceOptionsContent(
         options = appearance,
         animationsEnabled = animationsEnabled,
-        onColorModeChange = appearanceViewModel::onColorModeChange,
-        onOpenCustomTheme = {},
+        onOpenColorSettings = {},
         onThemeModeChange = appearanceViewModel::onThemeModeChange,
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
         onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
@@ -2708,28 +2749,92 @@ private fun BackupSettingsContent(viewModel: SettingsViewModel) {
 private fun AboutSettingsContent(
     versionName: String,
 ) {
-    TonalCard {
-        Row(
-            modifier = Modifier.padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            BrandMark(size = 56.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val uriHandler = LocalUriHandler.current
+    val repositoryUrl = "https://github.com/ELogisss/MajoScrobbler"
+    val openUrl: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        TonalCard {
+            Row(
+                modifier = Modifier.padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                BrandMark(size = 56.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_about_version, versionName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_about_license),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        SectionLabel(stringResource(R.string.settings_about_author_section))
+        ListGroup(
+            entries = listOf(
+                ListGroupEntry(
+                    icon = Icons.Filled.Person,
+                    title = "ELogisss",
+                    summary = stringResource(R.string.settings_about_author_summary),
+                    onClick = { openUrl("https://github.com/ELogisss") },
+                ),
+            ),
+            firstTone = 0,
+        )
+        SectionLabel(stringResource(R.string.settings_about_links_section))
+        ListGroup(
+            entries = listOf(
+                ListGroupEntry(
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
+                    title = stringResource(R.string.settings_about_github_title),
+                    summary = stringResource(R.string.settings_about_github_summary),
+                    onClick = { openUrl(repositoryUrl) },
+                ),
+                ListGroupEntry(
+                    icon = Icons.Filled.Star,
+                    title = stringResource(R.string.settings_about_star_title),
+                    summary = stringResource(R.string.settings_about_star_summary),
+                    onClick = { openUrl(repositoryUrl) },
+                ),
+                ListGroupEntry(
+                    icon = Icons.Filled.Info,
+                    title = stringResource(R.string.settings_about_support_title),
+                    summary = stringResource(R.string.settings_about_support_summary),
+                    onClick = { openUrl("$repositoryUrl/issues") },
+                ),
+            ),
+            firstTone = 1,
+        )
+        SectionLabel(stringResource(R.string.settings_about_licenses_section))
+        TonalCard {
+            Text(
+                text = stringResource(R.string.settings_about_app_license),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            listOf(
+                R.string.settings_about_dep_compose,
+                R.string.settings_about_dep_material,
+                R.string.settings_about_dep_kotlin,
+                R.string.settings_about_dep_network,
+                R.string.settings_about_dep_images,
+                R.string.settings_about_dep_yaml,
+                R.string.settings_about_dep_viewer,
+            ).forEach { line ->
                 Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.settings_about_version, versionName),
+                    text = stringResource(line),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.settings_about_license),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
                 )
             }
         }

@@ -34,6 +34,7 @@ class SettingsSectionOrderTest {
             settingsBackTarget(SettingsSection.METADATA_LASTFM),
         )
         assertEquals(SettingsSection.APPEARANCE, settingsBackTarget(SettingsSection.APPEARANCE_CUSTOM))
+        assertEquals(SettingsSection.APPEARANCE, settingsBackTarget(SettingsSection.APPEARANCE_COLOR))
         assertEquals(SettingsSection.MAIN, settingsBackTarget(SettingsSection.METADATA))
         assertEquals(SettingsSection.MAIN, settingsBackTarget(SettingsSection.CONNECTION))
     }
@@ -42,8 +43,12 @@ class SettingsSectionOrderTest {
     fun appearanceCustomSectionIsChildOfAppearanceAndInOrder() {
         assertTrue(isAppearanceCustomSection(SettingsSection.APPEARANCE_CUSTOM))
         assertFalse(isAppearanceCustomSection(SettingsSection.APPEARANCE))
+        assertTrue(isAppearanceColorSection(SettingsSection.APPEARANCE_COLOR))
+        assertFalse(isAppearanceColorSection(SettingsSection.APPEARANCE))
         assertTrue(settingsDirection(SettingsSection.APPEARANCE, SettingsSection.APPEARANCE_CUSTOM) > 0)
         assertTrue(settingsDirection(SettingsSection.APPEARANCE_CUSTOM, SettingsSection.APPEARANCE) < 0)
+        assertTrue(settingsDirection(SettingsSection.APPEARANCE, SettingsSection.APPEARANCE_COLOR) > 0)
+        assertTrue(settingsDirection(SettingsSection.APPEARANCE_COLOR, SettingsSection.APPEARANCE) < 0)
     }
 
     @Test
