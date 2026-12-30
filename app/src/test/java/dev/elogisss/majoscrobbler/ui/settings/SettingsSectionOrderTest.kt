@@ -1,9 +1,9 @@
 package dev.elogisss.majoscrobbler.ui.settings
 
-import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class SettingsSectionOrderTest {
     @Test
@@ -33,41 +33,49 @@ class SettingsSectionOrderTest {
             SettingsSection.METADATA,
             settingsBackTarget(SettingsSection.METADATA_LASTFM),
         )
-        assertEquals(SettingsSection.APPEARANCE, settingsBackTarget(SettingsSection.APPEARANCE_CUSTOM))
-        assertEquals(SettingsSection.APPEARANCE, settingsBackTarget(SettingsSection.APPEARANCE_COLOR))
         assertEquals(SettingsSection.MAIN, settingsBackTarget(SettingsSection.METADATA))
         assertEquals(SettingsSection.MAIN, settingsBackTarget(SettingsSection.CONNECTION))
     }
 
     @Test
-    fun appearanceCustomSectionIsChildOfAppearanceAndInOrder() {
+    fun appearanceColorThemeIsOnlyChildAndBackReturnsInOneStep() {
         assertTrue(isAppearanceCustomSection(SettingsSection.APPEARANCE_CUSTOM))
         assertFalse(isAppearanceCustomSection(SettingsSection.APPEARANCE))
-        assertTrue(isAppearanceColorSection(SettingsSection.APPEARANCE_COLOR))
-        assertFalse(isAppearanceColorSection(SettingsSection.APPEARANCE))
+        assertEquals(
+            SettingsSection.APPEARANCE,
+            settingsBackTarget(SettingsSection.APPEARANCE_CUSTOM),
+        )
         assertTrue(settingsDirection(SettingsSection.APPEARANCE, SettingsSection.APPEARANCE_CUSTOM) > 0)
         assertTrue(settingsDirection(SettingsSection.APPEARANCE_CUSTOM, SettingsSection.APPEARANCE) < 0)
-        assertTrue(settingsDirection(SettingsSection.APPEARANCE, SettingsSection.APPEARANCE_COLOR) > 0)
-        assertTrue(settingsDirection(SettingsSection.APPEARANCE_COLOR, SettingsSection.APPEARANCE) < 0)
     }
 
     @Test
-    fun nestedBackActionsPrioritizeColorPickerThenCustomEditor() {
+    fun legacyOrUnknownSavedSectionNameDoesNotBreakNavigation() {
         assertEquals(
-            SettingsBackAction.CLOSE_COLOR_PICKER,
-            settingsBackAction(SettingsSection.APPEARANCE_CUSTOM, colorPickerOpen = true),
+            SettingsSection.APPEARANCE_CUSTOM,
+            settingsSectionFromName("APPEARANCE_COLOR"),
         )
         assertEquals(
-            SettingsBackAction.CLOSE_APPEARANCE_CUSTOM,
-            settingsBackAction(SettingsSection.APPEARANCE_CUSTOM, colorPickerOpen = false),
+            SettingsSection.APPEARANCE_CUSTOM,
+            settingsSectionFromName("APPEARANCE_CUSTOM"),
+        )
+        assertEquals(SettingsSection.MAIN, settingsSectionFromName("SECCION_VIEJA"))
+        assertEquals(SettingsSection.MAIN, settingsSectionFromName(null))
+    }
+
+    @Test
+    fun backActionClosesChildAndMain() {
+        assertEquals(
+            SettingsBackAction.CLOSE_SECTION,
+            settingsBackAction(SettingsSection.APPEARANCE_CUSTOM),
         )
         assertEquals(
             SettingsBackAction.CLOSE_SECTION,
-            settingsBackAction(SettingsSection.APPEARANCE, colorPickerOpen = false),
+            settingsBackAction(SettingsSection.APPEARANCE),
         )
         assertEquals(
             SettingsBackAction.CLOSE_MAIN,
-            settingsBackAction(SettingsSection.MAIN, colorPickerOpen = false),
+            settingsBackAction(SettingsSection.MAIN),
         )
     }
 }

@@ -28,8 +28,8 @@ class AppearanceRepository(
             prefs[KEY_CUSTOM_COLOR] = sanitizeCustomSeedArgb(options.customColorArgb)
             prefs[KEY_CUSTOM_PALETTE_STYLE] = options.customPaletteStyle.yamlName
             prefs[KEY_CUSTOM_CONTRAST] = options.customContrast.yamlName
-            prefs[KEY_CUSTOM_STYLE] = options.customStyle.yamlName
-            prefs[KEY_CUSTOM_USE_SYSTEM_COLORS] = options.customUseSystemColors
+            prefs.remove(KEY_LEGACY_CUSTOM_STYLE)
+            prefs.remove(KEY_LEGACY_CUSTOM_USE_SYSTEM_COLORS)
             prefs[KEY_THEME] = options.themeMode.yamlName
             prefs[KEY_SHAPES] = options.shapeIntensity.yamlName
             prefs[KEY_DENSITY_SCALE] = sanitizeDensityScale(options.densityScale)
@@ -69,27 +69,47 @@ class AppearanceRepository(
     }
 
     suspend fun setColorMode(mode: ColorMode) {
-        dataStore.edit { it[KEY_COLOR] = mode.yamlName }
+        dataStore.edit {
+            it[KEY_COLOR] = mode.yamlName
+            it.remove(KEY_LEGACY_CUSTOM_STYLE)
+            it.remove(KEY_LEGACY_CUSTOM_USE_SYSTEM_COLORS)
+        }
     }
 
     suspend fun setCustomColorArgb(argb: Int) {
-        dataStore.edit { it[KEY_CUSTOM_COLOR] = sanitizeCustomSeedArgb(argb) }
+        dataStore.edit {
+            it[KEY_CUSTOM_COLOR] = sanitizeCustomSeedArgb(argb)
+            it.remove(KEY_LEGACY_CUSTOM_STYLE)
+            it.remove(KEY_LEGACY_CUSTOM_USE_SYSTEM_COLORS)
+        }
     }
 
     suspend fun setCustomPaletteStyle(value: CustomPaletteStyle) {
-        dataStore.edit { it[KEY_CUSTOM_PALETTE_STYLE] = value.yamlName }
+        dataStore.edit {
+            it[KEY_CUSTOM_PALETTE_STYLE] = value.yamlName
+            it.remove(KEY_LEGACY_CUSTOM_STYLE)
+            it.remove(KEY_LEGACY_CUSTOM_USE_SYSTEM_COLORS)
+        }
     }
 
     suspend fun setCustomContrast(value: CustomContrast) {
-        dataStore.edit { it[KEY_CUSTOM_CONTRAST] = value.yamlName }
+        dataStore.edit {
+            it[KEY_CUSTOM_CONTRAST] = value.yamlName
+            it.remove(KEY_LEGACY_CUSTOM_STYLE)
+            it.remove(KEY_LEGACY_CUSTOM_USE_SYSTEM_COLORS)
+        }
     }
 
-    suspend fun setCustomColorStyle(value: CustomColorStyle) {
-        dataStore.edit { it[KEY_CUSTOM_STYLE] = value.yamlName }
-    }
-
-    suspend fun setCustomUseSystemColors(value: Boolean) {
-        dataStore.edit { it[KEY_CUSTOM_USE_SYSTEM_COLORS] = value }
+    suspend fun setCustomPalette(seedArgb: Int, paletteStyle: CustomPaletteStyle?) {
+        dataStore.edit {
+            it[KEY_COLOR] = ColorMode.CUSTOM.yamlName
+            it[KEY_CUSTOM_COLOR] = sanitizeCustomSeedArgb(seedArgb)
+            if (paletteStyle != null) {
+                it[KEY_CUSTOM_PALETTE_STYLE] = paletteStyle.yamlName
+            }
+            it.remove(KEY_LEGACY_CUSTOM_STYLE)
+            it.remove(KEY_LEGACY_CUSTOM_USE_SYSTEM_COLORS)
+        }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -278,18 +298,23 @@ class AppearanceRepository(
             } else {
                 legacyMotion ?: if (springIntensity > 0f) MotionStyle.EXPRESSIVE else MotionStyle.STANDARD
             }
+            val storedColorMode = ColorMode.fromYaml(prefs[KEY_COLOR]) ?: defaults.colorMode
+            val colorMode = if (
+                storedColorMode == ColorMode.CUSTOM &&
+                prefs[KEY_LEGACY_CUSTOM_USE_SYSTEM_COLORS] == true
+            ) {
+                ColorMode.DYNAMIC
+            } else {
+                storedColorMode
+            }
             return AppearanceOptions(
-                colorMode = ColorMode.fromYaml(prefs[KEY_COLOR]) ?: defaults.colorMode,
+                colorMode = colorMode,
                 customColorArgb = prefs[KEY_CUSTOM_COLOR]?.let(::sanitizeCustomSeedArgb)
                     ?: defaults.customColorArgb,
                 customPaletteStyle = CustomPaletteStyle.fromYaml(prefs[KEY_CUSTOM_PALETTE_STYLE])
                     ?: defaults.customPaletteStyle,
                 customContrast = CustomContrast.fromYaml(prefs[KEY_CUSTOM_CONTRAST])
                     ?: defaults.customContrast,
-                customStyle = CustomColorStyle.fromYaml(prefs[KEY_CUSTOM_STYLE])
-                    ?: defaults.customStyle,
-                customUseSystemColors = prefs[KEY_CUSTOM_USE_SYSTEM_COLORS]
-                    ?: defaults.customUseSystemColors,
                 themeMode = ThemeMode.fromYaml(prefs[KEY_THEME]) ?: defaults.themeMode,
                 shapeIntensity = ShapeIntensity.fromYaml(prefs[KEY_SHAPES]) ?: defaults.shapeIntensity,
                 densityScale = prefs[KEY_DENSITY_SCALE]?.let(::sanitizeDensityScale)
@@ -333,8 +358,8 @@ class AppearanceRepository(
         private val KEY_CUSTOM_COLOR = intPreferencesKey("custom_color_argb")
         private val KEY_CUSTOM_PALETTE_STYLE = stringPreferencesKey("custom_palette_style")
         private val KEY_CUSTOM_CONTRAST = stringPreferencesKey("custom_contrast")
-        private val KEY_CUSTOM_STYLE = stringPreferencesKey("custom_style")
-        private val KEY_CUSTOM_USE_SYSTEM_COLORS = booleanPreferencesKey("custom_use_system_colors")
+        private val KEY_LEGACY_CUSTOM_STYLE = stringPreferencesKey("custom_style")
+        private val KEY_LEGACY_CUSTOM_USE_SYSTEM_COLORS = booleanPreferencesKey("custom_use_system_colors")
         private val KEY_THEME = stringPreferencesKey("theme_mode")
         private val KEY_SHAPES = stringPreferencesKey("shape_intensity")
         private val KEY_DENSITY_SCALE = floatPreferencesKey("density_scale")

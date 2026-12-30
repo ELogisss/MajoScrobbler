@@ -5,7 +5,6 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
-import dev.elogisss.majoscrobbler.appearance.CustomColorStyle
 import dev.elogisss.majoscrobbler.appearance.CustomContrast
 import dev.elogisss.majoscrobbler.appearance.CustomPaletteStyle
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
@@ -154,8 +153,6 @@ class ConfigYamlTest {
             customColorArgb = 0xFF6750A4.toInt(),
             customPaletteStyle = CustomPaletteStyle.EXPRESSIVE,
             customContrast = CustomContrast.HIGH,
-            customStyle = CustomColorStyle.VIBRANT,
-            customUseSystemColors = true,
             themeMode = ThemeMode.DARK,
             shapeIntensity = ShapeIntensity.BOLD,
             densityScale = 0.85f,
@@ -192,8 +189,8 @@ class ConfigYamlTest {
         assertTrue(yaml.contains("custom_color: '#6750A4'"))
         assertTrue(yaml.contains("custom_palette_style: expressive"))
         assertTrue(yaml.contains("custom_contrast: high"))
-        assertTrue(yaml.contains("custom_style: vibrant"))
-        assertTrue(yaml.contains("custom_use_system_colors: true"))
+        assertTrue(!yaml.contains("custom_style:"))
+        assertTrue(!yaml.contains("custom_use_system_colors:"))
         assertTrue(yaml.contains("density_scale: 0.85"))
         assertTrue(yaml.contains("text_scale: 1.25"))
         assertTrue(yaml.contains("spring_intensity: 0.35"))
@@ -229,8 +226,6 @@ class ConfigYamlTest {
             customColorArgb = 0xFF1E6FD9.toInt(),
             customPaletteStyle = CustomPaletteStyle.RAINBOW,
             customContrast = CustomContrast.LOW,
-            customStyle = CustomColorStyle.PASTEL,
-            customUseSystemColors = true,
         )
         val parsed = ConfigYaml.parse(
             "version: 1\nappearance:\n  custom_contrast: high\nrules: []\n",
@@ -255,8 +250,6 @@ class ConfigYamlTest {
             customColorArgb = 0xFF1E6FD9.toInt(),
             customPaletteStyle = CustomPaletteStyle.EXPRESSIVE,
             customContrast = CustomContrast.HIGH,
-            customStyle = CustomColorStyle.VIBRANT,
-            customUseSystemColors = true,
         )
         val parsed = ConfigYaml.parse(
             "version: 1\nappearance:\n  custom_color: '#B3266E'\nrules: []\n",
@@ -288,12 +281,6 @@ class ConfigYamlTest {
         assertTrue(badContrast is ConfigParseResult.Failure)
         assertTrue((badContrast as ConfigParseResult.Failure).message.contains("Contraste de tema"))
 
-        val badStyle = ConfigYaml.parse(
-            "version: 1\nappearance:\n  custom_style: matte\n",
-        )
-        assertTrue(badStyle is ConfigParseResult.Failure)
-        assertTrue((badStyle as ConfigParseResult.Failure).message.contains("Estilo de color"))
-
         val badBool = ConfigYaml.parse(
             "version: 1\nappearance:\n  custom_use_system_colors: maybe\n",
         )
@@ -320,8 +307,41 @@ class ConfigYamlTest {
         val config = (parsed as ConfigParseResult.Success).config
         assertEquals(CustomPaletteStyle.TONAL_SPOT, config.appearance?.customPaletteStyle)
         assertEquals(CustomContrast.MEDIUM, config.appearance?.customContrast)
-        assertEquals(CustomColorStyle.BOLD, config.appearance?.customStyle)
-        assertFalse(config.appearance?.customUseSystemColors ?: true)
+        assertEquals(ColorMode.DYNAMIC, config.appearance?.colorMode)
+    }
+
+    @Test
+    fun legacyYamlSystemColorsAndColorStyleImportAsDynamicWithoutError() {
+        val yaml = """
+            version: 1
+            appearance:
+              color: custom
+              custom_color: '#6750A4'
+              custom_palette_style: expressive
+              custom_contrast: high
+              custom_style: pastel
+              custom_use_system_colors: true
+            rules: []
+        """.trimIndent()
+        val parsed = ConfigYaml.parse(yaml)
+        assertTrue(parsed is ConfigParseResult.Success)
+        val appearance = (parsed as ConfigParseResult.Success).config.appearance!!
+        assertEquals(ColorMode.DYNAMIC, appearance.colorMode)
+    }
+
+    @Test
+    fun legacyYamlColorStyleIsAcceptedAndIgnored() {
+        val yaml = """
+            version: 1
+            appearance:
+              color: custom
+              custom_style: matte
+            rules: []
+        """.trimIndent()
+        val parsed = ConfigYaml.parse(yaml)
+        assertTrue(parsed is ConfigParseResult.Success)
+        val appearance = (parsed as ConfigParseResult.Success).config.appearance!!
+        assertEquals(ColorMode.CUSTOM, appearance.colorMode)
     }
 
     @Test

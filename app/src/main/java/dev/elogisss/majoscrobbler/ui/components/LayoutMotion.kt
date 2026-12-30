@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -57,6 +58,17 @@ fun Modifier.expressiveContentSize(
  */
 @Composable
 fun LazyItemScope.expressiveItemModifier(): Modifier {
+    val motion = MaterialTheme.motionScheme
+    return Modifier.animateItem(
+        fadeInSpec = motion.defaultEffectsSpec(),
+        placementSpec = expressiveSpatialSpec(),
+        fadeOutSpec = motion.defaultEffectsSpec(),
+    )
+}
+
+/** Variante para cuadrículas perezosas; misma animación de aparición y recolocación. */
+@Composable
+fun LazyGridItemScope.expressiveItemModifier(): Modifier {
     val motion = MaterialTheme.motionScheme
     return Modifier.animateItem(
         fadeInSpec = motion.defaultEffectsSpec(),

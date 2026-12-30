@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.google.android.material.color.utilities.Hct
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -20,13 +21,11 @@ class CustomThemeEngineTest {
     private fun spec(
         paletteStyle: CustomPaletteStyle = CustomPaletteStyle.TONAL_SPOT,
         contrast: CustomContrast = CustomContrast.MEDIUM,
-        colorStyle: CustomColorStyle = CustomColorStyle.BOLD,
         isDark: Boolean = false,
     ) = CustomThemeSpec(
         seedArgb = seed,
         paletteStyle = paletteStyle,
         contrast = contrast,
-        colorStyle = colorStyle,
         isDark = isDark,
     )
 
@@ -64,28 +63,17 @@ class CustomThemeEngineTest {
     }
 
     @Test
-    fun colorStylesChangeChroma() {
-        val pastel = CustomThemeEngine.scheme(spec(colorStyle = CustomColorStyle.PASTEL))
-        val bold = CustomThemeEngine.scheme(spec(colorStyle = CustomColorStyle.BOLD))
-        val vibrant = CustomThemeEngine.scheme(spec(colorStyle = CustomColorStyle.VIBRANT))
-        assertNotEquals(pastel.primary, vibrant.primary)
-        assertNotEquals(bold.primary, vibrant.primary)
-        assertNotEquals(pastel.primary, bold.primary)
-    }
-
-    @Test
     fun systemColorsAvailabilityOnlyFromApi31() {
         assertFalse(customSystemColorsAvailable(30))
         assertTrue(customSystemColorsAvailable(31))
     }
 
     @Test
-    fun resolveCustomSchemeSourceChoosesDynamicOnlyWhenAvailableAndEnabled() {
-        assertEquals(CustomSchemeSource.DYNAMIC_SYSTEM, resolveCustomSchemeSource(true, 31))
-        assertEquals(CustomSchemeSource.DYNAMIC_SYSTEM, resolveCustomSchemeSource(true, 34))
-        assertEquals(CustomSchemeSource.CUSTOM_ENGINE, resolveCustomSchemeSource(true, 30))
-        assertEquals(CustomSchemeSource.CUSTOM_ENGINE, resolveCustomSchemeSource(false, 34))
-        assertEquals(CustomSchemeSource.CUSTOM_ENGINE, resolveCustomSchemeSource(false, 26))
+    fun dynamicColorFallsBackToBrandBeforeApi31() {
+        assertEquals(ColorMode.DYNAMIC, effectiveColorMode(ColorMode.DYNAMIC, 31))
+        assertEquals(ColorMode.OWN, effectiveColorMode(ColorMode.DYNAMIC, 30))
+        assertEquals(ColorMode.OWN, effectiveColorMode(ColorMode.OWN, 34))
+        assertEquals(ColorMode.CUSTOM, effectiveColorMode(ColorMode.CUSTOM, 30))
     }
 
     @Test
@@ -118,50 +106,47 @@ class CustomThemeEngineTest {
     fun allPalettesContrastsAndStylesProduceValidAccessibleSchemes() {
         CustomPaletteStyle.entries.forEach { palette ->
             CustomContrast.entries.forEach { contrast ->
-                CustomColorStyle.entries.forEach { colorStyle ->
-                    listOf(false, true).forEach { dark ->
-                        val scheme = CustomThemeEngine.scheme(
-                            CustomThemeSpec(
-                                seedArgb = seed,
-                                paletteStyle = palette,
-                                contrast = contrast,
-                                colorStyle = colorStyle,
-                                isDark = dark,
-                            ),
-                        )
-                        listOf(
-                            scheme.primary, scheme.onPrimary, scheme.primaryContainer,
-                            scheme.onPrimaryContainer, scheme.secondary, scheme.onSecondary,
-                            scheme.secondaryContainer, scheme.onSecondaryContainer,
-                            scheme.tertiary, scheme.onTertiary, scheme.tertiaryContainer,
-                            scheme.onTertiaryContainer, scheme.background, scheme.onBackground,
-                            scheme.surface, scheme.onSurface, scheme.surfaceVariant,
-                            scheme.onSurfaceVariant, scheme.surfaceTint, scheme.inverseSurface,
-                            scheme.inverseOnSurface, scheme.outline, scheme.outlineVariant,
-                            scheme.error, scheme.onError, scheme.errorContainer,
-                            scheme.onErrorContainer, scheme.scrim, scheme.surfaceBright,
-                            scheme.surfaceDim, scheme.surfaceContainerLowest,
-                            scheme.surfaceContainerLow, scheme.surfaceContainer,
-                            scheme.surfaceContainerHigh, scheme.surfaceContainerHighest,
-                            scheme.primaryFixed, scheme.primaryFixedDim, scheme.onPrimaryFixed,
-                            scheme.onPrimaryFixedVariant, scheme.secondaryFixed,
-                            scheme.secondaryFixedDim, scheme.onSecondaryFixed,
-                            scheme.onSecondaryFixedVariant, scheme.tertiaryFixed,
-                            scheme.tertiaryFixedDim, scheme.onTertiaryFixed,
-                            scheme.onTertiaryFixedVariant,
-                        ).forEach { color ->
-                            assertEquals(1f, color.alpha, 0f)
-                            assertTrue(color != Color.Unspecified)
-                        }
-                        assertTrue(
-                            "primary/onPrimary $palette $contrast $colorStyle dark=$dark",
-                            contrastRatio(scheme.primary, scheme.onPrimary) >= 3.0,
-                        )
-                        assertTrue(
-                            "surface/onSurface $palette $contrast $colorStyle dark=$dark",
-                            contrastRatio(scheme.surface, scheme.onSurface) >= 4.5,
-                        )
+                listOf(false, true).forEach { dark ->
+                    val scheme = CustomThemeEngine.scheme(
+                        CustomThemeSpec(
+                            seedArgb = seed,
+                            paletteStyle = palette,
+                            contrast = contrast,
+                            isDark = dark,
+                        ),
+                    )
+                    listOf(
+                        scheme.primary, scheme.onPrimary, scheme.primaryContainer,
+                        scheme.onPrimaryContainer, scheme.secondary, scheme.onSecondary,
+                        scheme.secondaryContainer, scheme.onSecondaryContainer,
+                        scheme.tertiary, scheme.onTertiary, scheme.tertiaryContainer,
+                        scheme.onTertiaryContainer, scheme.background, scheme.onBackground,
+                        scheme.surface, scheme.onSurface, scheme.surfaceVariant,
+                        scheme.onSurfaceVariant, scheme.surfaceTint, scheme.inverseSurface,
+                        scheme.inverseOnSurface, scheme.outline, scheme.outlineVariant,
+                        scheme.error, scheme.onError, scheme.errorContainer,
+                        scheme.onErrorContainer, scheme.scrim, scheme.surfaceBright,
+                        scheme.surfaceDim, scheme.surfaceContainerLowest,
+                        scheme.surfaceContainerLow, scheme.surfaceContainer,
+                        scheme.surfaceContainerHigh, scheme.surfaceContainerHighest,
+                        scheme.primaryFixed, scheme.primaryFixedDim, scheme.onPrimaryFixed,
+                        scheme.onPrimaryFixedVariant, scheme.secondaryFixed,
+                        scheme.secondaryFixedDim, scheme.onSecondaryFixed,
+                        scheme.onSecondaryFixedVariant, scheme.tertiaryFixed,
+                        scheme.tertiaryFixedDim, scheme.onTertiaryFixed,
+                        scheme.onTertiaryFixedVariant,
+                    ).forEach { color ->
+                        assertEquals(1f, color.alpha, 0f)
+                        assertTrue(color != Color.Unspecified)
                     }
+                    assertTrue(
+                        "primary/onPrimary $palette $contrast dark=$dark",
+                        contrastRatio(scheme.primary, scheme.onPrimary) >= 3.0,
+                    )
+                    assertTrue(
+                        "surface/onSurface $palette $contrast dark=$dark",
+                        contrastRatio(scheme.surface, scheme.onSurface) >= 4.5,
+                    )
                 }
             }
         }
@@ -174,26 +159,65 @@ class CustomThemeEngineTest {
     }
 
     @Test
-    fun randomSeedAlwaysBelongsToSeedChoicesAndChangesCurrent() {
+    fun randomPaletteAlwaysBelongsToPresetsAndChangesSelection() {
         val random = Random(42)
-        var current = CustomSeedChoices.first()
+        var current = CustomPalettes.first()
+        var currentStyle = current.paletteStyle ?: CustomPaletteStyle.TONAL_SPOT
         repeat(50) {
-            val next = randomCustomSeed(current, random)
-            assertTrue(next in CustomSeedChoices)
-            assertNotEquals(current, next)
+            val next = randomCustomPalette(current.seedArgb, currentStyle, random)
+            assertTrue(next in CustomPalettes)
+            val nextStyle = next.paletteStyle ?: currentStyle
+            assertTrue(
+                next.seedArgb != current.seedArgb || nextStyle != currentStyle,
+            )
             current = next
+            currentStyle = nextStyle
         }
     }
 
     @Test
-    fun presetsAreUniqueOpaqueColors() {
-        assertEquals(8, CustomPalettePresets.size)
-        assertEquals(CustomPalettePresets.size, CustomPalettePresets.distinct().size)
-        assertTrue(CustomPalettePresets.all { (it ushr 24) == 0xFF })
-        assertEquals(18, CustomSeedChoices.size)
-        assertEquals(CustomSeedChoices.size, CustomSeedChoices.distinct().size)
-        assertTrue(CustomSeedChoices.all { (it ushr 24) == 0xFF })
+    fun palettesHaveRequiredFamiliesAndUniqueSeeds() {
+        assertTrue(CustomPalettes.size >= 48)
+        assertEquals(CustomPalettes.size, CustomPalettes.map { it.seedArgb }.distinct().size)
+        PaletteFamily.entries.forEach { family ->
+            val count = CustomPalettes.count { it.family == family }
+            assertTrue("familia $family con $count paletas", count >= 6)
+        }
+        assertTrue(CustomPalettes.all { (it.seedArgb ushr 24) == 0xFF })
     }
+
+    @Test
+    fun everyPaletteHasDistinctPrimaryAndContainerInLightAndDark() {
+        val styles = CustomPaletteStyle.entries.filter { it != CustomPaletteStyle.MONOCHROME }
+        listOf(false, true).forEach { isDark ->
+            styles.forEach { globalStyle ->
+                val swatches = CustomPalettes.map { palette ->
+                    palette to CustomThemeEngine.swatch(
+                        CustomThemeSpec(
+                            seedArgb = palette.seedArgb,
+                            paletteStyle = palette.paletteStyle ?: globalStyle,
+                            contrast = CustomContrast.MEDIUM,
+                            isDark = isDark,
+                        ),
+                    )
+                }
+                val duplicates = swatches
+                    .groupBy { it.second.primary to it.second.primaryContainer }
+                    .filterValues { it.size > 1 }
+                assertTrue(
+                    "Paletas con el mismo primary/primaryContainer " +
+                        "(estilo=$globalStyle, dark=$isDark): " +
+                        duplicates.values.joinToString { group ->
+                            group.joinToString(" / ") { paletteLabel(it.first) }
+                        },
+                    duplicates.isEmpty(),
+                )
+            }
+        }
+    }
+
+    private fun paletteLabel(palette: CustomPalette): String =
+        "0x${String.format(Locale.ROOT, "%08X", palette.seedArgb)}"
 
     @Test
     fun sanitizeSeedRejectsTransparentAndBlackAndForcesOpaque() {
@@ -209,7 +233,6 @@ class CustomThemeEngineTest {
             seedArgb = seed,
             paletteStyle = CustomPaletteStyle.EXPRESSIVE,
             contrast = CustomContrast.HIGH,
-            colorStyle = CustomColorStyle.VIBRANT,
             isDark = true,
         )
         val scheme = CustomThemeEngine.scheme(spec)
@@ -217,77 +240,74 @@ class CustomThemeEngineTest {
         assertEquals(scheme.primary, swatch.primary)
         assertEquals(scheme.onPrimary, swatch.onPrimary)
         assertEquals(scheme.primaryContainer, swatch.primaryContainer)
+        assertEquals(scheme.secondary, swatch.secondary)
         assertEquals(scheme.secondaryContainer, swatch.secondaryContainer)
+        assertEquals(scheme.tertiary, swatch.tertiary)
         assertEquals(scheme.surfaceContainer, swatch.surfaceContainer)
         assertEquals(scheme.onSurface, swatch.onSurface)
     }
 
     @Test
     fun extremeSeedsProduceValidAccessibleSchemesAcrossAllStyles() {
-        val seeds = CustomPalettePresets + CustomSeedChoices + listOf(0xFFFFFFFF.toInt(), 0xFF808080.toInt())
+        val seeds = CustomPalettes.map { it.seedArgb } +
+            listOf(0xFFFFFFFF.toInt(), 0xFF808080.toInt())
         seeds.forEach { seedValue ->
-            CustomColorStyle.entries.forEach { colorStyle ->
-                listOf(false, true).forEach { dark ->
-                    val scheme = CustomThemeEngine.scheme(
-                        CustomThemeSpec(
-                            seedArgb = seedValue,
-                            paletteStyle = CustomPaletteStyle.TONAL_SPOT,
-                            contrast = CustomContrast.MEDIUM,
-                            colorStyle = colorStyle,
-                            isDark = dark,
-                        ),
+            listOf(false, true).forEach { dark ->
+                val scheme = CustomThemeEngine.scheme(
+                    CustomThemeSpec(
+                        seedArgb = seedValue,
+                        paletteStyle = CustomPaletteStyle.TONAL_SPOT,
+                        contrast = CustomContrast.MEDIUM,
+                        isDark = dark,
+                    ),
+                )
+                listOf(
+                    scheme.primary to scheme.onPrimary,
+                    scheme.primaryContainer to scheme.onPrimaryContainer,
+                    scheme.secondary to scheme.onSecondary,
+                    scheme.secondaryContainer to scheme.onSecondaryContainer,
+                    scheme.tertiary to scheme.onTertiary,
+                    scheme.tertiaryContainer to scheme.onTertiaryContainer,
+                    scheme.surface to scheme.onSurface,
+                    scheme.error to scheme.onError,
+                    scheme.errorContainer to scheme.onErrorContainer,
+                    scheme.surfaceContainer to scheme.onSurface,
+                ).forEach { (background, foreground) ->
+                    assertEquals(1f, background.alpha, 0f)
+                    assertEquals(1f, foreground.alpha, 0f)
+                    assertTrue(
+                        "contrast seed=$seedValue dark=$dark",
+                        contrastRatio(background, foreground) >= 3.0,
                     )
-                    listOf(
-                        scheme.primary to scheme.onPrimary,
-                        scheme.primaryContainer to scheme.onPrimaryContainer,
-                        scheme.secondary to scheme.onSecondary,
-                        scheme.secondaryContainer to scheme.onSecondaryContainer,
-                        scheme.tertiary to scheme.onTertiary,
-                        scheme.tertiaryContainer to scheme.onTertiaryContainer,
-                        scheme.surface to scheme.onSurface,
-                        scheme.error to scheme.onError,
-                        scheme.errorContainer to scheme.onErrorContainer,
-                        scheme.surfaceContainer to scheme.onSurface,
-                    ).forEach { (background, foreground) ->
-                        assertEquals(1f, background.alpha, 0f)
-                        assertEquals(1f, foreground.alpha, 0f)
-                        assertTrue(
-                            "contrast seed=$seedValue style=$colorStyle dark=$dark",
-                            contrastRatio(background, foreground) >= 3.0,
-                        )
-                    }
                 }
             }
         }
     }
 
     @Test
-    fun extremeSeedsAcrossAllPaletteStylesAndColorStylesStayValid() {
+    fun extremeSeedsAcrossAllPaletteStylesStayValid() {
         val extremeSeeds = listOf(0xFFFFFFFF.toInt(), 0xFF808080.toInt())
         extremeSeeds.forEach { seedValue ->
             CustomPaletteStyle.entries.forEach { palette ->
-                CustomColorStyle.entries.forEach { colorStyle ->
-                    listOf(false, true).forEach { dark ->
-                        val scheme = CustomThemeEngine.scheme(
-                            CustomThemeSpec(
-                                seedArgb = seedValue,
-                                paletteStyle = palette,
-                                contrast = CustomContrast.MEDIUM,
-                                colorStyle = colorStyle,
-                                isDark = dark,
-                            ),
-                        )
-                        assertTrue(scheme.primary.alpha > 0f)
-                        assertTrue(scheme.surfaceContainerHighest.alpha > 0f)
-                        assertTrue(
-                            "primary seed=$seedValue $palette $colorStyle dark=$dark",
-                            contrastRatio(scheme.primary, scheme.onPrimary) >= 3.0,
-                        )
-                        assertTrue(
-                            "surface seed=$seedValue $palette $colorStyle dark=$dark",
-                            contrastRatio(scheme.surface, scheme.onSurface) >= 4.5,
-                        )
-                    }
+                listOf(false, true).forEach { dark ->
+                    val scheme = CustomThemeEngine.scheme(
+                        CustomThemeSpec(
+                            seedArgb = seedValue,
+                            paletteStyle = palette,
+                            contrast = CustomContrast.MEDIUM,
+                            isDark = dark,
+                        ),
+                    )
+                    assertTrue(scheme.primary.alpha > 0f)
+                    assertTrue(scheme.surfaceContainerHighest.alpha > 0f)
+                    assertTrue(
+                        "primary seed=$seedValue $palette dark=$dark",
+                        contrastRatio(scheme.primary, scheme.onPrimary) >= 3.0,
+                    )
+                    assertTrue(
+                        "surface seed=$seedValue $palette dark=$dark",
+                        contrastRatio(scheme.surface, scheme.onSurface) >= 4.5,
+                    )
                 }
             }
         }

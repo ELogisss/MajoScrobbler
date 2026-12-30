@@ -5,7 +5,6 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
-import dev.elogisss.majoscrobbler.appearance.CustomColorStyle
 import dev.elogisss.majoscrobbler.appearance.CustomContrast
 import dev.elogisss.majoscrobbler.appearance.CustomPaletteStyle
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
@@ -48,8 +47,6 @@ data class AppearanceOverrides(
     val customColorArgb: Int? = null,
     val customPaletteStyle: CustomPaletteStyle? = null,
     val customContrast: CustomContrast? = null,
-    val customStyle: CustomColorStyle? = null,
-    val customUseSystemColors: Boolean? = null,
     val themeMode: ThemeMode? = null,
     val shapeIntensity: ShapeIntensity? = null,
     val densityScale: Float? = null,
@@ -80,8 +77,6 @@ data class AppearanceOverrides(
         customColorArgb = customColorArgb ?: base.customColorArgb,
         customPaletteStyle = customPaletteStyle ?: base.customPaletteStyle,
         customContrast = customContrast ?: base.customContrast,
-        customStyle = customStyle ?: base.customStyle,
-        customUseSystemColors = customUseSystemColors ?: base.customUseSystemColors,
         themeMode = themeMode ?: base.themeMode,
         shapeIntensity = shapeIntensity ?: base.shapeIntensity,
         densityScale = densityScale ?: base.densityScale,
@@ -180,8 +175,6 @@ object ConfigYaml {
                 "custom_color" to formatColorHex(appearance.customColorArgb),
                 "custom_palette_style" to appearance.customPaletteStyle.yamlName,
                 "custom_contrast" to appearance.customContrast.yamlName,
-                "custom_style" to appearance.customStyle.yamlName,
-                "custom_use_system_colors" to appearance.customUseSystemColors,
                 "theme" to appearance.themeMode.yamlName,
                 "shapes" to appearance.shapeIntensity.yamlName,
                 "density_scale" to appearance.densityScale,
@@ -366,7 +359,6 @@ object ConfigYaml {
         }
         val customPaletteStyleRaw = map["custom_palette_style"].asStringOrNull()
         val customContrastRaw = map["custom_contrast"].asStringOrNull()
-        val customStyleRaw = map["custom_style"].asStringOrNull()
         val customUseSystemColorsRaw = when (val rawUse = map["custom_use_system_colors"]) {
             null -> null
             is Boolean -> rawUse
@@ -447,9 +439,14 @@ object ConfigYaml {
         val ambientFpsRaw = parseIntInRange("ambient_fps", MIN_AMBIENT_FPS..MAX_AMBIENT_FPS, "FPS del fondo")
         if (numericError != null) return AppearanceParse.Error(numericError!!)
 
-        val color = colorRaw?.let {
+        val rawColor = colorRaw?.let {
             ColorMode.fromYaml(it)
                 ?: return AppearanceParse.Error("Color de apariencia desconocido: `$it`")
+        }
+        val color = if (customUseSystemColorsRaw == true && rawColor == ColorMode.CUSTOM) {
+            ColorMode.DYNAMIC
+        } else {
+            rawColor
         }
         val customPaletteStyle = customPaletteStyleRaw?.let {
             CustomPaletteStyle.fromYaml(it)
@@ -459,10 +456,7 @@ object ConfigYaml {
             CustomContrast.fromYaml(it)
                 ?: return AppearanceParse.Error("Contraste de tema desconocido: `$it`")
         }
-        val customStyle = customStyleRaw?.let {
-            CustomColorStyle.fromYaml(it)
-                ?: return AppearanceParse.Error("Estilo de color desconocido: `$it`")
-        }
+        // `custom_style` era del modelo antiguo: se acepta el campo y se ignora.
         val theme = themeRaw?.let {
             ThemeMode.fromYaml(it)
                 ?: return AppearanceParse.Error("Tema de apariencia desconocido: `$it`")
@@ -527,8 +521,6 @@ object ConfigYaml {
             customColorArgb = customColorArgb,
             customPaletteStyle = customPaletteStyle,
             customContrast = customContrast,
-            customStyle = customStyle,
-            customUseSystemColors = customUseSystemColorsRaw,
             themeMode = theme,
             shapeIntensity = shapes,
             densityScale = densityScale,

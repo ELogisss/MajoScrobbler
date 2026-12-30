@@ -15,6 +15,14 @@ enum class ColorMode(val yamlName: String) {
 /** Color base por defecto para el modo personalizado (teal de marca). */
 const val DEFAULT_CUSTOM_COLOR_ARGB: Int = 0xFF1C6A64.toInt()
 
+/** Modo de color efectivo según la API: en Android 8-11 DYNAMIC se muestra como OWN. */
+fun effectiveColorMode(colorMode: ColorMode, sdkInt: Int): ColorMode =
+    if (colorMode == ColorMode.DYNAMIC && !customSystemColorsAvailable(sdkInt)) {
+        ColorMode.OWN
+    } else {
+        colorMode
+    }
+
 /** Asegura un color personalizado opaco y válido. */
 fun sanitizeCustomColorArgb(value: Int): Int {
     val opaque = value or 0xFF000000.toInt()
@@ -267,8 +275,6 @@ data class AppearanceOptions(
     val customColorArgb: Int = DEFAULT_CUSTOM_COLOR_ARGB,
     val customPaletteStyle: CustomPaletteStyle = CustomPaletteStyle.TONAL_SPOT,
     val customContrast: CustomContrast = CustomContrast.MEDIUM,
-    val customStyle: CustomColorStyle = CustomColorStyle.BOLD,
-    val customUseSystemColors: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val shapeIntensity: ShapeIntensity = ShapeIntensity.BALANCED,
     val densityScale: Float = DEFAULT_DENSITY_SCALE,

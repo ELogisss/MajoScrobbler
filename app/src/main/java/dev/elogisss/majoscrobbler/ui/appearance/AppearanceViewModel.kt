@@ -9,8 +9,8 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
-import dev.elogisss.majoscrobbler.appearance.CustomColorStyle
 import dev.elogisss.majoscrobbler.appearance.CustomContrast
+import dev.elogisss.majoscrobbler.appearance.CustomPalette
 import dev.elogisss.majoscrobbler.appearance.CustomPaletteStyle
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
 import dev.elogisss.majoscrobbler.appearance.HapticStrength
@@ -48,12 +48,10 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch { repository.setCustomContrast(value) }
     }
 
-    fun onCustomColorStyleChange(value: CustomColorStyle) {
-        viewModelScope.launch { repository.setCustomColorStyle(value) }
-    }
-
-    fun onCustomUseSystemColorsChange(value: Boolean) {
-        viewModelScope.launch { repository.setCustomUseSystemColors(value) }
+    fun onCustomPaletteSelected(palette: CustomPalette) {
+        viewModelScope.launch {
+            repository.setCustomPalette(palette.seedArgb, palette.paletteStyle)
+        }
     }
 
     fun onThemeModeChange(value: ThemeMode) {

@@ -3,6 +3,7 @@ package dev.elogisss.majoscrobbler.appearance
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
@@ -160,8 +161,6 @@ class AppearanceRepositoryTest {
             customColorArgb = 0xFF2E7D32.toInt(),
             customPaletteStyle = CustomPaletteStyle.FRUIT_SALAD,
             customContrast = CustomContrast.HIGH,
-            customStyle = CustomColorStyle.PASTEL,
-            customUseSystemColors = true,
             themeMode = ThemeMode.DARK,
         )
         repository.update(custom)
@@ -169,21 +168,15 @@ class AppearanceRepositoryTest {
     }
 
     @Test
-    fun turningOffSystemColorsPreservesCustomThemeValues() = runTest {
+    fun selectingPaletteAppliesSeedAndOwnStyleAtomically() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repository = isolatedRepository(context)
-        repository.setCustomColorArgb(0xFFB3266E.toInt())
-        repository.setCustomPaletteStyle(CustomPaletteStyle.RAINBOW)
-        repository.setCustomContrast(CustomContrast.HIGH)
-        repository.setCustomColorStyle(CustomColorStyle.VIBRANT)
-        repository.setCustomUseSystemColors(true)
-        repository.setCustomUseSystemColors(false)
+        val palette = CustomPalettes.first()
+        repository.setCustomPalette(palette.seedArgb, CustomPaletteStyle.EXPRESSIVE)
         val stored = repository.current()
-        assertEquals(0xFFB3266E.toInt(), stored.customColorArgb)
-        assertEquals(CustomPaletteStyle.RAINBOW, stored.customPaletteStyle)
-        assertEquals(CustomContrast.HIGH, stored.customContrast)
-        assertEquals(CustomColorStyle.VIBRANT, stored.customStyle)
-        assertFalse(stored.customUseSystemColors)
+        assertEquals(ColorMode.CUSTOM, stored.colorMode)
+        assertEquals(palette.seedArgb, stored.customColorArgb)
+        assertEquals(CustomPaletteStyle.EXPRESSIVE, stored.customPaletteStyle)
     }
 
     @Test
@@ -197,34 +190,62 @@ class AppearanceRepositoryTest {
         val options = appearanceOptionsFromPreferences(legacy)
         assertEquals(CustomPaletteStyle.TONAL_SPOT, options.customPaletteStyle)
         assertEquals(CustomContrast.MEDIUM, options.customContrast)
-        assertEquals(CustomColorStyle.BOLD, options.customStyle)
-        assertTrue(options.customUseSystemColors)
+        assertEquals(ColorMode.DYNAMIC, options.colorMode)
     }
 
     @Test
-    fun customThemeOptionsPersistAndDefaultToTonalSpotMediumBold() = runTest {
+    fun customThemeOptionsPersistAndDefaultToTonalSpotMedium() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repository = isolatedRepository(context)
         val defaults = repository.current()
         assertEquals(CustomPaletteStyle.TONAL_SPOT, defaults.customPaletteStyle)
         assertEquals(CustomContrast.MEDIUM, defaults.customContrast)
-        assertEquals(CustomColorStyle.BOLD, defaults.customStyle)
-        assertFalse(defaults.customUseSystemColors)
 
         repository.setColorMode(ColorMode.CUSTOM)
         repository.setCustomColorArgb(0xFF1E6FD9.toInt())
         repository.setCustomPaletteStyle(CustomPaletteStyle.EXPRESSIVE)
         repository.setCustomContrast(CustomContrast.HIGH)
-        repository.setCustomColorStyle(CustomColorStyle.VIBRANT)
-        repository.setCustomUseSystemColors(true)
 
         val stored = repository.current()
         assertEquals(ColorMode.CUSTOM, stored.colorMode)
         assertEquals(0xFF1E6FD9.toInt(), stored.customColorArgb)
         assertEquals(CustomPaletteStyle.EXPRESSIVE, stored.customPaletteStyle)
         assertEquals(CustomContrast.HIGH, stored.customContrast)
-        assertEquals(CustomColorStyle.VIBRANT, stored.customStyle)
-        assertTrue(stored.customUseSystemColors)
+    }
+
+    @Test
+    fun legacyCustomSystemColorsPreferenceMigratesToDynamic() {
+        val legacy = mutablePreferencesOf(
+            stringPreferencesKey("color_mode") to "custom",
+            booleanPreferencesKey("custom_use_system_colors") to true,
+            stringPreferencesKey("custom_style") to "pastel",
+        )
+        assertEquals(ColorMode.DYNAMIC, appearanceOptionsFromPreferences(legacy).colorMode)
+    }
+
+    @Test
+    fun choosingCustomAfterLegacyMigrationClearsOldSystemFlag() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = File(context.cacheDir, "appearance-legacy-${System.nanoTime()}.preferences_pb")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
+        dataStore.edit { prefs ->
+            prefs[stringPreferencesKey("color_mode")] = "custom"
+            prefs[booleanPreferencesKey("custom_use_system_colors")] = true
+        }
+        val repository = AppearanceRepository(context, dataStore)
+        assertEquals(ColorMode.DYNAMIC, repository.current().colorMode)
+        repository.setColorMode(ColorMode.CUSTOM)
+        assertEquals(ColorMode.CUSTOM, repository.current().colorMode)
+    }
+
+    @Test
+    fun legacyCustomColorWithoutSystemFlagStaysCustom() {
+        val legacy = mutablePreferencesOf(
+            stringPreferencesKey("color_mode") to "custom",
+            booleanPreferencesKey("custom_use_system_colors") to false,
+        )
+        assertEquals(ColorMode.CUSTOM, appearanceOptionsFromPreferences(legacy).colorMode)
     }
 
     @Test

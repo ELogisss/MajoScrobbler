@@ -43,10 +43,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
-import dev.elogisss.majoscrobbler.appearance.CustomSchemeSource
 import dev.elogisss.majoscrobbler.appearance.CustomThemeEngine
 import dev.elogisss.majoscrobbler.appearance.CustomThemeSpec
-import dev.elogisss.majoscrobbler.appearance.resolveCustomSchemeSource
+import dev.elogisss.majoscrobbler.appearance.effectiveColorMode
 import dev.elogisss.majoscrobbler.appearance.DEFAULT_SPRING_INTENSITY
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
@@ -113,26 +112,20 @@ fun MajoScrobblerTheme(
         }
     }
 
-    val needsCustomScheme = options.colorMode == ColorMode.CUSTOM &&
-        resolveCustomSchemeSource(
-            useSystemColors = options.customUseSystemColors,
-            sdkInt = Build.VERSION.SDK_INT,
-        ) == CustomSchemeSource.CUSTOM_ENGINE
+    val effectiveColor = effectiveColorMode(options.colorMode, Build.VERSION.SDK_INT)
     val customScheme = remember(
-        needsCustomScheme,
+        effectiveColor,
         options.customColorArgb,
         options.customPaletteStyle,
         options.customContrast,
-        options.customStyle,
         darkTheme,
     ) {
-        if (needsCustomScheme) {
+        if (effectiveColor == ColorMode.CUSTOM) {
             CustomThemeEngine.scheme(
                 CustomThemeSpec(
                     seedArgb = options.customColorArgb,
                     paletteStyle = options.customPaletteStyle,
                     contrast = options.customContrast,
-                    colorStyle = options.customStyle,
                     isDark = darkTheme,
                 ),
             )
@@ -140,24 +133,15 @@ fun MajoScrobblerTheme(
             null
         }
     }
-    val useSystemCustomColors = resolveCustomSchemeSource(
-        useSystemColors = options.customUseSystemColors,
-        sdkInt = Build.VERSION.SDK_INT,
-    ) == CustomSchemeSource.DYNAMIC_SYSTEM
-    val colorScheme = when {
-        options.colorMode == ColorMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+    val colorScheme = when (effectiveColor) {
+        ColorMode.DYNAMIC -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            brandColorScheme(darkTheme)
         }
 
-        options.colorMode == ColorMode.CUSTOM &&
-            useSystemCustomColors &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        options.colorMode == ColorMode.CUSTOM -> checkNotNull(customScheme)
-        darkTheme -> brandDarkColorScheme()
-        else -> brandLightColorScheme()
+        ColorMode.CUSTOM -> checkNotNull(customScheme)
+        ColorMode.OWN -> brandColorScheme(darkTheme)
     }
 
     val shapes = remember(options.shapeIntensity) {
@@ -244,6 +228,9 @@ private fun expressiveShapes(intensity: ShapeIntensity): Shapes {
  * color dinámico). Generados con el algoritmo tonal de Material (TonalSpot, contraste estándar)
  * para mantener los contrastes de M3. Los HEX de marca viven solo aquí y en `brand_colors.xml`.
  */
+internal fun brandColorScheme(isDark: Boolean): ColorScheme =
+    if (isDark) brandDarkColorScheme() else brandLightColorScheme()
+
 private fun brandLightColorScheme(): ColorScheme = lightColorScheme(
     primary = Color(0xFF1C6A64),
     onPrimary = Color(0xFFE1FFFB),

@@ -3,7 +3,6 @@ package dev.elogisss.majoscrobbler.ui.settings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,16 +41,13 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Star
@@ -65,10 +60,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -106,18 +99,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.random.Random
 import dev.elogisss.majoscrobbler.R
-import dev.elogisss.majoscrobbler.appearance.AmbientBackground
-import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
-import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
-import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
-import dev.elogisss.majoscrobbler.appearance.ThemeMode
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
-import dev.elogisss.majoscrobbler.appearance.randomCustomSeed
+import dev.elogisss.majoscrobbler.appearance.randomCustomPalette
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
 import dev.elogisss.majoscrobbler.metadata.MetadataProvider
@@ -126,17 +114,15 @@ import dev.elogisss.majoscrobbler.ui.admin.ManualScrobbleScreen
 import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
-import dev.elogisss.majoscrobbler.ui.appearance.AppearanceColorContent
 import dev.elogisss.majoscrobbler.ui.appearance.AppearanceOptionsContent
 import dev.elogisss.majoscrobbler.ui.appearance.AppearanceViewModel
-import dev.elogisss.majoscrobbler.ui.appearance.CustomThemeScreen
+import dev.elogisss.majoscrobbler.ui.appearance.ColorThemeScreen
 import dev.elogisss.majoscrobbler.ui.appearance.rememberThemeIsDark
 import dev.elogisss.majoscrobbler.ui.appearance.OptionSelectorContent
 import dev.elogisss.majoscrobbler.ui.apps.AppSelector
 import dev.elogisss.majoscrobbler.ui.apps.rememberInstalledApps
 import dev.elogisss.majoscrobbler.ui.components.BrandLogo
 import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
-import dev.elogisss.majoscrobbler.ui.components.BrandSectionLabel
 import dev.elogisss.majoscrobbler.ui.components.CompactButtonRow
 import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
@@ -152,9 +138,7 @@ import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
-import dev.elogisss.majoscrobbler.ui.components.brandLogo
 import dev.elogisss.majoscrobbler.ui.components.contentColor
-import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.components.optionCardShape
 import dev.elogisss.majoscrobbler.ui.nav.CapsuleNavBar
 import dev.elogisss.majoscrobbler.ui.nav.horizontalEnter
@@ -167,7 +151,6 @@ import dev.elogisss.majoscrobbler.ui.nav.settingsMainClipTopY
 import dev.elogisss.majoscrobbler.ui.nav.settingsMainFadeAlpha
 import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayMotionSpec
 import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayOffsetY
-import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.pending.PendingQueueTransfer
 import dev.elogisss.majoscrobbler.ui.pending.PendingScreen
 import dev.elogisss.majoscrobbler.ui.rules.RulesScreen
@@ -190,8 +173,7 @@ internal enum class SettingsSection(val titleRes: Int) {
     SCROBBLING(R.string.settings_scrobble_title),
     APPS(R.string.settings_apps_title),
     APPEARANCE(R.string.appearance_title),
-    APPEARANCE_COLOR(R.string.appearance_color_title),
-    APPEARANCE_CUSTOM(R.string.appearance_custom_theme_title),
+    APPEARANCE_CUSTOM(R.string.appearance_color_theme_title),
     SCREENS(R.string.settings_screens_title),
     DATA(R.string.settings_group_data),
     ABOUT(R.string.settings_about_title),
@@ -213,7 +195,6 @@ private val settingsSectionOrder = listOf(
     SettingsSection.MANUAL_SCROBBLE,
     SettingsSection.ALBUMLESS_TRACKS,
     SettingsSection.APPEARANCE,
-    SettingsSection.APPEARANCE_COLOR,
     SettingsSection.APPEARANCE_CUSTOM,
     SettingsSection.SCREENS,
     SettingsSection.DATA,
@@ -226,14 +207,16 @@ internal fun isMetadataConfigSection(section: SettingsSection): Boolean =
 internal fun isAppearanceCustomSection(section: SettingsSection): Boolean =
     section == SettingsSection.APPEARANCE_CUSTOM
 
-internal fun isAppearanceColorSection(section: SettingsSection): Boolean =
-    section == SettingsSection.APPEARANCE_COLOR
+/** Resuelve nombres guardados; los nombres eliminados no rompen la navegación. */
+internal fun settingsSectionFromName(name: String?): SettingsSection = when (name) {
+    "APPEARANCE_COLOR" -> SettingsSection.APPEARANCE_CUSTOM
+    else -> runCatching { SettingsSection.valueOf(name.orEmpty()) }
+        .getOrDefault(SettingsSection.MAIN)
+}
 
 /** Destino de atrás dentro de Ajustes: un submenú vuelve a su padre. */
 internal fun settingsBackTarget(section: SettingsSection): SettingsSection = when (section) {
-    SettingsSection.APPEARANCE_COLOR,
-    SettingsSection.APPEARANCE_CUSTOM,
-    -> SettingsSection.APPEARANCE
+    SettingsSection.APPEARANCE_CUSTOM -> SettingsSection.APPEARANCE
     SettingsSection.METADATA_LASTFM,
     SettingsSection.METADATA_SPOTIFY,
     -> SettingsSection.METADATA
@@ -242,21 +225,12 @@ internal fun settingsBackTarget(section: SettingsSection): SettingsSection = whe
 }
 
 internal enum class SettingsBackAction {
-    CLOSE_COLOR_PICKER,
-    CLOSE_APPEARANCE_CUSTOM,
     CLOSE_SECTION,
     CLOSE_MAIN,
 }
 
-internal fun settingsBackAction(
-    section: SettingsSection,
-    colorPickerOpen: Boolean,
-): SettingsBackAction = when {
-    section == SettingsSection.APPEARANCE_CUSTOM && colorPickerOpen -> SettingsBackAction.CLOSE_COLOR_PICKER
-    section == SettingsSection.APPEARANCE_CUSTOM -> SettingsBackAction.CLOSE_APPEARANCE_CUSTOM
-    section == SettingsSection.MAIN -> SettingsBackAction.CLOSE_MAIN
-    else -> SettingsBackAction.CLOSE_SECTION
-}
+internal fun settingsBackAction(section: SettingsSection): SettingsBackAction =
+    if (section == SettingsSection.MAIN) SettingsBackAction.CLOSE_MAIN else SettingsBackAction.CLOSE_SECTION
 
 /** +1 si el destino va después en la lista, -1 si va antes, 0 si es la misma sección. */
 internal fun settingsDirection(from: SettingsSection, to: SettingsSection): Int {
@@ -339,8 +313,7 @@ fun SettingsScreen(
             internalSectionName = value
         }
     }
-    val section = runCatching { SettingsSection.valueOf(resolvedSectionName) }
-        .getOrDefault(SettingsSection.MAIN)
+    val section = settingsSectionFromName(resolvedSectionName)
     var connectionProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var connectionProfileTabName by rememberSaveable {
         mutableStateOf(ConnectionProfileTab.SERVER.name)
@@ -351,7 +324,6 @@ fun SettingsScreen(
     var appearanceTabName by rememberSaveable { mutableStateOf(AppearanceTab.THEME.name) }
     val appearanceTab = runCatching { AppearanceTab.valueOf(appearanceTabName) }
         .getOrDefault(AppearanceTab.THEME)
-    var appearanceColorPickerOpen by rememberSaveable { mutableStateOf(false) }
     val appearanceIsDark = rememberThemeIsDark(appearance.themeMode)
     var dataTabName by rememberSaveable { mutableStateOf(DataTab.CACHE.name) }
     val dataTab = runCatching { DataTab.valueOf(dataTabName) }
@@ -372,14 +344,10 @@ fun SettingsScreen(
     val nestedChild = when {
         isMetadataConfigSection(section) -> section
         isAppearanceCustomSection(section) -> section
-        isAppearanceColorSection(section) -> section
         else -> null
     }
-    // Predictive back: un submenú hijo vuelve a su padre (Metadatos o Apariencia); el picker
-    // de color tiene prioridad y corre dentro de Tema personalizado.
-    val childBackEnabled = nestedChild != null &&
-        !connectionProfileOpen &&
-        settingsBackAction(section, appearanceColorPickerOpen) != SettingsBackAction.CLOSE_COLOR_PICKER
+    // Predictive back: un submenú hijo vuelve a su padre (Metadatos o Apariencia).
+    val childBackEnabled = nestedChild != null && !connectionProfileOpen
     PredictiveBackHandler(enabled = childBackEnabled) { backEvent ->
         val child = nestedChild ?: return@PredictiveBackHandler
         try {
@@ -405,7 +373,7 @@ fun SettingsScreen(
         }
     }
     PredictiveBackHandler(
-        enabled = settingsBackAction(section, appearanceColorPickerOpen) ==
+        enabled = settingsBackAction(section) ==
             SettingsBackAction.CLOSE_SECTION &&
             nestedChild == null &&
             !connectionProfileOpen,
@@ -435,7 +403,6 @@ fun SettingsScreen(
         }
     }
     LaunchedEffect(section) {
-        if (!isAppearanceCustomSection(section)) appearanceColorPickerOpen = false
         val child = nestedChild
         if (section != SettingsSection.MAIN) {
             overlaySection = if (child != null) settingsBackTarget(child) else section
@@ -482,9 +449,7 @@ fun SettingsScreen(
                     animationSpec = settingsOverlayMotionSpec(),
                 )
             }
-            if (!isMetadataConfigSection(section) && !isAppearanceCustomSection(section) &&
-                !isAppearanceColorSection(section)
-            ) {
+            if (!isMetadataConfigSection(section) && !isAppearanceCustomSection(section)) {
                 childOverlaySection = null
             }
         }
@@ -550,7 +515,7 @@ fun SettingsScreen(
                             appearanceViewModel = appearanceViewModel,
                             animationsEnabled = animationsEnabled,
                             onOpenColorSettings = {
-                                openSection(SettingsSection.APPEARANCE_COLOR)
+                                openSection(SettingsSection.APPEARANCE_CUSTOM)
                             },
                         )
 
@@ -671,36 +636,25 @@ fun SettingsScreen(
 
             SettingsSection.ABOUT -> AboutSettingsContent(versionName = versionName)
 
-            SettingsSection.APPEARANCE_COLOR -> AppearanceColorSettingsContent(
-                appearance = appearance,
-                appearanceViewModel = appearanceViewModel,
-                onOpenCustomTheme = {
-                    appearanceViewModel.onColorModeChange(ColorMode.CUSTOM)
-                    openSection(SettingsSection.APPEARANCE_CUSTOM)
-                },
-            )
-
-            SettingsSection.APPEARANCE_CUSTOM -> CustomThemeScreen(
+            SettingsSection.APPEARANCE_CUSTOM -> ColorThemeScreen(
                 options = appearance,
                 isDark = appearanceIsDark,
-                animationsEnabled = animationsEnabled,
-                isExpressiveMotion = animationsEnabled &&
-                    appearance.effectiveMotionStyle() == MotionStyle.EXPRESSIVE,
-                colorPickerOpen = appearanceColorPickerOpen,
-                onColorPickerOpenChange = { appearanceColorPickerOpen = it },
+                bottomInset = sectionBottomInset,
                 onBack = panelBack ?: { updateSection(SettingsSection.APPEARANCE.name) },
+                onThemeModeChange = appearanceViewModel::onThemeModeChange,
+                onColorModeChange = appearanceViewModel::onColorModeChange,
+                onPaletteSelected = appearanceViewModel::onCustomPaletteSelected,
                 onPaletteStyleChange = appearanceViewModel::onCustomPaletteStyleChange,
                 onContrastChange = appearanceViewModel::onCustomContrastChange,
-                onColorStyleChange = appearanceViewModel::onCustomColorStyleChange,
-                onThemeModeChange = appearanceViewModel::onThemeModeChange,
-                onSeedChange = appearanceViewModel::onCustomColorChange,
-                onUseSystemColorsChange = appearanceViewModel::onCustomUseSystemColorsChange,
-                onRandomSeed = {
-                    appearanceViewModel.onCustomColorChange(
-                        randomCustomSeed(appearance.customColorArgb, Random.Default),
+                onCustomColorChange = appearanceViewModel::onCustomColorChange,
+                onRandomPalette = {
+                    val palette = randomCustomPalette(
+                        appearance.customColorArgb,
+                        appearance.customPaletteStyle,
+                        Random.Default,
                     )
+                    appearanceViewModel.onCustomPaletteSelected(palette)
                 },
-                bottomInset = sectionBottomInset,
             )
 
             SettingsSection.RULES -> RulesScreen(
@@ -759,8 +713,7 @@ fun SettingsScreen(
                             onOpenAlbumlessTracks = openAlbumlessTracksInSettings,
                             selectedSection = when {
                                 isMetadataConfigSection(detailSection) -> SettingsSection.METADATA
-                                isAppearanceCustomSection(detailSection) ||
-                                    isAppearanceColorSection(detailSection) -> SettingsSection.APPEARANCE
+                                isAppearanceCustomSection(detailSection) -> SettingsSection.APPEARANCE
                                 else -> detailSection
                             },
                         )
@@ -813,10 +766,6 @@ fun SettingsScreen(
                                                 { openSection(SettingsSection.METADATA) }
                                             }
 
-                                            isAppearanceColorSection(target) -> {
-                                                { openSection(SettingsSection.APPEARANCE) }
-                                            }
-
                                             else -> null
                                         },
                                         bottomInset = 0.dp,
@@ -854,8 +803,7 @@ fun SettingsScreen(
                             isPagedSection(target)
                         val backTarget = if (
                             isMetadataConfigSection(target) ||
-                            isAppearanceCustomSection(target) ||
-                            isAppearanceColorSection(target)
+                            isAppearanceCustomSection(target)
                         ) {
                             { updateSection(settingsBackTarget(target).name) }
                         } else {
@@ -2327,7 +2275,6 @@ private fun AppearanceSettingsContent(
         options = appearance,
         animationsEnabled = animationsEnabled,
         onOpenColorSettings = onOpenColorSettings,
-        onThemeModeChange = appearanceViewModel::onThemeModeChange,
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
         onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
         onTextScaleChange = appearanceViewModel::onTextScaleChange,
@@ -2351,19 +2298,6 @@ private fun AppearanceSettingsContent(
 }
 
 @Composable
-private fun AppearanceColorSettingsContent(
-    appearance: AppearanceOptions,
-    appearanceViewModel: AppearanceViewModel,
-    onOpenCustomTheme: () -> Unit,
-) {
-    AppearanceColorContent(
-        options = appearance,
-        onColorModeChange = appearanceViewModel::onColorModeChange,
-        onOpenCustomTheme = onOpenCustomTheme,
-    )
-}
-
-@Composable
 private fun AmbientSettingsContent(
     appearance: AppearanceOptions,
     appearanceViewModel: AppearanceViewModel,
@@ -2373,7 +2307,6 @@ private fun AmbientSettingsContent(
         options = appearance,
         animationsEnabled = animationsEnabled,
         onOpenColorSettings = {},
-        onThemeModeChange = appearanceViewModel::onThemeModeChange,
         onShapeIntensityChange = appearanceViewModel::onShapeIntensityChange,
         onDensityScaleChange = appearanceViewModel::onDensityScaleChange,
         onTextScaleChange = appearanceViewModel::onTextScaleChange,
@@ -2392,7 +2325,6 @@ private fun AmbientSettingsContent(
         onSnowflakeStyleChange = appearanceViewModel::onSnowflakeStyleChange,
         onHapticStrengthChange = appearanceViewModel::onHapticStrengthChange,
         onAmbientFpsChange = appearanceViewModel::onAmbientFpsChange,
-        showPreview = false,
         showBaseAppearance = false,
         showAmbientSectionLabel = false,
     )
