@@ -189,23 +189,61 @@ fun barFractionFromSeed(argb: Int): Float {
 object CustomThemeEngine {
     private val dynamicColors = MaterialDynamicColors()
 
+    private fun createDynamicScheme(
+        seed: Hct,
+        style: CustomPaletteStyle,
+        isDark: Boolean,
+        contrast: Double,
+    ): DynamicScheme = when (style) {
+        CustomPaletteStyle.TONAL_SPOT -> SchemeTonalSpot(seed, isDark, contrast)
+        CustomPaletteStyle.VIBRANT -> SchemeVibrant(seed, isDark, contrast)
+        CustomPaletteStyle.EXPRESSIVE -> SchemeExpressive(seed, isDark, contrast)
+        CustomPaletteStyle.FRUIT_SALAD -> SchemeFruitSalad(seed, isDark, contrast)
+        CustomPaletteStyle.RAINBOW -> SchemeRainbow(seed, isDark, contrast)
+        CustomPaletteStyle.MONOCHROME -> SchemeMonochrome(seed, isDark, contrast)
+    }
+
     fun dynamicScheme(spec: CustomThemeSpec): DynamicScheme {
         val seed = Hct.fromInt(sanitizeCustomSeedArgb(spec.seedArgb))
         val contrast = spec.contrast.contrastLevel.coerceIn(-1.0, 1.0)
-        return when (spec.paletteStyle) {
-            CustomPaletteStyle.TONAL_SPOT -> SchemeTonalSpot(seed, spec.isDark, contrast)
-            CustomPaletteStyle.VIBRANT -> SchemeVibrant(seed, spec.isDark, contrast)
-            CustomPaletteStyle.EXPRESSIVE -> SchemeExpressive(seed, spec.isDark, contrast)
-            CustomPaletteStyle.FRUIT_SALAD -> SchemeFruitSalad(seed, spec.isDark, contrast)
-            CustomPaletteStyle.RAINBOW -> SchemeRainbow(seed, spec.isDark, contrast)
-            CustomPaletteStyle.MONOCHROME -> SchemeMonochrome(seed, spec.isDark, contrast)
+        return createDynamicScheme(seed, spec.paletteStyle, spec.isDark, contrast)
+    }
+
+    /**
+     * En oscuro + contraste alto Material lleva los roles cromáticos a tonos casi blancos
+     * (primario ~98, contenedores ~85). Para conservar color fuerte y directo se usan esos
+     * mismos roles del esquema oscuro de contraste medio, manteniendo los neutros/texto del
+     * esquema de contraste alto.
+     */
+    private class RoleSource(private val spec: CustomThemeSpec) {
+        private val primaryScheme: DynamicScheme = CustomThemeEngine.dynamicScheme(spec)
+        private val vividScheme: DynamicScheme? = if (
+            spec.isDark && spec.contrast == CustomContrast.HIGH
+        ) {
+            val seed = Hct.fromInt(sanitizeCustomSeedArgb(spec.seedArgb))
+            CustomThemeEngine.createDynamicScheme(
+                seed,
+                spec.paletteStyle,
+                isDark = true,
+                contrast = 0.0,
+            )
+        } else {
+            null
         }
+
+        fun chromatic(selector: (MaterialDynamicColors) -> DynamicColor): Color =
+            Color(CustomThemeEngine.styledArgb(vividScheme ?: primaryScheme, selector))
+
+        fun neutral(selector: (MaterialDynamicColors) -> DynamicColor): Color =
+            Color(CustomThemeEngine.styledArgb(primaryScheme, selector))
     }
 
     fun scheme(spec: CustomThemeSpec): ColorScheme {
-        val dynamicScheme = dynamicScheme(spec)
+        val roles = RoleSource(spec)
         fun role(selector: (MaterialDynamicColors) -> DynamicColor): Color =
-            Color(styledArgb(dynamicScheme, selector))
+            roles.chromatic(selector)
+        fun neutral(selector: (MaterialDynamicColors) -> DynamicColor): Color =
+            roles.neutral(selector)
         return if (spec.isDark) {
             darkColorScheme(
                 primary = role { it.primary() },
@@ -221,29 +259,29 @@ object CustomThemeEngine {
                 onTertiary = role { it.onTertiary() },
                 tertiaryContainer = role { it.tertiaryContainer() },
                 onTertiaryContainer = role { it.onTertiaryContainer() },
-                background = role { it.background() },
-                onBackground = role { it.onBackground() },
-                surface = role { it.surface() },
-                onSurface = role { it.onSurface() },
-                surfaceVariant = role { it.surfaceVariant() },
-                onSurfaceVariant = role { it.onSurfaceVariant() },
+                background = neutral { it.background() },
+                onBackground = neutral { it.onBackground() },
+                surface = neutral { it.surface() },
+                onSurface = neutral { it.onSurface() },
+                surfaceVariant = neutral { it.surfaceVariant() },
+                onSurfaceVariant = neutral { it.onSurfaceVariant() },
                 surfaceTint = role { it.surfaceTint() },
-                inverseSurface = role { it.inverseSurface() },
-                inverseOnSurface = role { it.inverseOnSurface() },
-                outline = role { it.outline() },
-                outlineVariant = role { it.outlineVariant() },
-                scrim = role { it.scrim() },
+                inverseSurface = neutral { it.inverseSurface() },
+                inverseOnSurface = neutral { it.inverseOnSurface() },
+                outline = neutral { it.outline() },
+                outlineVariant = neutral { it.outlineVariant() },
+                scrim = neutral { it.scrim() },
                 error = role { it.error() },
                 onError = role { it.onError() },
                 errorContainer = role { it.errorContainer() },
                 onErrorContainer = role { it.onErrorContainer() },
-                surfaceBright = role { it.surfaceBright() },
-                surfaceDim = role { it.surfaceDim() },
-                surfaceContainerLowest = role { it.surfaceContainerLowest() },
-                surfaceContainerLow = role { it.surfaceContainerLow() },
-                surfaceContainer = role { it.surfaceContainer() },
-                surfaceContainerHigh = role { it.surfaceContainerHigh() },
-                surfaceContainerHighest = role { it.surfaceContainerHighest() },
+                surfaceBright = neutral { it.surfaceBright() },
+                surfaceDim = neutral { it.surfaceDim() },
+                surfaceContainerLowest = neutral { it.surfaceContainerLowest() },
+                surfaceContainerLow = neutral { it.surfaceContainerLow() },
+                surfaceContainer = neutral { it.surfaceContainer() },
+                surfaceContainerHigh = neutral { it.surfaceContainerHigh() },
+                surfaceContainerHighest = neutral { it.surfaceContainerHighest() },
                 primaryFixed = role { it.primaryFixed() },
                 primaryFixedDim = role { it.primaryFixedDim() },
                 onPrimaryFixed = role { it.onPrimaryFixed() },
@@ -272,29 +310,29 @@ object CustomThemeEngine {
                 onTertiary = role { it.onTertiary() },
                 tertiaryContainer = role { it.tertiaryContainer() },
                 onTertiaryContainer = role { it.onTertiaryContainer() },
-                background = role { it.background() },
-                onBackground = role { it.onBackground() },
-                surface = role { it.surface() },
-                onSurface = role { it.onSurface() },
-                surfaceVariant = role { it.surfaceVariant() },
-                onSurfaceVariant = role { it.onSurfaceVariant() },
+                background = neutral { it.background() },
+                onBackground = neutral { it.onBackground() },
+                surface = neutral { it.surface() },
+                onSurface = neutral { it.onSurface() },
+                surfaceVariant = neutral { it.surfaceVariant() },
+                onSurfaceVariant = neutral { it.onSurfaceVariant() },
                 surfaceTint = role { it.surfaceTint() },
-                inverseSurface = role { it.inverseSurface() },
-                inverseOnSurface = role { it.inverseOnSurface() },
-                outline = role { it.outline() },
-                outlineVariant = role { it.outlineVariant() },
-                scrim = role { it.scrim() },
+                inverseSurface = neutral { it.inverseSurface() },
+                inverseOnSurface = neutral { it.inverseOnSurface() },
+                outline = neutral { it.outline() },
+                outlineVariant = neutral { it.outlineVariant() },
+                scrim = neutral { it.scrim() },
                 error = role { it.error() },
                 onError = role { it.onError() },
                 errorContainer = role { it.errorContainer() },
                 onErrorContainer = role { it.onErrorContainer() },
-                surfaceBright = role { it.surfaceBright() },
-                surfaceDim = role { it.surfaceDim() },
-                surfaceContainerLowest = role { it.surfaceContainerLowest() },
-                surfaceContainerLow = role { it.surfaceContainerLow() },
-                surfaceContainer = role { it.surfaceContainer() },
-                surfaceContainerHigh = role { it.surfaceContainerHigh() },
-                surfaceContainerHighest = role { it.surfaceContainerHighest() },
+                surfaceBright = neutral { it.surfaceBright() },
+                surfaceDim = neutral { it.surfaceDim() },
+                surfaceContainerLowest = neutral { it.surfaceContainerLowest() },
+                surfaceContainerLow = neutral { it.surfaceContainerLow() },
+                surfaceContainer = neutral { it.surfaceContainer() },
+                surfaceContainerHigh = neutral { it.surfaceContainerHigh() },
+                surfaceContainerHighest = neutral { it.surfaceContainerHighest() },
                 primaryFixed = role { it.primaryFixed() },
                 primaryFixedDim = role { it.primaryFixedDim() },
                 onPrimaryFixed = role { it.onPrimaryFixed() },
@@ -313,9 +351,11 @@ object CustomThemeEngine {
 
     /** Esquema reducido para la pseudoprevisualización en vivo (evita recalcular 50+ roles por frame). */
     fun previewScheme(spec: CustomThemeSpec): ColorScheme {
-        val dynamicScheme = dynamicScheme(spec)
+        val roles = RoleSource(spec)
         fun role(selector: (MaterialDynamicColors) -> DynamicColor): Color =
-            Color(styledArgb(dynamicScheme, selector))
+            roles.chromatic(selector)
+        fun neutral(selector: (MaterialDynamicColors) -> DynamicColor): Color =
+            roles.neutral(selector)
         return if (spec.isDark) {
             darkColorScheme(
                 primary = role { it.primary() },
@@ -326,14 +366,14 @@ object CustomThemeEngine {
                 onSecondaryContainer = role { it.onSecondaryContainer() },
                 tertiaryContainer = role { it.tertiaryContainer() },
                 onTertiaryContainer = role { it.onTertiaryContainer() },
-                surface = role { it.surface() },
-                onSurface = role { it.onSurface() },
-                surfaceVariant = role { it.surfaceVariant() },
-                onSurfaceVariant = role { it.onSurfaceVariant() },
-                surfaceContainer = role { it.surfaceContainer() },
-                surfaceContainerHigh = role { it.surfaceContainerHigh() },
-                surfaceContainerHighest = role { it.surfaceContainerHighest() },
-                outline = role { it.outline() },
+                surface = neutral { it.surface() },
+                onSurface = neutral { it.onSurface() },
+                surfaceVariant = neutral { it.surfaceVariant() },
+                onSurfaceVariant = neutral { it.onSurfaceVariant() },
+                surfaceContainer = neutral { it.surfaceContainer() },
+                surfaceContainerHigh = neutral { it.surfaceContainerHigh() },
+                surfaceContainerHighest = neutral { it.surfaceContainerHighest() },
+                outline = neutral { it.outline() },
             )
         } else {
             lightColorScheme(
@@ -345,32 +385,30 @@ object CustomThemeEngine {
                 onSecondaryContainer = role { it.onSecondaryContainer() },
                 tertiaryContainer = role { it.tertiaryContainer() },
                 onTertiaryContainer = role { it.onTertiaryContainer() },
-                surface = role { it.surface() },
-                onSurface = role { it.onSurface() },
-                surfaceVariant = role { it.surfaceVariant() },
-                onSurfaceVariant = role { it.onSurfaceVariant() },
-                surfaceContainer = role { it.surfaceContainer() },
-                surfaceContainerHigh = role { it.surfaceContainerHigh() },
-                surfaceContainerHighest = role { it.surfaceContainerHighest() },
-                outline = role { it.outline() },
+                surface = neutral { it.surface() },
+                onSurface = neutral { it.onSurface() },
+                surfaceVariant = neutral { it.surfaceVariant() },
+                onSurfaceVariant = neutral { it.onSurfaceVariant() },
+                surfaceContainer = neutral { it.surfaceContainer() },
+                surfaceContainerHigh = neutral { it.surfaceContainerHigh() },
+                surfaceContainerHighest = neutral { it.surfaceContainerHighest() },
+                outline = neutral { it.outline() },
             )
         }
     }
 
     /** Muestra ligera para tarjetas y cuadrículas: calcula solo los roles visibles. */
     fun swatch(spec: CustomThemeSpec): CustomThemeSwatch {
-        val dynamicScheme = dynamicScheme(spec)
-        fun role(selector: (MaterialDynamicColors) -> DynamicColor): Color =
-            Color(styledArgb(dynamicScheme, selector))
+        val roles = RoleSource(spec)
         return CustomThemeSwatch(
-            primary = role { it.primary() },
-            onPrimary = role { it.onPrimary() },
-            primaryContainer = role { it.primaryContainer() },
-            secondary = role { it.secondary() },
-            secondaryContainer = role { it.secondaryContainer() },
-            tertiary = role { it.tertiary() },
-            surfaceContainer = role { it.surfaceContainer() },
-            onSurface = role { it.onSurface() },
+            primary = roles.chromatic { it.primary() },
+            onPrimary = roles.chromatic { it.onPrimary() },
+            primaryContainer = roles.chromatic { it.primaryContainer() },
+            secondary = roles.chromatic { it.secondary() },
+            secondaryContainer = roles.chromatic { it.secondaryContainer() },
+            tertiary = roles.chromatic { it.tertiary() },
+            surfaceContainer = roles.neutral { it.surfaceContainer() },
+            onSurface = roles.neutral { it.onSurface() },
         )
     }
 

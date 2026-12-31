@@ -218,6 +218,41 @@ class CustomThemeEngineTest {
         "0x${String.format(Locale.ROOT, "%08X", palette.seedArgb)}"
 
     @Test
+    fun darkHighContrastKeepsStrongColorsInsteadOfWhiteWash() {
+        val seeds = listOf(0xFF0E8A83.toInt()) + CustomPalettes.map { it.seedArgb }
+        seeds.forEach { seedValue ->
+            CustomPaletteStyle.entries
+                .filter { it != CustomPaletteStyle.MONOCHROME }
+                .forEach { style ->
+                val scheme = CustomThemeEngine.scheme(
+                    CustomThemeSpec(
+                        seedArgb = seedValue,
+                        paletteStyle = style,
+                        contrast = CustomContrast.HIGH,
+                        isDark = true,
+                    ),
+                )
+                assertTrue(
+                    "primary demasiado blanco seed=$seedValue style=$style",
+                    scheme.primary.luminance() < 0.8f,
+                )
+                assertTrue(
+                    "primaryContainer demasiado claro seed=$seedValue style=$style",
+                    scheme.primaryContainer.luminance() < 0.4f,
+                )
+                assertTrue(
+                    "secondaryContainer demasiado claro seed=$seedValue style=$style",
+                    scheme.secondaryContainer.luminance() < 0.4f,
+                )
+                assertTrue(
+                    "tertiaryContainer demasiado claro seed=$seedValue style=$style",
+                    scheme.tertiaryContainer.luminance() < 0.4f,
+                )
+            }
+        }
+    }
+
+    @Test
     fun sanitizeSeedRejectsTransparentAndBlackAndForcesOpaque() {
         assertEquals(DEFAULT_CUSTOM_COLOR_ARGB, sanitizeCustomSeedArgb(0))
         assertEquals(DEFAULT_CUSTOM_COLOR_ARGB, sanitizeCustomSeedArgb(0xFF000000.toInt()))
