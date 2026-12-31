@@ -105,7 +105,6 @@ import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
-import dev.elogisss.majoscrobbler.appearance.randomCustomPalette
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
 import dev.elogisss.majoscrobbler.metadata.MetadataProvider
@@ -294,6 +293,7 @@ fun SettingsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val appearance by appearanceViewModel.options.collectAsStateWithLifecycle()
+    val appearanceHistory by appearanceViewModel.history.collectAsStateWithLifecycle()
     val animationsEnabled = rememberSystemAnimationsEnabled()
     val context = LocalContext.current
     val versionName = remember(context) { packageVersionName(context) }
@@ -640,21 +640,23 @@ fun SettingsScreen(
                 options = appearance,
                 isDark = appearanceIsDark,
                 bottomInset = sectionBottomInset,
+                canUndo = appearanceHistory.canUndo,
+                canRedo = appearanceHistory.canRedo,
+                onUndo = appearanceViewModel::undo,
+                onRedo = appearanceViewModel::redo,
                 onBack = panelBack ?: { updateSection(SettingsSection.APPEARANCE.name) },
+                onLeave = appearanceViewModel::onLeaveColorTheme,
                 onThemeModeChange = appearanceViewModel::onThemeModeChange,
-                onColorModeChange = appearanceViewModel::onColorModeChange,
-                onPaletteSelected = appearanceViewModel::onCustomPaletteSelected,
+                onSelectDynamic = appearanceViewModel::onSelectDynamic,
+                onSelectBrand = appearanceViewModel::onSelectBrand,
+                onSelectPalette = appearanceViewModel::onSelectPalette,
+                onSelectCustom = appearanceViewModel::onSelectCustom,
                 onPaletteStyleChange = appearanceViewModel::onCustomPaletteStyleChange,
                 onContrastChange = appearanceViewModel::onCustomContrastChange,
                 onCustomColorChange = appearanceViewModel::onCustomColorChange,
-                onRandomPalette = {
-                    val palette = randomCustomPalette(
-                        appearance.customColorArgb,
-                        appearance.customPaletteStyle,
-                        Random.Default,
-                    )
-                    appearanceViewModel.onCustomPaletteSelected(palette)
-                },
+                onCustomColorEdited = appearanceViewModel::onCustomColorEdited,
+                onRandomColorEdited = appearanceViewModel::onRandomColorEdited,
+                onRandomTheme = appearanceViewModel::onRandomTheme,
             )
 
             SettingsSection.RULES -> RulesScreen(

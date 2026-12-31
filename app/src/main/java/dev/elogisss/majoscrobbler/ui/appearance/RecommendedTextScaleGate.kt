@@ -340,7 +340,7 @@ private fun rememberTextScaleTabs(): List<String> = listOf(
     stringResource(R.string.rules_tab_rules),
     stringResource(R.string.rules_tab_presets),
     stringResource(R.string.rules_tab_tester),
-    stringResource(R.string.appearance_color_system),
+    stringResource(R.string.appearance_color_dynamic),
     stringResource(R.string.appearance_color_brand),
     stringResource(R.string.appearance_theme_system),
     stringResource(R.string.appearance_theme_light),

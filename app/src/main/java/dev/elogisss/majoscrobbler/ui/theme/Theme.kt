@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.database.ContentObserver
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -20,8 +19,6 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -42,10 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
-import dev.elogisss.majoscrobbler.appearance.ColorMode
-import dev.elogisss.majoscrobbler.appearance.CustomThemeEngine
-import dev.elogisss.majoscrobbler.appearance.CustomThemeSpec
-import dev.elogisss.majoscrobbler.appearance.effectiveColorMode
 import dev.elogisss.majoscrobbler.appearance.DEFAULT_SPRING_INTENSITY
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
@@ -112,37 +105,7 @@ fun MajoScrobblerTheme(
         }
     }
 
-    val effectiveColor = effectiveColorMode(options.colorMode, Build.VERSION.SDK_INT)
-    val customScheme = remember(
-        effectiveColor,
-        options.customColorArgb,
-        options.customPaletteStyle,
-        options.customContrast,
-        darkTheme,
-    ) {
-        if (effectiveColor == ColorMode.CUSTOM) {
-            CustomThemeEngine.scheme(
-                CustomThemeSpec(
-                    seedArgb = options.customColorArgb,
-                    paletteStyle = options.customPaletteStyle,
-                    contrast = options.customContrast,
-                    isDark = darkTheme,
-                ),
-            )
-        } else {
-            null
-        }
-    }
-    val colorScheme = when (effectiveColor) {
-        ColorMode.DYNAMIC -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        } else {
-            brandColorScheme(darkTheme)
-        }
-
-        ColorMode.CUSTOM -> checkNotNull(customScheme)
-        ColorMode.OWN -> brandColorScheme(darkTheme)
-    }
+    val colorScheme = rememberResolvedColorScheme(options, darkTheme)
 
     val shapes = remember(options.shapeIntensity) {
         expressiveShapes(options.shapeIntensity)

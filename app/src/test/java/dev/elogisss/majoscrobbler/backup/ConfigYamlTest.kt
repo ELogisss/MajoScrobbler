@@ -153,6 +153,11 @@ class ConfigYamlTest {
             customColorArgb = 0xFF6750A4.toInt(),
             customPaletteStyle = CustomPaletteStyle.EXPRESSIVE,
             customContrast = CustomContrast.HIGH,
+            savedCustomColorArgb = 0xFF2E7D32.toInt(),
+            savedCustomPaletteStyle = CustomPaletteStyle.RAINBOW,
+            savedCustomContrast = CustomContrast.LOW,
+            selectedPaletteSeed = 0xFF1C6A64.toInt(),
+            randomPreview = true,
             themeMode = ThemeMode.DARK,
             shapeIntensity = ShapeIntensity.BOLD,
             densityScale = 0.85f,
@@ -189,6 +194,11 @@ class ConfigYamlTest {
         assertTrue(yaml.contains("custom_color: '#6750A4'"))
         assertTrue(yaml.contains("custom_palette_style: expressive"))
         assertTrue(yaml.contains("custom_contrast: high"))
+        assertTrue(yaml.contains("saved_custom_color: '#2E7D32'"))
+        assertTrue(yaml.contains("saved_custom_palette_style: rainbow"))
+        assertTrue(yaml.contains("saved_custom_contrast: low"))
+        assertTrue(yaml.contains("selected_palette: '#1C6A64'"))
+        assertTrue(yaml.contains("random_preview: true"))
         assertTrue(!yaml.contains("custom_style:"))
         assertTrue(!yaml.contains("custom_use_system_colors:"))
         assertTrue(yaml.contains("density_scale: 0.85"))
@@ -232,7 +242,10 @@ class ConfigYamlTest {
         )
         assertTrue(parsed is ConfigParseResult.Success)
         val imported = (parsed as ConfigParseResult.Success).config
-        val expected = existing.copy(customContrast = CustomContrast.HIGH)
+        val expected = existing.copy(
+            customContrast = CustomContrast.HIGH,
+            savedCustomContrast = CustomContrast.HIGH,
+        )
         assertEquals(
             expected,
             ConfigYaml.merge(
@@ -256,7 +269,10 @@ class ConfigYamlTest {
         )
         assertTrue(parsed is ConfigParseResult.Success)
         val imported = (parsed as ConfigParseResult.Success).config
-        val expected = existing.copy(customColorArgb = 0xFFB3266E.toInt())
+        val expected = existing.copy(
+            customColorArgb = 0xFFB3266E.toInt(),
+            savedCustomColorArgb = 0xFFB3266E.toInt(),
+        )
         assertEquals(
             expected,
             ConfigYaml.merge(

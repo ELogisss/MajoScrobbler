@@ -159,60 +159,58 @@ class CustomThemeEngineTest {
     }
 
     @Test
-    fun randomPaletteAlwaysBelongsToPresetsAndChangesSelection() {
+    fun randomThemeVariesSeedStyleAndContrast() {
         val random = Random(42)
-        var current = CustomPalettes.first()
-        var currentStyle = current.paletteStyle ?: CustomPaletteStyle.TONAL_SPOT
-        repeat(50) {
-            val next = randomCustomPalette(current.seedArgb, currentStyle, random)
-            assertTrue(next in CustomPalettes)
-            val nextStyle = next.paletteStyle ?: currentStyle
-            assertTrue(
-                next.seedArgb != current.seedArgb || nextStyle != currentStyle,
-            )
-            current = next
-            currentStyle = nextStyle
-        }
+        val choices = (1..40).map { randomColorTheme(random) }
+        assertTrue(choices.all { (it.seedArgb ushr 24) == 0xFF })
+        assertTrue(choices.map { it.seedArgb }.distinct().size >= 30)
+        assertTrue(choices.map { it.paletteStyle }.distinct().size >= 4)
+        assertTrue(choices.map { it.contrast }.distinct().size >= 2)
     }
 
     @Test
-    fun palettesHaveRequiredFamiliesAndUniqueSeeds() {
+    fun palettesAreUniqueOpaqueAndOrderedForSixRowGallery() {
         assertTrue(CustomPalettes.size >= 48)
         assertEquals(CustomPalettes.size, CustomPalettes.map { it.seedArgb }.distinct().size)
-        PaletteFamily.entries.forEach { family ->
-            val count = CustomPalettes.count { it.family == family }
-            assertTrue("familia $family con $count paletas", count >= 6)
-        }
         assertTrue(CustomPalettes.all { (it.seedArgb ushr 24) == 0xFF })
+        val rows = 6
+        val ordered = galleryPaletteOrder(rows = rows)
+        assertEquals(CustomPalettes.size, ordered.size)
+        val columns = (CustomPalettes.size + rows - 1) / rows
+        assertEquals(8, columns)
+        val visualRowMajor = buildList {
+            for (row in 0 until rows) {
+                for (column in 0 until columns) {
+                    add(ordered[column * rows + row])
+                }
+            }
+        }
+        assertEquals(CustomPalettesByHueTone, visualRowMajor)
     }
 
     @Test
-    fun everyPaletteHasDistinctPrimaryAndContainerInLightAndDark() {
-        val styles = CustomPaletteStyle.entries.filter { it != CustomPaletteStyle.MONOCHROME }
+    fun everyGalleryPaletteHasDistinctPrimaryAndContainerInLightAndDark() {
         listOf(false, true).forEach { isDark ->
-            styles.forEach { globalStyle ->
-                val swatches = CustomPalettes.map { palette ->
-                    palette to CustomThemeEngine.swatch(
-                        CustomThemeSpec(
-                            seedArgb = palette.seedArgb,
-                            paletteStyle = palette.paletteStyle ?: globalStyle,
-                            contrast = CustomContrast.MEDIUM,
-                            isDark = isDark,
-                        ),
-                    )
-                }
-                val duplicates = swatches
-                    .groupBy { it.second.primary to it.second.primaryContainer }
-                    .filterValues { it.size > 1 }
-                assertTrue(
-                    "Paletas con el mismo primary/primaryContainer " +
-                        "(estilo=$globalStyle, dark=$isDark): " +
-                        duplicates.values.joinToString { group ->
-                            group.joinToString(" / ") { paletteLabel(it.first) }
-                        },
-                    duplicates.isEmpty(),
+            val swatches = CustomPalettes.map { palette ->
+                palette to CustomThemeEngine.swatch(
+                    CustomThemeSpec(
+                        seedArgb = palette.seedArgb,
+                        paletteStyle = palette.paletteStyle ?: CustomPaletteStyle.TONAL_SPOT,
+                        contrast = CustomContrast.MEDIUM,
+                        isDark = isDark,
+                    ),
                 )
             }
+            val duplicates = swatches
+                .groupBy { it.second.primary to it.second.primaryContainer }
+                .filterValues { it.size > 1 }
+            assertTrue(
+                "Paletas con el mismo primary/primaryContainer (dark=$isDark): " +
+                    duplicates.values.joinToString { group ->
+                        group.joinToString(" / ") { paletteLabel(it.first) }
+                    },
+                duplicates.isEmpty(),
+            )
         }
     }
 

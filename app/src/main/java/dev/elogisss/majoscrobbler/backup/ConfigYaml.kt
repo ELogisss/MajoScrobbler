@@ -47,6 +47,12 @@ data class AppearanceOverrides(
     val customColorArgb: Int? = null,
     val customPaletteStyle: CustomPaletteStyle? = null,
     val customContrast: CustomContrast? = null,
+    val savedCustomColorArgb: Int? = null,
+    val savedCustomPaletteStyle: CustomPaletteStyle? = null,
+    val savedCustomContrast: CustomContrast? = null,
+    val selectedPaletteSeed: Int? = null,
+    val selectedPaletteSpecified: Boolean = false,
+    val randomPreview: Boolean? = null,
     val themeMode: ThemeMode? = null,
     val shapeIntensity: ShapeIntensity? = null,
     val densityScale: Float? = null,
@@ -72,12 +78,31 @@ data class AppearanceOverrides(
     val hapticStrength: HapticStrength? = null,
     val ambientFps: Int? = null,
 ) {
-    fun applyTo(base: AppearanceOptions): AppearanceOptions = AppearanceOptions(
-        colorMode = colorMode ?: base.colorMode,
-        customColorArgb = customColorArgb ?: base.customColorArgb,
-        customPaletteStyle = customPaletteStyle ?: base.customPaletteStyle,
-        customContrast = customContrast ?: base.customContrast,
-        themeMode = themeMode ?: base.themeMode,
+    fun applyTo(base: AppearanceOptions): AppearanceOptions {
+        val activeColor = customColorArgb ?: base.customColorArgb
+        val activeStyle = customPaletteStyle ?: base.customPaletteStyle
+        val activeContrast = customContrast ?: base.customContrast
+        return AppearanceOptions(
+            colorMode = colorMode ?: base.colorMode,
+            customColorArgb = activeColor,
+            customPaletteStyle = activeStyle,
+            customContrast = activeContrast,
+            savedCustomColorArgb = savedCustomColorArgb
+                ?: customColorArgb
+                ?: base.savedCustomColorArgb,
+            savedCustomPaletteStyle = savedCustomPaletteStyle
+                ?: customPaletteStyle
+                ?: base.savedCustomPaletteStyle,
+            savedCustomContrast = savedCustomContrast
+                ?: customContrast
+                ?: base.savedCustomContrast,
+            selectedPaletteSeed = if (selectedPaletteSpecified) {
+                selectedPaletteSeed
+            } else {
+                base.selectedPaletteSeed
+            },
+            randomPreview = randomPreview ?: base.randomPreview,
+            themeMode = themeMode ?: base.themeMode,
         shapeIntensity = shapeIntensity ?: base.shapeIntensity,
         densityScale = densityScale ?: base.densityScale,
         textScale = textScale ?: base.textScale,
@@ -100,8 +125,9 @@ data class AppearanceOverrides(
         snowflakeDropSpeed = snowflakeDropSpeed ?: base.snowflakeDropSpeed,
         snowflakeStyle = snowflakeStyle ?: base.snowflakeStyle,
         hapticStrength = hapticStrength ?: base.hapticStrength,
-        ambientFps = ambientFps ?: base.ambientFps,
-    )
+            ambientFps = ambientFps ?: base.ambientFps,
+        )
+    }
 }
 
 /** Contenido de un YAML de respaldo/importación (esquema `version: 1`). */
@@ -175,6 +201,11 @@ object ConfigYaml {
                 "custom_color" to formatColorHex(appearance.customColorArgb),
                 "custom_palette_style" to appearance.customPaletteStyle.yamlName,
                 "custom_contrast" to appearance.customContrast.yamlName,
+                "saved_custom_color" to formatColorHex(appearance.savedCustomColorArgb),
+                "saved_custom_palette_style" to appearance.savedCustomPaletteStyle.yamlName,
+                "saved_custom_contrast" to appearance.savedCustomContrast.yamlName,
+                "selected_palette" to appearance.selectedPaletteSeed?.let(::formatColorHex),
+                "random_preview" to appearance.randomPreview,
                 "theme" to appearance.themeMode.yamlName,
                 "shapes" to appearance.shapeIntensity.yamlName,
                 "density_scale" to appearance.densityScale,
@@ -359,6 +390,29 @@ object ConfigYaml {
         }
         val customPaletteStyleRaw = map["custom_palette_style"].asStringOrNull()
         val customContrastRaw = map["custom_contrast"].asStringOrNull()
+        val savedCustomColorRaw = map["saved_custom_color"].asStringOrNull()
+        val savedCustomColorArgb = when {
+            savedCustomColorRaw == null -> null
+            else -> parseColorHex(savedCustomColorRaw)
+                ?: return AppearanceParse.Error(
+                    "Color personalizado guardado inválido: `$savedCustomColorRaw`",
+                )
+        }
+        val savedCustomPaletteStyleRaw = map["saved_custom_palette_style"].asStringOrNull()
+        val savedCustomContrastRaw = map["saved_custom_contrast"].asStringOrNull()
+        val selectedPaletteSpecified = map.containsKey("selected_palette")
+        val selectedPaletteRaw = map["selected_palette"].asStringOrNull()
+        val selectedPaletteSeed = when {
+            !selectedPaletteSpecified -> null
+            selectedPaletteRaw == null -> null
+            else -> parseColorHex(selectedPaletteRaw)
+                ?: return AppearanceParse.Error("Paleta seleccionada inválida: `$selectedPaletteRaw`")
+        }
+        val randomPreviewRaw = when (val rawPreview = map["random_preview"]) {
+            null -> null
+            is Boolean -> rawPreview
+            else -> return AppearanceParse.Error("`random_preview` debe ser booleano")
+        }
         val customUseSystemColorsRaw = when (val rawUse = map["custom_use_system_colors"]) {
             null -> null
             is Boolean -> rawUse
@@ -456,6 +510,14 @@ object ConfigYaml {
             CustomContrast.fromYaml(it)
                 ?: return AppearanceParse.Error("Contraste de tema desconocido: `$it`")
         }
+        val savedCustomPaletteStyle = savedCustomPaletteStyleRaw?.let {
+            CustomPaletteStyle.fromYaml(it)
+                ?: return AppearanceParse.Error("Estilo de paleta guardado desconocido: `$it`")
+        }
+        val savedCustomContrast = savedCustomContrastRaw?.let {
+            CustomContrast.fromYaml(it)
+                ?: return AppearanceParse.Error("Contraste guardado desconocido: `$it`")
+        }
         // `custom_style` era del modelo antiguo: se acepta el campo y se ignora.
         val theme = themeRaw?.let {
             ThemeMode.fromYaml(it)
@@ -521,6 +583,12 @@ object ConfigYaml {
             customColorArgb = customColorArgb,
             customPaletteStyle = customPaletteStyle,
             customContrast = customContrast,
+            savedCustomColorArgb = savedCustomColorArgb,
+            savedCustomPaletteStyle = savedCustomPaletteStyle,
+            savedCustomContrast = savedCustomContrast,
+            selectedPaletteSeed = selectedPaletteSeed,
+            selectedPaletteSpecified = selectedPaletteSpecified,
+            randomPreview = randomPreviewRaw,
             themeMode = theme,
             shapeIntensity = shapes,
             densityScale = densityScale,

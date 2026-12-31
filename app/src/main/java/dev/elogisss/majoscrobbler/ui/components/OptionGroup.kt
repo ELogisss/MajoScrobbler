@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,9 +67,12 @@ fun OptionToggleGroup(
     icons: List<ImageVector?> = emptyList(),
     compact: Boolean = false,
     enabled: Boolean = true,
+    leading: List<(@Composable () -> Unit)?> = emptyList(),
+    alternateLabels: List<String>? = null,
 ) {
     if (labels.isEmpty()) return
-    val hasIcons = icons.any { it != null }
+    val hasLeading = leading.any { it != null }
+    val hasIcons = icons.any { it != null } || hasLeading
     val labelStyle = if (compact) {
         MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
     } else {
@@ -93,32 +99,76 @@ fun OptionToggleGroup(
     val springIntensity = LocalSpringIntensity.current
     val expandedRatio = springPressExpansionRatio(springIntensity)
     val iconSize = 16.dp
+    val customLeadingSize = 24.dp
     val iconGap = 2.dp
+    val customLeadingGap = 4.dp
     val horizontalPaddingPx = with(density) {
         (contentPadding.calculateStartPadding(layoutDirection) +
             contentPadding.calculateEndPadding(layoutDirection)).toPx()
     }
-    val iconExtraPx = with(density) { (iconSize + iconGap).toPx() }
-    val labelWidthsPx = remember(labels, icons, labelStyle, density, textMeasurer, horizontalPaddingPx, iconExtraPx) {
-        labels.mapIndexed { index, label ->
+    val standardIconExtraPx = with(density) { (iconSize + iconGap).toPx() }
+    val customLeadingExtraPx = with(density) { (customLeadingSize + customLeadingGap).toPx() }
+    fun measureLabelWidths(labelList: List<String>): List<Float> =
+        labelList.mapIndexed { index, label ->
             val textWidth = textMeasurer.measure(
                 text = label,
                 style = labelStyle,
                 maxLines = 1,
                 softWrap = false,
             ).size.width.toFloat()
-            textWidth + horizontalPaddingPx + if (icons.getOrNull(index) != null) iconExtraPx else 0f + 1f
+            val leadingExtra = when {
+                leading.getOrNull(index) != null -> customLeadingExtraPx
+                icons.getOrNull(index) != null -> standardIconExtraPx
+                else -> 0f
+            }
+            textWidth + horizontalPaddingPx + leadingExtra + 1f
         }
+    val fullWidths = remember(
+        labels,
+        icons,
+        leading,
+        labelStyle,
+        density,
+        textMeasurer,
+        horizontalPaddingPx,
+        standardIconExtraPx,
+        customLeadingExtraPx,
+    ) { measureLabelWidths(labels) }
+    val alternateWidths = remember(
+        alternateLabels,
+        icons,
+        leading,
+        labelStyle,
+        density,
+        textMeasurer,
+        horizontalPaddingPx,
+        standardIconExtraPx,
+        customLeadingExtraPx,
+    ) {
+        alternateLabels?.let(::measureLabelWidths) ?: emptyList()
     }
     val spacingPx = with(density) { ButtonGroupDefaults.ConnectedSpaceBetween.toPx() }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val columns = optionGroupColumns(
+        val fullColumns = optionGroupColumns(
             itemCount = labels.size,
-            maxLabelWidthPx = labelWidthsPx.maxOrNull() ?: 0f,
+            maxLabelWidthPx = fullWidths.maxOrNull() ?: 0f,
             availableWidthPx = constraints.maxWidth.toFloat(),
             spacingPx = spacingPx,
         )
+        val altColumns = if (alternateWidths.size == labels.size) {
+            optionGroupColumns(
+                itemCount = labels.size,
+                maxLabelWidthPx = alternateWidths.maxOrNull() ?: 0f,
+                availableWidthPx = constraints.maxWidth.toFloat(),
+                spacingPx = spacingPx,
+            )
+        } else {
+            fullColumns
+        }
+        val useAlternate = altColumns > fullColumns
+        val columns = if (useAlternate) altColumns else fullColumns
+        val displayLabels = if (useAlternate) alternateLabels.orEmpty() else labels
         Column(
             verticalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         ) {
@@ -163,6 +213,14 @@ fun OptionToggleGroup(
                                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                                 }
                                 val icon = icons.getOrNull(optionIndex)
+                                val leadingContent = leading.getOrNull(optionIndex)
+                                val fullLabel = labels[optionIndex]
+                                val displayLabel = displayLabels.getOrElse(optionIndex) { fullLabel }
+                                val semanticsModifier = if (displayLabel != fullLabel) {
+                                    Modifier.semantics { contentDescription = fullLabel }
+                                } else {
+                                    Modifier
+                                }
                                 ToggleButton(
                                     checked = optionIndex == selectedIndex,
                                     onCheckedChange = { onSelect(optionIndex) },
@@ -173,21 +231,32 @@ fun OptionToggleGroup(
                                         Modifier.weight(animatedWeight)
                                     }.heightIn(
                                         min = ButtonDefaults.MinHeight,
-                                    ),
+                                    ).then(semanticsModifier),
                                     contentPadding = contentPadding,
                                 ) {
-                                    if (icon != null) {
+                                    if (leadingContent != null || icon != null) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(iconGap),
+                                            horizontalArrangement = Arrangement.spacedBy(
+                                                if (leadingContent != null) customLeadingGap else iconGap,
+                                            ),
                                         ) {
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(iconSize),
-                                            )
+                                            if (leadingContent != null) {
+                                                Box(
+                                                    modifier = Modifier.size(customLeadingSize),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    leadingContent()
+                                                }
+                                            } else if (icon != null) {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(iconSize),
+                                                )
+                                            }
                                             Text(
-                                                text = labels[optionIndex],
+                                                text = displayLabel,
                                                 style = labelStyle,
                                                 textAlign = TextAlign.Center,
                                                 maxLines = 1,
@@ -197,7 +266,7 @@ fun OptionToggleGroup(
                                         }
                                     } else {
                                         Text(
-                                            text = labels[optionIndex],
+                                            text = displayLabel,
                                             style = labelStyle,
                                             textAlign = TextAlign.Center,
                                             maxLines = 1,
