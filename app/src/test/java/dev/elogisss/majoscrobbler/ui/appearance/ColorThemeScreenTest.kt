@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -360,7 +361,7 @@ class ColorThemeScreenTest {
 
     @Test
     fun summaryIncludesStyleAndContrastOnlyWhenRequired() {
-        val mint = CustomPalettes.first { it.nameRes == R.string.appearance_palette_mint }
+        val mint = CustomPalettes.first { it.nameRes == R.string.appearance_palette_pistachio }
         var current by mutableStateOf(
             AppearanceOptions(
                 colorMode = ColorMode.CUSTOM,
@@ -377,7 +378,7 @@ class ColorThemeScreenTest {
             }
         }
         composeRule.waitForIdle()
-        assertEquals("Oscuro · Menta · Tonal Spot · Medio", summary)
+        assertEquals("Oscuro · Pistacho · Tonal Spot · Medio", summary)
 
         current = AppearanceOptions(
             colorMode = ColorMode.DYNAMIC,
@@ -433,5 +434,83 @@ class ColorThemeScreenTest {
         composeRule.onNodeWithContentDescription("Deshacer").performClick()
         assertTrue(undoClicked)
         assertTrue(!redoClicked)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1000dp-h900dp")
+    fun wideScreenShowsEveryPaletteWithoutScrolling() {
+        val options = AppearanceOptions(colorMode = ColorMode.CUSTOM)
+        composeRule.setContent {
+            MajoScrobblerTheme(options) {
+                ColorThemeScreen(
+                    options = options,
+                    isDark = false,
+                    bottomInset = 0.dp,
+                    canUndo = false,
+                    canRedo = false,
+                    onUndo = {},
+                    onRedo = {},
+                    onBack = {},
+                    onLeave = {},
+                    onThemeModeChange = {},
+                    onSelectDynamic = {},
+                    onSelectBrand = {},
+                    onSelectPalette = {},
+                    onSelectCustom = {},
+                    onPaletteStyleChange = {},
+                    onContrastChange = {},
+                    onCustomColorChange = {},
+                    onCustomColorEdited = {},
+                    onRandomColorEdited = {},
+                    onRandomTheme = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("colorThemeGrid")
+            .performScrollToNode(hasContentDescription("Aleatorio"))
+        composeRule.onNodeWithTag("colorGalleryGrid").assert(hasScrollAction().not())
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun phoneKeepsTheScrollableGallery() {
+        val options = AppearanceOptions(colorMode = ColorMode.CUSTOM)
+        composeRule.setContent {
+            MajoScrobblerTheme(options) {
+                ColorThemeScreen(
+                    options = options,
+                    isDark = false,
+                    bottomInset = 0.dp,
+                    canUndo = false,
+                    canRedo = false,
+                    onUndo = {},
+                    onRedo = {},
+                    onBack = {},
+                    onLeave = {},
+                    onThemeModeChange = {},
+                    onSelectDynamic = {},
+                    onSelectBrand = {},
+                    onSelectPalette = {},
+                    onSelectCustom = {},
+                    onPaletteStyleChange = {},
+                    onContrastChange = {},
+                    onCustomColorChange = {},
+                    onCustomColorEdited = {},
+                    onRandomColorEdited = {},
+                    onRandomTheme = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("colorThemeGrid")
+            .performScrollToNode(hasContentDescription("Aleatorio"))
+        composeRule.onNodeWithTag("colorGalleryGrid").assert(hasScrollAction())
+    }
+
+    @Test
+    fun galleryColumnsGrowWithTheAvailableWidth() {
+        assertEquals(null, galleryStaticColumns(fittingColumns = 7, total = 48))
+        assertEquals(8, galleryStaticColumns(fittingColumns = 11, total = 48))
+        assertEquals(12, galleryStaticColumns(fittingColumns = 15, total = 48))
+        assertEquals(16, galleryStaticColumns(fittingColumns = 30, total = 48))
     }
 }

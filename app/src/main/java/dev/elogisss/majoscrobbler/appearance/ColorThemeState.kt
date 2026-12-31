@@ -245,10 +245,11 @@ fun parseHctValue(raw: String): Float? = raw.trim().replace(',', '.').toFloatOrN
 
 fun formatRgbChannel(value: Int): String = value.coerceIn(0, 255).toString()
 
-/** Ordena las paletas por matiz y tono HCT, ignorando las familias. */
+/** Ordena las paletas por matiz y tono HCT, ignorando las familias; los grises van al final. */
 val CustomPalettesByHueTone: List<CustomPalette> by lazy {
     CustomPalettes.sortedWith(
         compareBy<CustomPalette>(
+            { it.paletteStyle == CustomPaletteStyle.MONOCHROME },
             { Hct.fromInt(sanitizeCustomSeedArgb(it.seedArgb)).hue.toFloat() },
             { Hct.fromInt(sanitizeCustomSeedArgb(it.seedArgb)).tone.toFloat() },
         ),

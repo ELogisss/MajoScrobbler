@@ -210,7 +210,7 @@ class AppearanceRepositoryTest {
         assertEquals(CustomPaletteStyle.EXPRESSIVE, repository.current().customPaletteStyle)
         repository.editColorTheme { it.selectPalette(second) }
         assertEquals(second.seedArgb, repository.current().customColorArgb)
-        assertEquals(first.paletteStyle ?: CustomPaletteStyle.TONAL_SPOT, repository.current().customPaletteStyle)
+        assertEquals(second.paletteStyle ?: CustomPaletteStyle.TONAL_SPOT, repository.current().customPaletteStyle)
         assertEquals(CustomContrast.MEDIUM, repository.current().customContrast)
         repository.editColorTheme { it.selectCustom() }
         val restored = repository.current()

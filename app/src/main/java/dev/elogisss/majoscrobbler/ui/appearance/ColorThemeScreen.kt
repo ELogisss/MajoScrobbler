@@ -116,6 +116,7 @@ import dev.elogisss.majoscrobbler.appearance.CustomContrast
 import dev.elogisss.majoscrobbler.appearance.CustomPalette
 import dev.elogisss.majoscrobbler.appearance.CustomPaletteStyle
 import dev.elogisss.majoscrobbler.appearance.CustomPalettes
+import dev.elogisss.majoscrobbler.appearance.CustomPalettesByHueTone
 import dev.elogisss.majoscrobbler.appearance.CustomThemeEngine
 import dev.elogisss.majoscrobbler.appearance.CustomThemeSpec
 import dev.elogisss.majoscrobbler.appearance.CustomThemeSwatch
@@ -143,10 +144,10 @@ import dev.elogisss.majoscrobbler.ui.components.ExpressiveAnimatedVisibility
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
 import dev.elogisss.majoscrobbler.ui.components.expressiveItemModifier
 import dev.elogisss.majoscrobbler.ui.components.expressiveSpatialSpec
-import dev.elogisss.majoscrobbler.ui.theme.hueSpectrumGrayStops
 import dev.elogisss.majoscrobbler.ui.theme.hueSpectrumStops
 import dev.elogisss.majoscrobbler.ui.theme.rememberResolvedColorScheme
 import kotlinx.coroutines.launch
@@ -157,10 +158,18 @@ private val GallerySpacing = 8.dp
 private const val GALLERY_ROWS = 6
 private val GalleryHeight = GallerySwatchSize * GALLERY_ROWS + GallerySpacing * (GALLERY_ROWS - 1)
 private val CustomRowSwatchSize = 56.dp
-private val HueBarHeight = 76.dp
+private val HueBarHeight = 56.dp
 private val HueBarThumbSize = 28.dp
 private val HueBarBubbleSize = 36.dp
 private val HistoryFadeWidth = 32.dp
+private val GalleryMinCellWidth = 52.dp
+private val SwatchBadgeSize = 20.dp
+private const val DisabledHueAlpha = 0.38f
+private val GalleryStaticColumns = listOf(16, 12, 8)
+
+/** Columnas para mostrar todas las paletas sin scroll, o null si el ancho no alcanza. */
+internal fun galleryStaticColumns(fittingColumns: Int, total: Int): Int? =
+    GalleryStaticColumns.firstOrNull { it <= fittingColumns && total % it == 0 }
 
 @Composable
 internal fun rememberThemeIsDark(mode: ThemeMode): Boolean = when (mode) {
@@ -494,38 +503,67 @@ fun ColorThemeScreen(
                             .then(expressiveItemModifier()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Box(
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(GalleryHeight),
+                                .expressiveContentSize(),
                         ) {
-                            LazyHorizontalGrid(
-                                rows = GridCells.Fixed(GALLERY_ROWS),
-                                state = galleryState,
-                                modifier = Modifier.fillMaxSize().testTag("colorGalleryGrid"),
-                                contentPadding = PaddingValues(0.dp),
-                                horizontalArrangement = Arrangement.spacedBy(GallerySpacing),
-                                verticalArrangement = Arrangement.spacedBy(GallerySpacing),
-                            ) {
-                                itemsIndexed(
-                                    items = galleryPalettes,
-                                    key = { _, palette -> "palette-${palette.nameRes}" },
-                                ) { index, palette ->
-                                    PaletteSwatch(
-                                        name = stringResource(palette.nameRes),
-                                        swatch = gallerySwatches.getValue(palette),
-                                        selected = paletteIsSelected(palette, options),
-                                        shapeIndex = index,
-                                        onClick = { onSelectPalette(palette) },
-                                        modifier = Modifier.size(GallerySwatchSize),
-                                    )
+                            val columns = galleryStaticColumns(
+                                fittingColumns = (maxWidth / GalleryMinCellWidth).toInt(),
+                                total = galleryPalettes.size,
+                            )
+                            val swatch: @Composable (Int, CustomPalette) -> Unit = { index, palette ->
+                                PaletteSwatch(
+                                    name = stringResource(palette.nameRes),
+                                    swatch = gallerySwatches.getValue(palette),
+                                    selected = paletteIsSelected(palette, options),
+                                    shapeIndex = index,
+                                    onClick = { onSelectPalette(palette) },
+                                    modifier = Modifier.size(GallerySwatchSize),
+                                )
+                            }
+                            if (columns != null) {
+                                // Caben todas: se reparten en el ancho, con menos filas cuanto más ancha la pantalla.
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().testTag("colorGalleryGrid"),
+                                    verticalArrangement = Arrangement.spacedBy(GallerySpacing),
+                                ) {
+                                    CustomPalettesByHueTone.chunked(columns).forEachIndexed { row, palettes ->
+                                        Row(modifier = Modifier.fillMaxWidth()) {
+                                            repeat(columns) { column ->
+                                                Box(
+                                                    modifier = Modifier.weight(1f),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    palettes.getOrNull(column)?.let {
+                                                        swatch(row * columns + column, it)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                LazyHorizontalGrid(
+                                    rows = GridCells.Fixed(GALLERY_ROWS),
+                                    state = galleryState,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(GalleryHeight)
+                                        .galleryEdgeFade(canScrollGalleryLeft, canScrollGalleryRight)
+                                        .testTag("colorGalleryGrid"),
+                                    contentPadding = PaddingValues(0.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(GallerySpacing),
+                                    verticalArrangement = Arrangement.spacedBy(GallerySpacing),
+                                ) {
+                                    itemsIndexed(
+                                        items = galleryPalettes,
+                                        key = { _, palette -> "palette-${palette.nameRes}" },
+                                    ) { index, palette ->
+                                        swatch(index, palette)
+                                    }
                                 }
                             }
-                            GalleryEdgeFade(
-                                canScrollLeft = canScrollGalleryLeft,
-                                canScrollRight = canScrollGalleryRight,
-                                modifier = Modifier.matchParentSize(),
-                            )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -542,7 +580,6 @@ fun ColorThemeScreen(
                                     colorDialog = ColorValueDialogTarget.Custom
                                 },
                                 modifier = Modifier.size(CustomRowSwatchSize),
-                                checkStyle = SwatchCheckStyle.CustomCircle,
                             )
                             HueBar(
                                 modifier = Modifier.weight(1f),
@@ -757,11 +794,10 @@ private fun MiniColorModeIcon(
 }
 
 @Composable
-private fun GalleryEdgeFade(
+private fun Modifier.galleryEdgeFade(
     canScrollLeft: Boolean,
     canScrollRight: Boolean,
-    modifier: Modifier = Modifier,
-) {
+): Modifier {
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val leftAlpha by animateFloatAsState(
         targetValue = if (canScrollLeft) 1f else 0f,
@@ -773,11 +809,8 @@ private fun GalleryEdgeFade(
         animationSpec = effectsSpec,
         label = "galleryFadeRight",
     )
-    if (leftAlpha <= 0.001f && rightAlpha <= 0.001f) return
-    Box(
-        modifier = modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
+    return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
                 drawContent()
                 val fadePx = HistoryFadeWidth.toPx().coerceAtMost(size.width / 2f)
                 if (leftAlpha > 0.001f) {
@@ -810,11 +843,8 @@ private fun GalleryEdgeFade(
                         blendMode = BlendMode.DstOut,
                     )
                 }
-            },
-    )
+        }
 }
-
-private enum class SwatchCheckStyle { Standard, CustomCircle }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -826,7 +856,6 @@ private fun PaletteSwatch(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
-    checkStyle: SwatchCheckStyle = SwatchCheckStyle.Standard,
 ) {
     val morphPair = swatchShapePairs[shapeIndex.mod(swatchShapePairs.size)]
     val morph = remember(morphPair) { Morph(morphPair.first, morphPair.second) }
@@ -883,26 +912,16 @@ private fun PaletteSwatch(
             }
         }
         if (checkProgress > 0f) {
-            val badgeModifier = if (checkStyle == SwatchCheckStyle.CustomCircle) {
-                Modifier
-                    .size(24.dp)
-                    .graphicsLayer {
-                        alpha = checkProgress
-                        scaleX = 0.6f + 0.4f * checkProgress
-                        scaleY = 0.6f + 0.4f * checkProgress
-                    }
-                    .clip(CircleShape)
-                    .background(swatch.surfaceContainer)
-            } else {
-                Modifier
-                    .size(24.dp)
-                    .graphicsLayer {
-                        alpha = checkProgress
-                        scaleX = 0.6f + 0.4f * checkProgress
-                        scaleY = 0.6f + 0.4f * checkProgress
-                    }
-                    .background(swatch.surfaceContainer, MaterialTheme.shapes.small)
-            }
+            val badgeModifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(SwatchBadgeSize)
+                .graphicsLayer {
+                    alpha = checkProgress
+                    scaleX = 0.6f + 0.4f * checkProgress
+                    scaleY = 0.6f + 0.4f * checkProgress
+                }
+                .clip(CircleShape)
+                .background(swatch.surfaceContainer)
             Box(
                 modifier = badgeModifier,
                 contentAlignment = Alignment.Center,
@@ -911,7 +930,7 @@ private fun PaletteSwatch(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
                     tint = swatch.onSurface,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
@@ -1183,7 +1202,6 @@ private fun HueBar(
     val seedFraction = barFractionFromSeed(displayedSeed).coerceIn(0f, 1f)
     val barFraction = dragFraction ?: seedFraction
     val colorStops = remember { hueSpectrumStops() }
-    val grayStops = remember { hueSpectrumGrayStops() }
     val activeProgress by animateFloatAsState(
         targetValue = if (enabled) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
@@ -1278,7 +1296,8 @@ private fun HueBar(
 
     val outlineColor = MaterialTheme.colorScheme.outline
     BoxWithConstraints(modifier = baseModifier) {
-        val barTop = HueBarHeight - 6.dp - HueBarThumbSize
+        val barTop = (HueBarHeight - HueBarThumbSize) / 2
+        val bubbleTop = barTop - HueBarBubbleSize - 4.dp
         val barFractionPos = barFraction
         val thumbX = (maxWidth - HueBarThumbSize) * barFractionPos
         val bubbleX = ((maxWidth - HueBarBubbleSize) * barFractionPos)
@@ -1287,18 +1306,11 @@ private fun HueBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(HueBarThumbSize)
-                .align(Alignment.BottomStart)
-                .offset(y = (-6).dp)
+                .align(Alignment.CenterStart)
+                .graphicsLayer { alpha = DisabledHueAlpha + (1f - DisabledHueAlpha) * activeProgress }
                 .clip(MaterialTheme.shapes.large),
         ) {
-            drawRect(brush = Brush.horizontalGradient(colors = grayStops))
-            if (activeProgress > 0.001f) {
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = colorStops.map { it.copy(alpha = activeProgress) },
-                    ),
-                )
-            }
+            drawRect(brush = Brush.horizontalGradient(colors = colorStops))
         }
         if (!enabled) {
             Box(
@@ -1330,7 +1342,7 @@ private fun HueBar(
                     .size(HueBarBubbleSize)
                     .offset(
                         x = bubbleX,
-                        y = 0.dp,
+                        y = bubbleTop,
                     )
                     .graphicsLayer {
                         alpha = bubbleProgress
@@ -1345,7 +1357,7 @@ private fun HueBar(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 val stemX = thumbX.toPx() + HueBarThumbSize.toPx() / 2f
-                val bubbleBottom = HueBarBubbleSize.toPx()
+                val bubbleBottom = (bubbleTop + HueBarBubbleSize).toPx()
                 val thumbCenterY = barTop.toPx() + HueBarThumbSize.toPx() / 2f
                 drawLine(
                     color = outlineColor.copy(alpha = bubbleProgress),
