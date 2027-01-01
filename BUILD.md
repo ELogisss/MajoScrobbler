@@ -72,8 +72,8 @@ en `:data`, así que editar UI en `:app` no ejecuta KSP.
 ## Configuración de la app
 
 - `namespace` y `applicationId`: `dev.elogisss.majoscrobbler`
-- `versionCode`: 17
-- `versionName`: `0.3.0-beta.11`
+- `versionCode`: 18
+- `versionName`: `0.3.0-beta.12`
 - `minSdk`: 26
 - `targetSdk`: 37
 - `compileSdk`: 37, `compileSdkMinor`: 1
