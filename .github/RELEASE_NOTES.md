@@ -1,14 +1,15 @@
-# MajoScrobbler v0.3.0-beta.12
+# MajoScrobbler v0.3.0-beta.13
 
-Duodécima beta de la serie 0.3: reconexión del detector tras actualizar, estado del scrobbler y separación de artistas múltiples.
+Decimotercera beta de la serie 0.3: mejoras en Artista, Álbum y Ajustes, «Acerca de» como funda de disco, app de prueba y estabilidad de estado y pestañas.
 
 ## Cambios
 
-- **Scrobbles tras actualizar:** la app pide a Android reconectar el servicio de detección al abrirla y tras instalar una actualización.
-- **Estado del scrobbler:** nuevo submenú en Ajustes con el estado, el acceso a notificaciones, la optimización de batería y la guía de dontkillmyapp.com.
-- **Aviso de inactividad:** visible mientras falte el permiso, el servicio esté desconectado o no haya servidor. «Ignorar» lo oculta hasta que se cierra la app.
-- **Notificación persistente (opcional):** indica si el scrobbler está activo y qué está sonando.
-- **Artistas múltiples:** separación con separadores configurables y vista adaptable en las fichas.
+- **Artista y Álbum:** medallas con icono; tarjetas de álbum con altura uniforme de dos líneas; Pulse integrado en su propia tarjeta; se elimina el bloque Rendimiento; acciones de Administrar como filas tonales con iconos; los álbumes repetidos de un artista se agrupan y los títulos no cambian la altura.
+- **Ajustes:** menú reagrupado en Servidor y conexión, Scrobbling, Herramientas, Personalización y Sistema y datos; entrada de submenús y cambio entre secciones sin saltos; las figuras Material de las tarjetas giran al pulsar sin alterar el icono.
+- **Acerca de:** rediseñado como la funda de un disco, con vinilo giratorio a 33⅓ rpm (pausa y arrastre), manifiesto, créditos, enlaces, dependencias y contraportada.
+- **App de prueba:** variante `preview` («MajoScrobbler Test», icono naranja) que convive con la app normal, no envía scrobbles y puede copiar la configuración del perfil activo; incluye workflow que publica su APK en cada PR.
+- **Scrobbler:** estado de conexión con comprobación inicial para evitar avisos falsos y pantalla de carga mientras se obtiene el estado.
+- **Pestañas:** el alpha de las páginas de PagedTabs se mantiene estable al volver a una pestaña tras hacer scroll en otra.
 
 ## Problemas conocidos
 
