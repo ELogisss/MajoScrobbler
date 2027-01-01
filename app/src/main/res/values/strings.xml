@@ -822,9 +822,9 @@
         <item quantity="other">%1$d canciones</item>
     </plurals>
     <string name="albumless_tracks_empty_title">Sin datos</string>
-    <string name="settings_test_section">App de prueba</string>
-    <string name="settings_test_summary">Esta app no envía scrobbles: se quedan en la cola. El servidor es el mismo, así que borrar o fusionar sí afecta a tus datos.</string>
-    <string name="settings_test_copy">Copiar de la app normal</string>
-    <string name="settings_test_ok">Configuración copiada.</string>
-    <string name="settings_test_error">No se pudo copiar. Actualiza la app normal y comprueba que ambas usen la misma firma.</string>
+    <string name="settings_copy_main_section">App de prueba</string>
+    <string name="settings_copy_main_summary">Esta app no envía scrobbles: se quedan en la cola. El servidor es el mismo, así que borrar o fusionar sí afecta a tus datos.</string>
+    <string name="settings_copy_main_copy">Copiar de la app normal</string>
+    <string name="settings_copy_main_ok">Configuración copiada.</string>
+    <string name="settings_copy_main_error">No se pudo copiar. Actualiza la app normal y comprueba que ambas usen la misma firma.</string>
 </resources>

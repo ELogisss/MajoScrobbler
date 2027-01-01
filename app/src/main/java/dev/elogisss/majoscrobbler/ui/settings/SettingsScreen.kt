@@ -2450,10 +2450,10 @@ private fun CopyFromMainAppCard(viewModel: SettingsViewModel) {
     val scope = rememberCoroutineScope()
     var result by remember { mutableStateOf<Boolean?>(null) }
     var copying by remember { mutableStateOf(false) }
-    SectionLabel(stringResource(R.string.settings_test_section))
+    SectionLabel(stringResource(R.string.settings_copy_main_section))
     TonalCard {
         Text(
-            text = stringResource(R.string.settings_test_summary),
+            text = stringResource(R.string.settings_copy_main_summary),
             style = MaterialTheme.typography.bodyMedium,
         )
         Button(
@@ -2470,11 +2470,11 @@ private fun CopyFromMainAppCard(viewModel: SettingsViewModel) {
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(stringResource(R.string.settings_test_copy))
+            Text(stringResource(R.string.settings_copy_main_copy))
         }
         result?.let { copied ->
             ResultText(
-                stringResource(if (copied) R.string.settings_test_ok else R.string.settings_test_error),
+                stringResource(if (copied) R.string.settings_copy_main_ok else R.string.settings_copy_main_error),
                 isError = !copied,
             )
         }
