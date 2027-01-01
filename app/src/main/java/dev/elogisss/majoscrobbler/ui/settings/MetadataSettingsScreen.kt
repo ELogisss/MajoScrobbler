@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -386,12 +387,12 @@ private fun ArtistSeparatorTile(
                 role = Role.Switch
                 stateDescription = stateText
             },
-        shapes = ToggleButtonDefaults.shapes(
+        shapes = ToggleButtonShapes(
             shape = base,
             pressedShape = MaterialTheme.shapes.small,
             checkedShape = checkedShape,
         ),
-        colors = ToggleButtonDefaults.toggleButtonColors(
+        colors = ToggleButtonDefaults.colors(
             containerColor = scheme.surfaceContainer,
             contentColor = scheme.onSurfaceVariant,
             checkedContainerColor = scheme.tertiaryContainer,
