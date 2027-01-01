@@ -42,10 +42,6 @@ internal class ListenerRebinder(
     companion object {
         const val REBIND_TIMEOUT_MS = 3_000L
 
-        /** Lo actualiza [ScrobbleDetectionService] al conectarse y desconectarse. */
-        @Volatile
-        var connected: Boolean = false
-
         private var instance: ListenerRebinder? = null
 
         /** Instancia del proceso; usar solo desde el hilo principal. */
@@ -56,13 +52,8 @@ internal class ListenerRebinder(
             val component = ComponentName(context, ScrobbleDetectionService::class.java)
             val handler = Handler(Looper.getMainLooper())
             return ListenerRebinder(
-                isAccessGranted = {
-                    Settings.Secure.getString(
-                        context.contentResolver,
-                        "enabled_notification_listeners",
-                    )?.split(':')?.any { ComponentName.unflattenFromString(it) == component } == true
-                },
-                isConnected = { connected },
+                isAccessGranted = { isNotificationAccessGranted(context) },
+                isConnected = { ScrobblerRuntime.connected.value },
                 requestRebind = { NotificationListenerService.requestRebind(component) },
                 toggleComponent = {
                     val packages = context.packageManager
@@ -81,4 +72,11 @@ internal class ListenerRebinder(
             )
         }
     }
+}
+
+internal fun isNotificationAccessGranted(context: Context): Boolean {
+    val component = ComponentName(context, ScrobbleDetectionService::class.java)
+    return Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+        ?.split(':')
+        ?.any { ComponentName.unflattenFromString(it) == component } == true
 }

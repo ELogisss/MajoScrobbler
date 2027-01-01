@@ -252,6 +252,15 @@ class SettingsRepository(
         prefs[KEY_METADATA_SPOTIFY_CLIENT_ID].orEmpty()
     }
 
+    /** Notificación fija con el estado del scrobbler. */
+    val statusNotificationEnabled: Flow<Boolean> = appContext.settingsDataStore.data.map { prefs ->
+        prefs[KEY_STATUS_NOTIFICATION] ?: false
+    }
+
+    suspend fun setStatusNotificationEnabled(enabled: Boolean) {
+        appContext.settingsDataStore.edit { prefs -> prefs[KEY_STATUS_NOTIFICATION] = enabled }
+    }
+
     /** Ignora reproducción remota (Spotify Connect, Cast): no cuenta ni envía nada. */
     val ignoreRemotePlayback: Flow<Boolean> = appContext.settingsDataStore.data.map { prefs ->
         prefs[KEY_IGNORE_REMOTE_PLAYBACK] ?: DEFAULT_IGNORE_REMOTE_PLAYBACK
@@ -640,6 +649,7 @@ class SettingsRepository(
         val KEY_METADATA_SOURCE_ORDER = stringPreferencesKey("metadata_source_order")
         val KEY_METADATA_DISABLED_SOURCES = stringPreferencesKey("metadata_disabled_sources")
         val KEY_METADATA_SPOTIFY_CLIENT_ID = stringPreferencesKey("metadata_spotify_client_id")
+        val KEY_STATUS_NOTIFICATION = booleanPreferencesKey("status_notification")
         val KEY_IGNORE_REMOTE_PLAYBACK = booleanPreferencesKey("ignore_remote_playback")
     }
 }

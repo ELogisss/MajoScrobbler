@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="status_title">Estado del scrobbler</string>
+    <string name="status_active">Scrobbler activo</string>
+    <string name="status_inactive">Scrobbler inactivo</string>
+    <string name="status_active_summary">Escuchando las apps permitidas.</string>
+    <string name="status_problem_no_access">Falta el acceso a notificaciones.</string>
+    <string name="status_problem_disconnected">Android desconectó el servicio. Toca para reconectar o desactiva y activa el acceso a notificaciones.</string>
+    <string name="status_problem_no_server">No hay ningún servidor configurado.</string>
+    <string name="status_ignore">Ignorar</string>
+    <string name="status_fix">Revisar</string>
+    <string name="status_permissions_section">Permisos y segundo plano</string>
+    <string name="status_battery_title">Optimización de batería</string>
+    <string name="status_battery_unrestricted">Sin restricciones.</string>
+    <string name="status_battery_restricted">Android puede detener la detección. Toca para permitirla sin restricciones.</string>
+    <string name="status_dkma_title">Don\'t kill my app</string>
+    <string name="status_dkma_summary">Guía para que tu fabricante no cierre la app en segundo plano.</string>
+    <string name="status_notification_section">Notificación</string>
+    <string name="status_notification_title">Notificación persistente</string>
+    <string name="status_notification_summary">Muestra si el scrobbler está activo y qué está sonando.</string>
+    <string name="status_notification_denied">Permite las notificaciones de la app en los ajustes de Android.</string>
+    <string name="status_notification_channel">Estado del scrobbler</string>
+    <string name="status_notification_playing">Escuchando ahora</string>
+    <string name="status_notification_idle">Esperando música.</string>
+    <string name="status_notification_inactive">Abre la app para revisarlo.</string>
+</resources>

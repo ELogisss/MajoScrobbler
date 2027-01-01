@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -83,7 +84,8 @@ class ScrobbleDetectionService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        ListenerRebinder.connected = true
+        ScrobblerRuntime.connected.value = true
+        ScrobbleStatusNotifier.start(applicationContext)
         val manager = getSystemService(MediaSessionManager::class.java) ?: return
         sessionManager = manager
         val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
@@ -100,7 +102,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
-        ListenerRebinder.connected = false
+        ScrobblerRuntime.connected.value = false
         clearControllers()
         activeListener?.let { sessionManager?.removeOnActiveSessionsChangedListener(it) }
         activeListener = null
@@ -108,7 +110,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
-        ListenerRebinder.connected = false
+        ScrobblerRuntime.connected.value = false
         clearControllers()
         scope.cancel()
         dispatcher.close()
@@ -191,6 +193,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
 
     private fun clearControllers() {
         cancelAllScheduledChecks()
+        ScrobblerRuntime.nowPlaying.value = emptyMap()
         val sessionIds = (
             synchronized(controllerLock) { registered.map { it.sessionId } } +
                 lastSnapshots.values.map { it.sessionId }
@@ -209,6 +212,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
 
     private fun closeTrackers(sessionIds: Set<String>) {
         if (sessionIds.isEmpty()) return
+        ScrobblerRuntime.nowPlaying.update { it - sessionIds }
         val now = System.currentTimeMillis()
         synchronized(engineLock) {
             sessionIds.forEach { sessionId ->
@@ -311,6 +315,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
         scope.launch {
             val rulesConfig = container.rulesRepository.config.value
             if (!rulesConfig.apps.allows(snapshot.packageName)) {
+                ScrobblerRuntime.nowPlaying.update { it - sessionId }
                 mainHandler.post { cancelScheduledCheck(sessionId) }
                 return@launch
             }
@@ -333,6 +338,16 @@ class ScrobbleDetectionService : NotificationListenerService() {
                     snapshot = snapshot,
                     ignoreRemotePlayback = ignoreRemote,
                 )
+            }
+            ScrobblerRuntime.nowPlaying.update { playing ->
+                if (snapshot.isPlaying && !snapshot.stopped && !ignoredRemote) {
+                    val label = listOf(snapshot.title, snapshot.artists.joinToString(", "))
+                        .filter { it.isNotBlank() }
+                        .joinToString(" — ")
+                    playing + (sessionId to label)
+                } else {
+                    playing - sessionId
+                }
             }
             if (completed != null) {
                 val profileId = runCatching {

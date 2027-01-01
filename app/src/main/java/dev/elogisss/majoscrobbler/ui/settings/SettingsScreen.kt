@@ -157,6 +157,8 @@ import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import dev.elogisss.majoscrobbler.viewer.ChartEntity
 import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import kotlinx.coroutines.Dispatchers
+import dev.elogisss.majoscrobbler.ui.status.ScrobblerStatusContent
+import dev.elogisss.majoscrobbler.ui.status.ScrobblerStatusViewModel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -169,6 +171,7 @@ internal enum class SettingsSection(val titleRes: Int) {
     METADATA(R.string.settings_metadata_title),
     METADATA_LASTFM(R.string.settings_metadata_provider_lastfm),
     METADATA_SPOTIFY(R.string.settings_metadata_provider_spotify),
+    STATUS(R.string.status_title),
     SCROBBLING(R.string.settings_scrobble_title),
     APPS(R.string.settings_apps_title),
     APPEARANCE(R.string.appearance_title),
@@ -187,6 +190,7 @@ private val settingsSectionOrder = listOf(
     SettingsSection.METADATA,
     SettingsSection.METADATA_LASTFM,
     SettingsSection.METADATA_SPOTIFY,
+    SettingsSection.STATUS,
     SettingsSection.SCROBBLING,
     SettingsSection.APPS,
     SettingsSection.RULES,
@@ -290,6 +294,7 @@ fun SettingsScreen(
     onSectionNameChange: ((String) -> Unit)? = null,
     viewModel: SettingsViewModel = viewModel(),
     appearanceViewModel: AppearanceViewModel = viewModel(),
+    statusViewModel: ScrobblerStatusViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val appearance by appearanceViewModel.options.collectAsStateWithLifecycle()
@@ -597,6 +602,11 @@ fun SettingsScreen(
                 onOpenOnboarding = onOpenOnboarding,
                 onOpenManualScrobble = openManualScrobbleInSettings,
                 onOpenAlbumlessTracks = openAlbumlessTracksInSettings,
+            )
+
+            SettingsSection.STATUS -> ScrobblerStatusContent(
+                viewModel = statusViewModel,
+                onOpenConnection = { openSection(SettingsSection.CONNECTION) },
             )
 
             SettingsSection.SCROBBLING -> ScrobblingSettingsContent(
@@ -1153,6 +1163,17 @@ private fun SettingsMainContent(
 
     SectionLabel(stringResource(R.string.settings_group_scrobbling))
     val scrobblingEntries = buildList {
+        add(
+            select(
+                ListGroupEntry(
+                    icon = Icons.Filled.Info,
+                    title = stringResource(R.string.status_title),
+                    summary = stringResource(R.string.status_notification_summary),
+                    onClick = { onOpenSection(SettingsSection.STATUS) },
+                ),
+                SettingsSection.STATUS,
+            ),
+        )
         add(
             select(
                 ListGroupEntry(

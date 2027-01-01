@@ -151,6 +151,8 @@ import dev.elogisss.majoscrobbler.ui.rules.RulesScreen
 import dev.elogisss.majoscrobbler.ui.search.SearchScreen
 import dev.elogisss.majoscrobbler.ui.settings.SettingsScreen
 import dev.elogisss.majoscrobbler.ui.settings.SettingsSection
+import dev.elogisss.majoscrobbler.ui.status.ScrobblerStatusViewModel
+import dev.elogisss.majoscrobbler.ui.status.ScrobblerWarningBanner
 import dev.elogisss.majoscrobbler.ui.top.TopHistoryRoutes
 import dev.elogisss.majoscrobbler.ui.top.TopHistoryScreen
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
@@ -391,6 +393,7 @@ fun MajoScrobblerNavHost(
             scrollAccumulator = 0f
         }
     }
+    val statusViewModel: ScrobblerStatusViewModel = viewModel()
     CompositionLocalProvider(LocalNavBarVisibilityController provides navBarController) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
@@ -476,6 +479,17 @@ fun MajoScrobblerNavHost(
                         .nestedScroll(navScrollConnection),
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
+                        ScrobblerWarningBanner(
+                            viewModel = statusViewModel,
+                            visible = destinationRoute != null &&
+                                destinationRoute != NavRoutes.ONBOARDING &&
+                                !(selectedTabRoute == NavRoutes.SETTINGS && onMainTabs &&
+                                    settingsSectionName == SettingsSection.STATUS.name),
+                            onFix = {
+                                settingsSectionName = SettingsSection.STATUS.name
+                                navigateTab(NavRoutes.SETTINGS)
+                            },
+                        )
                         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             Box(
                                 modifier = Modifier
