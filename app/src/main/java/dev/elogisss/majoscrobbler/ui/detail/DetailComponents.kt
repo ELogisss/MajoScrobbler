@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -48,7 +49,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
@@ -57,8 +57,6 @@ import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.maloja.ChartAlbum
 import dev.elogisss.majoscrobbler.maloja.ChartTrack
 import dev.elogisss.majoscrobbler.maloja.Medals
-import dev.elogisss.majoscrobbler.maloja.PerformanceResponse
-import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Track
@@ -66,9 +64,10 @@ import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.ListRow
-import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
+import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
+import dev.elogisss.majoscrobbler.ui.components.PeriodOption
+import dev.elogisss.majoscrobbler.ui.components.icon
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
-import dev.elogisss.majoscrobbler.ui.components.PulsePeriodRow
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
@@ -76,9 +75,9 @@ import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.expressivePressScale
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.components.rememberMotionCrossfadeMillis
+import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
 import dev.elogisss.majoscrobbler.ui.home.pulsePointHistoryRange
 import dev.elogisss.majoscrobbler.ui.insights.InsightsRow
-import dev.elogisss.majoscrobbler.ui.insights.RankTier
 import dev.elogisss.majoscrobbler.ui.insights.pulseRows
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import dev.elogisss.majoscrobbler.viewer.HistoryRange
@@ -288,9 +287,21 @@ fun DetailStats(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MedalChip(stringResource(R.string.detail_medal_gold, gold), Modifier.weight(1f))
-                MedalChip(stringResource(R.string.detail_medal_silver, silver), Modifier.weight(1f))
-                MedalChip(stringResource(R.string.detail_medal_bronze, bronze), Modifier.weight(1f))
+                MedalChip(
+                    label = stringResource(R.string.detail_medal_gold, gold),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                MedalChip(
+                    label = stringResource(R.string.detail_medal_silver, silver),
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.weight(1f),
+                )
+                MedalChip(
+                    label = stringResource(R.string.detail_medal_bronze, bronze),
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -360,19 +371,38 @@ private fun StatCard(
 }
 
 @Composable
-private fun MedalChip(label: String, modifier: Modifier = Modifier) {
+private fun MedalChip(
+    label: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.EmojiEvents,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -464,10 +494,10 @@ fun <T> DetailSectionViewer(
 /**
  * Expressive plan (secciones extra de fichas):
  * - Formas: portadas con MaterialShapes.Cookie9Sided mediante EntityImageBadge; filas unidas con
- *   listGroupShape y tarjetas TonalCard; selector de periodo como OptionToggleGroup conectado.
+ *   listGroupShape y tarjetas TonalCard; Pulse integra PeriodDropdown en la cabecera de su tarjeta.
  * - Movimiento: LinearWavyProgressIndicator animada con el motionScheme y velocidad nula si el
  *   sistema quita animaciones; EntityImageBadge usa LoadingIndicator en carga.
- * - Componentes: DetailSectionHeader, TonalCard, OptionToggleGroup, ListGroup/ListRow,
+ * - Componentes: DetailSectionHeader, TonalCard, PeriodDropdown, ListGroup/ListRow,
  *   EntityImageBadge, botones de texto de 48dp y estados del viewer.
  * - Énfasis: títulos de sección en primary, conteos/rangos en titleLarge teñidos por rol o tier y
  *   etiquetas de periodo en labelMedium.
@@ -529,6 +559,7 @@ fun AlbumShowcaseRow(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
+                        minLines = 2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -787,120 +818,72 @@ internal fun trackArtistsSummary(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun InsightsPair(
+fun DetailPulseSection(
     pulseSection: ViewerSection<PulseResponse>,
-    performanceSection: ViewerSection<PerformanceResponse>,
     period: DetailInsightsPeriod,
     onSelectPeriod: (DetailInsightsPeriod) -> Unit,
     onOpenPulse: () -> Unit,
-    onOpenPerformance: () -> Unit,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
     onOpenPulseRange: (HistoryRange) -> Unit = {},
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val wide = maxWidth >= 600.dp
-        val pulsePeriod = period.toHomePulsePeriod()
-        Column(
+    val pulsePeriod = period.toHomePulsePeriod()
+    val pulseTitle = stringResource(R.string.home_pulse_title)
+    TonalCard(modifier = modifier) {
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PulsePeriodRow(
+            SectionLabel(text = pulseTitle, startPadding = 0.dp)
+            PeriodDropdown(
+                options = HomePulsePeriod.entries.map { entry ->
+                    PeriodOption(
+                        value = entry,
+                        label = stringResource(entry.labelRes),
+                        icon = entry.icon(),
+                    )
+                },
                 selected = pulsePeriod,
                 onSelect = { onSelectPeriod(it.toDetailInsightsPeriod()) },
-                onOpen = onOpenPulse,
+                modifier = Modifier.weight(1f),
+                compact = true,
+                contentDescription = pulseTitle,
             )
-            if (wide) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    InsightsWidgetBlock(
-                        title = stringResource(R.string.insights_title_pulse),
-                        section = pulseSection,
-                        isPerformance = false,
-                        rowsFor = { response -> pulseRows(latestWidgetPoints(response.list)) },
-                        pulsePointsFor = { response -> latestWidgetPoints(response.list) },
-                        onPulsePointClick = { point ->
-                            pulsePointHistoryRange(point.range, pulsePeriod)?.let(onOpenPulseRange)
-                        },
-                        onOpen = onOpenPulse,
-                        onRetry = onRetry,
-                        modifier = Modifier.weight(1f),
-                    )
-                    InsightsWidgetBlock(
-                        title = stringResource(R.string.insights_title_performance),
-                        section = performanceSection,
-                        isPerformance = true,
-                        rowsFor = { response -> performanceWidgetRows(response.list) },
-                        onOpen = onOpenPerformance,
-                        onRetry = onRetry,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            } else {
-                InsightsWidgetBlock(
-                    title = stringResource(R.string.insights_title_pulse),
-                    section = pulseSection,
-                    isPerformance = false,
-                    rowsFor = { response -> pulseRows(latestWidgetPoints(response.list)) },
-                    pulsePointsFor = { response -> latestWidgetPoints(response.list) },
-                    onPulsePointClick = { point ->
-                        pulsePointHistoryRange(point.range, pulsePeriod)?.let(onOpenPulseRange)
-                    },
-                    onOpen = onOpenPulse,
-                    onRetry = onRetry,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                InsightsWidgetBlock(
-                    title = stringResource(R.string.insights_title_performance),
-                    section = performanceSection,
-                    isPerformance = true,
-                    rowsFor = { response -> performanceWidgetRows(response.list) },
-                    onOpen = onOpenPerformance,
-                    onRetry = onRetry,
-                    modifier = Modifier.fillMaxWidth(),
+            IconButton(
+                onClick = onOpenPulse,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = stringResource(
+                        R.string.detail_section_open_named,
+                        pulseTitle,
+                    ),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun <T> InsightsWidgetBlock(
-    title: String,
-    section: ViewerSection<T>,
-    isPerformance: Boolean,
-    rowsFor: (T) -> List<InsightsRow>,
-    onOpen: () -> Unit,
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-    pulsePointsFor: ((T) -> List<PulsePoint>)? = null,
-    onPulsePointClick: ((PulsePoint) -> Unit)? = null,
-) {
-    TonalCard(modifier = modifier) {
-        DetailSectionHeader(title = title, onClick = onOpen, flushStart = true)
-        val data = section.data
+        val data = pulseSection.data
         Box(modifier = Modifier.fillMaxWidth()) {
             when {
                 data != null -> {
-                    val rows = rowsFor(data)
-                    if (rows.isEmpty() && !section.loading) {
+                    val points = latestWidgetPoints(data.list)
+                    val rows = pulseRows(points)
+                    if (rows.isEmpty() && !pulseSection.loading) {
                         Text(
                             text = stringResource(R.string.detail_insights_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else if (rows.isNotEmpty()) {
-                        val points = pulsePointsFor?.invoke(data).orEmpty()
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             rows.forEachIndexed { index, row ->
                                 val point = points.getOrNull(index)
-                                val click = if (onPulsePointClick != null && point != null) {
-                                    { onPulsePointClick(point) }
-                                } else {
-                                    null
+                                val click = point?.let { pulsePoint ->
+                                    pulsePointHistoryRange(point.range, pulsePeriod)?.let { range ->
+                                        { onOpenPulseRange(range) }
+                                    }
                                 }
                                 if (click != null) {
                                     Surface(
@@ -915,25 +898,22 @@ private fun <T> InsightsWidgetBlock(
                                                 .heightIn(min = 48.dp),
                                             contentAlignment = Alignment.CenterStart,
                                         ) {
-                                            InsightsWidgetRow(
-                                                row = row,
-                                                isPerformance = isPerformance,
-                                            )
+                                            PulseWidgetRow(row = row)
                                         }
                                     }
                                 } else {
-                                    InsightsWidgetRow(row = row, isPerformance = isPerformance)
+                                    PulseWidgetRow(row = row)
                                 }
                             }
                         }
                     }
                 }
-                section.loading -> ViewerSectionPlaceholder(
+                pulseSection.loading -> ViewerSectionPlaceholder(
                     modifier = Modifier.fillMaxWidth(),
                     height = 160.dp,
                 )
-                section.error != null -> ViewerErrorState(
-                    error = section.error ?: ViewerError.Network,
+                pulseSection.error != null -> ViewerErrorState(
+                    error = pulseSection.error ?: ViewerError.Network,
                     onRetry = onRetry,
                 )
                 else -> Text(
@@ -943,7 +923,7 @@ private fun <T> InsightsWidgetBlock(
                 )
             }
             OverlayUpdatingIndicator(
-                visible = section.loading && data != null && !section.fromCache,
+                visible = pulseSection.loading && data != null && !pulseSection.fromCache,
                 modifier = Modifier.align(Alignment.TopEnd),
             )
         }
@@ -952,23 +932,9 @@ private fun <T> InsightsWidgetBlock(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun InsightsWidgetRow(
+private fun PulseWidgetRow(
     row: InsightsRow,
-    isPerformance: Boolean,
 ) {
-    val tierColor = when (row.tier) {
-        RankTier.GOLD -> MaterialTheme.colorScheme.primary
-        RankTier.SILVER -> MaterialTheme.colorScheme.secondary
-        RankTier.BRONZE -> MaterialTheme.colorScheme.tertiary
-        RankTier.OTHER -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val tint = if (isPerformance) tierColor else MaterialTheme.colorScheme.primary
-    val trailing = if (isPerformance) {
-        row.rank?.let { stringResource(R.string.charts_rank, it) }
-            ?: stringResource(R.string.insights_na)
-    } else {
-        row.count.toString()
-    }
     val animationsEnabled = rememberSystemAnimationsEnabled()
     val waveSpeed = if (animationsEnabled) {
         WavyProgressIndicatorDefaults.LinearDeterminateWavelength
@@ -991,14 +957,14 @@ private fun InsightsWidgetRow(
         LinearWavyProgressIndicator(
             progress = { row.barFraction.coerceIn(0f, 1f) },
             modifier = Modifier.weight(1f),
-            color = tint,
+            color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
             waveSpeed = waveSpeed,
         )
         Text(
-            text = trailing,
+            text = row.count.toString(),
             style = MaterialTheme.typography.titleMedium,
-            color = tint,
+            color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
         )
     }

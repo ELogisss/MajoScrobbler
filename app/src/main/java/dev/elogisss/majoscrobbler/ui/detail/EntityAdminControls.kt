@@ -4,15 +4,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -30,8 +35,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
+import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
+import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
+import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 
 /** Campo de un formulario de fusión; el orden se conserva al devolver los valores. */
 data class EntityMergeField(
@@ -44,8 +53,9 @@ data class EntityMergeField(
 /**
  * Sección "Administrar" compartida por Artista, Canción y Álbum.
  *
- * Usa botones con `ButtonDefaults.shapes()`, `LoadingIndicator` durante la operación y
- * `AlertDialog` con confirmación explícita para fusionar (operación destructiva).
+ * Cada acción es una fila tonal con `ShapedIconBadge` (forma y tono por índice) y el grupo usa
+ * `listGroupShape`; `LoadingIndicator` durante la operación y `ConfirmDialog` con confirmación
+ * explícita para fusionar (operación destructiva).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -58,11 +68,12 @@ fun EntityAdminControls(
     onRename: (String) -> Unit,
     onMerge: (List<String>) -> Unit,
     onOpenSettings: (() -> Unit)? = null,
-    extraContent: (@Composable ColumnScope.() -> Unit)? = null,
+    extraRowCount: Int = 0,
+    extraContent: (@Composable ColumnScope.(startIndex: Int, totalCount: Int) -> Unit)? = null,
 ) {
     SectionLabel(stringResource(R.string.detail_admin_section))
-    TonalCard {
-        if (!adminAvailable) {
+    if (!adminAvailable) {
+        TonalCard {
             Text(
                 text = stringResource(R.string.detail_admin_requires_login),
                 style = MaterialTheme.typography.bodyMedium,
@@ -79,6 +90,18 @@ fun EntityAdminControls(
                         ButtonDefaults.MinHeight,
                     ),
                 ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.size(
+                            ButtonDefaults.iconSizeFor(ButtonDefaults.MinHeight),
+                        ),
+                    )
+                    Spacer(
+                        modifier = Modifier.width(
+                            ButtonDefaults.iconSpacingFor(ButtonDefaults.MinHeight),
+                        ),
+                    )
                     Text(
                         text = stringResource(R.string.detail_admin_open_settings),
                         style = ButtonDefaults.textStyleFor(
@@ -87,141 +110,124 @@ fun EntityAdminControls(
                     )
                 }
             }
-        } else {
-            if (busy) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    LoadingIndicator(
-                        modifier = Modifier.size(24.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = stringResource(R.string.detail_admin_busy),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                var showRename by rememberSaveable { mutableStateOf(false) }
-                var showMerge by rememberSaveable { mutableStateOf(false) }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = { showRename = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(ButtonDefaults.MinHeight),
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.contentPaddingFor(
-                            ButtonDefaults.MinHeight,
-                        ),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.detail_admin_rename),
-                            style = ButtonDefaults.textStyleFor(
-                                ButtonDefaults.MinHeight,
-                            ),
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = { showMerge = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(ButtonDefaults.MinHeight),
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.contentPaddingFor(
-                            ButtonDefaults.MinHeight,
-                        ),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.detail_admin_merge),
-                            style = ButtonDefaults.textStyleFor(
-                                ButtonDefaults.MinHeight,
-                            ),
-                        )
-                    }
-                }
-
-                if (extraContent != null) {
-                    extraContent()
-                }
-
-                if (showRename) {
-                    var input by rememberSaveable { mutableStateOf(currentName) }
-                    ConfirmDialog(
-                        onDismissRequest = { showRename = false },
-                        title = stringResource(R.string.detail_admin_rename_title),
-                        confirmLabel = stringResource(R.string.detail_admin_rename_confirm),
-                        dismissLabel = stringResource(R.string.detail_admin_cancel),
-                        onConfirm = {
-                            if (input.isNotBlank()) {
-                                showRename = false
-                                onRename(input)
-                            }
-                        },
-                        confirmEnabled = input.isNotBlank(),
-                        icon = Icons.Filled.Edit,
-                        content = {
-                            OutlinedTextField(
-                                value = input,
-                                onValueChange = { input = it },
-                                label = { Text(renameLabel) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        },
-                    )
-                }
-
-                if (showMerge) {
-                    var inputs by rememberSaveable(
-                        stateSaver = listSaver<List<String>, String>(
-                            save = { it },
-                            restore = { it },
-                        ),
-                    ) {
-                        mutableStateOf(mergeFields.map { it.initialValue })
-                    }
-                    ConfirmDialog(
-                        onDismissRequest = { showMerge = false },
-                        title = stringResource(R.string.detail_admin_merge_title),
-                        message = stringResource(R.string.detail_admin_merge_message),
-                        confirmLabel = stringResource(R.string.detail_admin_merge_confirm),
-                        dismissLabel = stringResource(R.string.detail_admin_cancel),
-                        onConfirm = {
-                            showMerge = false
-                            onMerge(inputs)
-                        },
-                        confirmEnabled = inputs.all { it.isNotBlank() },
-                        icon = Icons.Filled.Delete,
-                        destructive = true,
-                        content = {
-                            mergeFields.forEachIndexed { index, field ->
-                                OutlinedTextField(
-                                    value = inputs.getOrElse(index) { "" },
-                                    onValueChange = { value ->
-                                        inputs = inputs.mapIndexed { itemIndex, item ->
-                                            if (itemIndex == index) value else item
-                                        }
-                                    },
-                                    label = { Text(field.label) },
-                                    singleLine = field.singleLine,
-                                    minLines = if (field.singleLine) 1 else 2,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        },
-                    )
-                }
+        }
+    } else if (busy) {
+        TonalCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LoadingIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(R.string.detail_admin_busy),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
-    }
+    } else {
+        var showRename by rememberSaveable { mutableStateOf(false) }
+        var showMerge by rememberSaveable { mutableStateOf(false) }
+        val totalCount = 2 + extraRowCount
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ListRow(
+                icon = Icons.Filled.Edit,
+                title = stringResource(R.string.detail_admin_rename),
+                summary = null,
+                shape = listGroupShape(0, totalCount),
+                badgeShape = badgeShapeFor(0),
+                tone = badgeToneFor(0),
+                onClick = { showRename = true },
+            )
+            ListRow(
+                icon = Icons.AutoMirrored.Filled.CallMerge,
+                title = stringResource(R.string.detail_admin_merge),
+                summary = null,
+                shape = listGroupShape(1, totalCount),
+                badgeShape = badgeShapeFor(1),
+                tone = badgeToneFor(1),
+                onClick = { showMerge = true },
+            )
+            if (extraContent != null) {
+                extraContent(2, totalCount)
+            }
+        }
 
+        if (showRename) {
+            var input by rememberSaveable { mutableStateOf(currentName) }
+            ConfirmDialog(
+                onDismissRequest = { showRename = false },
+                title = stringResource(R.string.detail_admin_rename_title),
+                confirmLabel = stringResource(R.string.detail_admin_rename_confirm),
+                dismissLabel = stringResource(R.string.detail_admin_cancel),
+                onConfirm = {
+                    if (input.isNotBlank()) {
+                        showRename = false
+                        onRename(input)
+                    }
+                },
+                confirmEnabled = input.isNotBlank(),
+                icon = Icons.Filled.Edit,
+                content = {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        label = { Text(renameLabel) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+            )
+        }
+
+        if (showMerge) {
+            var inputs by rememberSaveable(
+                stateSaver = listSaver<List<String>, String>(
+                    save = { it },
+                    restore = { it },
+                ),
+            ) {
+                mutableStateOf(mergeFields.map { it.initialValue })
+            }
+            ConfirmDialog(
+                onDismissRequest = { showMerge = false },
+                title = stringResource(R.string.detail_admin_merge_title),
+                message = stringResource(R.string.detail_admin_merge_message),
+                confirmLabel = stringResource(R.string.detail_admin_merge_confirm),
+                dismissLabel = stringResource(R.string.detail_admin_cancel),
+                onConfirm = {
+                    showMerge = false
+                    onMerge(inputs)
+                },
+                confirmEnabled = inputs.all { it.isNotBlank() },
+                icon = Icons.Filled.Delete,
+                destructive = true,
+                content = {
+                    mergeFields.forEachIndexed { index, field ->
+                        OutlinedTextField(
+                            value = inputs.getOrElse(index) { "" },
+                            onValueChange = { value ->
+                                inputs = inputs.mapIndexed { itemIndex, item ->
+                                    if (itemIndex == index) value else item
+                                }
+                            },
+                            label = { Text(field.label) },
+                            singleLine = field.singleLine,
+                            minLines = if (field.singleLine) 1 else 2,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+            )
+        }
+    }
 }
 
 @Composable

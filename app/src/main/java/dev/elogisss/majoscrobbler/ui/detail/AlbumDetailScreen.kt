@@ -65,9 +65,9 @@ import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
  * - Movimiento: fade de imagen con defaultEffectsSpec, LoadingIndicator y barras onduladas
  *   animadas (quietas si el sistema quita animaciones).
  * - Componentes: PageHeader, SectionLabel, TonalCard, ListGroup/ListRow, TopTracksRows,
- *   InsightsPair con OptionToggleGroup, RecentScrobblesSection y estados del viewer.
+ *   bloque Pulse con PeriodDropdown integrado, RecentScrobblesSection y estados del viewer.
  * - Énfasis: título displaySmall, estadísticas en headlineLarge con contenedores tonales y
- *   widgets de 12 periodos con conteos/rankings.
+ *   widget Pulse de 12 periodos.
  * - Ajustes: tokens del tema, fondo transparente, LocalBottomBarInset y caché offline con aviso.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -223,21 +223,13 @@ fun AlbumDetailScreen(
                             onRetryTrackImage = viewModel::retryTrackImage,
                         )
                     }
-                    InsightsPair(
+                    DetailPulseSection(
                         pulseSection = state.extras.pulse,
-                        performanceSection = state.extras.performance,
                         period = state.extras.insightsPeriod,
                         onSelectPeriod = viewModel::selectInsightsPeriod,
                         onOpenPulse = {
                             onOpenInsights(
                                 InsightsKind.PULSE,
-                                filter,
-                                state.extras.insightsPeriod.step,
-                            )
-                        },
-                        onOpenPerformance = {
-                            onOpenInsights(
-                                InsightsKind.PERFORMANCE,
                                 filter,
                                 state.extras.insightsPeriod.step,
                             )

@@ -571,28 +571,42 @@ internal class DetailExtrasLoader(
     }
 
     private suspend fun loadAlbums(query: ChartQuery, forceRefresh: Boolean, gen: Long) {
+        val normalize: (ChartsAlbumsResponse) -> ChartsAlbumsResponse = { response ->
+            if (isArtist) {
+                response.copy(list = distinctArtistAlbums(response.list))
+            } else {
+                response
+            }
+        }
         val result = repository.chartAlbums(
             query = query,
             forceRefresh = forceRefresh,
             onCached = { cached ->
                 if (gen != extrasGeneration) return@chartAlbums
+                val cachedValue = normalize(cached.data)
                 write { state ->
                     state.copy(
                         albums = state.albums.withCached(
-                            value = cached.data,
+                            value = cachedValue,
                             fetchedAt = cached.fetchedAt,
                             loading = true,
                         ),
                     )
                 }
-                resolveAlbumImages(cached.data.list, gen)
+                resolveAlbumImages(cachedValue.list, gen)
             },
         )
         if (gen != extrasGeneration) return
-        write { state -> state.copy(albums = state.albums.withResult(result)) }
-        val rows = when (result) {
-            is ViewerResult.Success -> result.data.list
-            is ViewerResult.Failure -> result.cachedData?.list ?: read().albums.data?.list
+        val normalizedResult = when (result) {
+            is ViewerResult.Success -> result.copy(data = normalize(result.data))
+            is ViewerResult.Failure -> result.copy(
+                cachedData = result.cachedData?.let(normalize),
+            )
+        }
+        write { state -> state.copy(albums = state.albums.withResult(normalizedResult)) }
+        val rows = when (normalizedResult) {
+            is ViewerResult.Success -> normalizedResult.data.list
+            is ViewerResult.Failure -> normalizedResult.cachedData?.list ?: read().albums.data?.list
         }
         if (rows != null) resolveAlbumImages(rows, gen)
     }

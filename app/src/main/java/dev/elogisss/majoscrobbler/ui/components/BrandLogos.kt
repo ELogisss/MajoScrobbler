@@ -99,9 +99,7 @@ fun BrandLogoBadge(
         )
         BrandLogoImage(
             logo = logo,
-            modifier = Modifier
-                .size(logoSize)
-                .badgeIconPressScale(),
+            modifier = Modifier.size(logoSize),
             tint = content,
             contentDescription = contentDescription,
         )

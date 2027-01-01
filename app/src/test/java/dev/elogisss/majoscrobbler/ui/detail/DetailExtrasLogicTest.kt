@@ -1,5 +1,7 @@
 package dev.elogisss.majoscrobbler.ui.detail
 
+import dev.elogisss.majoscrobbler.maloja.Album
+import dev.elogisss.majoscrobbler.maloja.ChartAlbum
 import dev.elogisss.majoscrobbler.maloja.PerformancePoint
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.RangeInfo
@@ -203,6 +205,56 @@ class DetailExtrasLogicTest {
         assertEquals((3 until 15).map { "P$it" }, latest.map { it.range.description })
         assertEquals(points.takeLast(12), latest)
         assertEquals(points.takeLast(5), latestWidgetPoints(points, limit = 5))
+    }
+
+    @Test
+    fun distinctArtistAlbumsCollapsesRepeatedTitleVariantsKeepingFirst() {
+        val albums = listOf(
+            ChartAlbum(
+                scrobbles = 21,
+                album = Album(artists = listOf("Estelle"), albumtitle = "Shine"),
+                albumId = 1L,
+                rank = 1,
+            ),
+            ChartAlbum(
+                scrobbles = 11,
+                album = Album(
+                    artists = listOf("Kanye West", "Estelle"),
+                    albumtitle = "  shine  ",
+                ),
+                albumId = 2L,
+                rank = 2,
+            ),
+            ChartAlbum(
+                scrobbles = 5,
+                album = Album(artists = listOf("Estelle"), albumtitle = "Stay Alta"),
+                albumId = 3L,
+                rank = 3,
+            ),
+        )
+
+        val result = distinctArtistAlbums(albums)
+
+        assertEquals(2, result.size)
+        assertEquals(1L, result[0].albumId)
+        assertEquals("Shine", result[0].album.albumtitle)
+        assertEquals(3L, result[1].albumId)
+    }
+
+    @Test
+    fun distinctArtistAlbumsAlsoDeduplicatesSameAlbumId() {
+        val albums = listOf(
+            ChartAlbum(
+                album = Album(artists = listOf("A"), albumtitle = "Uno"),
+                albumId = 7L,
+            ),
+            ChartAlbum(
+                album = Album(artists = listOf("A"), albumtitle = "Otro título"),
+                albumId = 7L,
+            ),
+        )
+
+        assertEquals(1, distinctArtistAlbums(albums).size)
     }
 
     @Test
