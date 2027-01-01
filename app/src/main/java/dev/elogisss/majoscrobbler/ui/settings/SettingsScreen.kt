@@ -34,7 +34,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
@@ -86,7 +85,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -111,7 +109,6 @@ import dev.elogisss.majoscrobbler.metadata.MetadataProvider
 import dev.elogisss.majoscrobbler.ui.admin.AlbumlessTracksScreen
 import dev.elogisss.majoscrobbler.ui.admin.ManualScrobbleScreen
 import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
-import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.appearance.AppearanceOptionsContent
 import dev.elogisss.majoscrobbler.ui.appearance.AppearanceViewModel
@@ -2697,102 +2694,6 @@ private fun BackupSettingsContent(viewModel: SettingsViewModel) {
             exportJsonl = viewModel::exportPendingJsonl,
             importJsonl = viewModel::importPendingJsonl,
         )
-    }
-}
-
-@Composable
-private fun AboutSettingsContent(
-    versionName: String,
-) {
-    val uriHandler = LocalUriHandler.current
-    val repositoryUrl = "https://github.com/ELogisss/MajoScrobbler"
-    val openUrl: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TonalCard {
-            Row(
-                modifier = Modifier.padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                BrandMark(size = 56.dp)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_about_version, versionName),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_about_license),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
-        SectionLabel(stringResource(R.string.settings_about_author_section))
-        ListGroup(
-            entries = listOf(
-                ListGroupEntry(
-                    icon = Icons.Filled.Person,
-                    title = "ELogisss",
-                    summary = stringResource(R.string.settings_about_author_summary),
-                    onClick = { openUrl("https://github.com/ELogisss") },
-                ),
-            ),
-            firstTone = 0,
-        )
-        SectionLabel(stringResource(R.string.settings_about_links_section))
-        ListGroup(
-            entries = listOf(
-                ListGroupEntry(
-                    icon = Icons.AutoMirrored.Filled.OpenInNew,
-                    title = stringResource(R.string.settings_about_github_title),
-                    summary = stringResource(R.string.settings_about_github_summary),
-                    onClick = { openUrl(repositoryUrl) },
-                ),
-                ListGroupEntry(
-                    icon = Icons.Filled.Star,
-                    title = stringResource(R.string.settings_about_star_title),
-                    summary = stringResource(R.string.settings_about_star_summary),
-                    onClick = { openUrl(repositoryUrl) },
-                ),
-                ListGroupEntry(
-                    icon = Icons.Filled.Info,
-                    title = stringResource(R.string.settings_about_support_title),
-                    summary = stringResource(R.string.settings_about_support_summary),
-                    onClick = { openUrl("$repositoryUrl/issues") },
-                ),
-            ),
-            firstTone = 1,
-        )
-        SectionLabel(stringResource(R.string.settings_about_licenses_section))
-        TonalCard {
-            Text(
-                text = stringResource(R.string.settings_about_app_license),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            listOf(
-                R.string.settings_about_dep_compose,
-                R.string.settings_about_dep_material,
-                R.string.settings_about_dep_kotlin,
-                R.string.settings_about_dep_network,
-                R.string.settings_about_dep_images,
-                R.string.settings_about_dep_yaml,
-                R.string.settings_about_dep_viewer,
-            ).forEach { line ->
-                Text(
-                    text = stringResource(line),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 }
 
