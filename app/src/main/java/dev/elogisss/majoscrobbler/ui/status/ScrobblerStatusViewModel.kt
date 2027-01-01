@@ -11,6 +11,7 @@ import dev.elogisss.majoscrobbler.detection.isNotificationAccessGranted
 import dev.elogisss.majoscrobbler.detection.scrobblerProblem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,39 @@ data class ScrobblerStatusUiState(
     val dismissed: Boolean = false,
 )
 
+/** Conexión del servicio con margen inicial para que Android lo enlace. */
+internal enum class ScrobblerConnectionState { CHECKING, CONNECTED, DISCONNECTED }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun scrobblerConnectionState(
+    connected: Flow<Boolean>,
+    graceMs: Long = CONNECT_GRACE_MS,
+): Flow<ScrobblerConnectionState> = connected.transformLatest { value ->
+    if (value) {
+        emit(ScrobblerConnectionState.CONNECTED)
+    } else {
+        // Emite de inmediato para que la pantalla de estado no se quede en blanco; el aviso de
+        // desconectado espera al margen de enlace.
+        emit(ScrobblerConnectionState.CHECKING)
+        delay(graceMs)
+        emit(ScrobblerConnectionState.DISCONNECTED)
+    }
+}
+
+internal fun scrobblerStatusProblem(
+    accessGranted: Boolean,
+    connection: ScrobblerConnectionState,
+    serverConfigured: Boolean,
+): ScrobblerProblem? = when {
+    !accessGranted -> ScrobblerProblem.NO_ACCESS
+    connection == ScrobblerConnectionState.CHECKING -> null
+    else -> scrobblerProblem(
+        accessGranted = accessGranted,
+        connected = connection == ScrobblerConnectionState.CONNECTED,
+        serverConfigured = serverConfigured,
+    )
+}
+
 /** Estado del scrobbler compartido por el aviso global y el submenú de Ajustes. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScrobblerStatusViewModel(application: Application) : AndroidViewModel(application) {
@@ -38,11 +72,7 @@ class ScrobblerStatusViewModel(application: Application) : AndroidViewModel(appl
     private val permissions = MutableStateFlow(readPermissions())
     private val dismissed = MutableStateFlow(false)
 
-    // Margen para que Android enlace el servicio antes de avisar de que está desconectado.
-    private val connected = ScrobblerRuntime.connected.transformLatest { value ->
-        if (!value) delay(CONNECT_GRACE_MS)
-        emit(value)
-    }
+    private val connected = scrobblerConnectionState(ScrobblerRuntime.connected)
 
     val uiState: StateFlow<ScrobblerStatusUiState> = combine(
         permissions,
@@ -50,10 +80,10 @@ class ScrobblerStatusViewModel(application: Application) : AndroidViewModel(appl
         settings.serverUrl.map { it.isNotBlank() },
         settings.statusNotificationEnabled,
         dismissed,
-    ) { (access, battery), isConnected, server, notification, isDismissed ->
+    ) { (access, battery), connection, server, notification, isDismissed ->
         ScrobblerStatusUiState(
             loaded = true,
-            problem = scrobblerProblem(access, isConnected, server),
+            problem = scrobblerStatusProblem(access, connection, server),
             accessGranted = access,
             batteryUnrestricted = battery,
             notificationEnabled = notification,
@@ -78,8 +108,6 @@ class ScrobblerStatusViewModel(application: Application) : AndroidViewModel(appl
         return isNotificationAccessGranted(context) to
             (power?.isIgnoringBatteryOptimizations(context.packageName) == true)
     }
-
-    private companion object {
-        const val CONNECT_GRACE_MS = 5_000L
-    }
 }
+
+private const val CONNECT_GRACE_MS = 5_000L

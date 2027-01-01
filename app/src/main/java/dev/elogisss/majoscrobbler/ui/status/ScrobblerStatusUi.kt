@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -142,6 +144,7 @@ fun ScrobblerWarningBanner(
 }
 
 /** Submenú de Ajustes: estado, permisos y notificación fija. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ScrobblerStatusContent(
     viewModel: ScrobblerStatusViewModel,
@@ -157,7 +160,17 @@ fun ScrobblerStatusContent(
         notificationDenied = !granted
         if (granted) viewModel.setNotificationEnabled(true)
     }
-    if (!state.loaded) return
+    if (!state.loaded) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            LoadingIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
     val problem = state.problem
 
     ListGroup(
