@@ -204,7 +204,7 @@ fun PagedTabs(
                 key = { page -> "$statePrefix-$page" },
             ) { page ->
                 stateHolder.SaveableStateProvider("$statePrefix-$page") {
-                    val pageAlpha by remember(page) {
+                    val pageAlphaState = remember(page) {
                         derivedStateOf {
                             val distance = kotlin.math.abs(
                                 pagerState.currentPage + pagerState.currentPageOffsetFraction - page,
@@ -213,6 +213,9 @@ fun PagedTabs(
                             visibility * visibility
                         }
                     }
+                    // Se lee en composición: leerlo solo dentro de graphicsLayer dejaba el alpha
+                    // congelado en 0 si la página salía del viewport durante una animación larga.
+                    val pageAlpha = pageAlphaState.value
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
