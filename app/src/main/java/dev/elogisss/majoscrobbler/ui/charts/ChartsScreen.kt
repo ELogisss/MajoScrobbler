@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -39,15 +41,13 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,6 +60,8 @@ import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
+import dev.elogisss.majoscrobbler.ui.components.FilterSearchField
+import dev.elogisss.majoscrobbler.ui.components.HeaderIconAction
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
@@ -68,13 +70,17 @@ import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.components.ShapedBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.contentColor
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
+import dev.elogisss.majoscrobbler.ui.components.expressiveItemModifier
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
-import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
+import dev.elogisss.majoscrobbler.ui.viewer.OverlayUpdatingIndicator
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
@@ -85,6 +91,7 @@ import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.TopHistoryEntity
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
  * Expressive plan (Charts):
@@ -110,35 +117,36 @@ fun ChartsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val section = state.section
-    val searchAction: (@Composable () -> Unit)? = if (onOpenSearch != null) {
-        { SearchHeaderAction(onClick = onOpenSearch) }
-    } else {
-        null
+    val entityLabel = stringResource(
+        when (state.entity) {
+            ChartEntity.ARTISTS -> R.string.charts_entity_artists
+            ChartEntity.ALBUMS -> R.string.charts_entity_albums
+            ChartEntity.TRACKS -> R.string.charts_entity_tracks
+        },
+    )
+    val searchAction: (@Composable () -> Unit)? = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HeaderIconAction(
+                icon = Icons.AutoMirrored.Filled.List,
+                contentDescription = stringResource(
+                    R.string.charts_open_top_history,
+                    entityLabel,
+                ),
+                onClick = { onOpenTopHistory(state.entity) },
+            )
+            if (onOpenSearch != null) {
+                SearchHeaderAction(onClick = onOpenSearch)
+            }
+        }
     }
     val bottomInset = LocalBottomBarInset.current
-    val haptics = rememberAppHaptics()
-    var lastFilter by remember { mutableStateOf(state.entity to state.period) }
-    var refreshFromPull by remember { mutableStateOf(false) }
-    var refreshFromUser by remember { mutableStateOf(false) }
-    LaunchedEffect(state.entity, state.period) {
-        val current = state.entity to state.period
-        if (current != lastFilter) {
-            lastFilter = current
-            refreshFromPull = false
-            refreshFromUser = false
-        }
-    }
+    val refreshController = rememberUserRefreshController(
+        isRefreshing = state.refreshing,
+        resetKey = state.entity to state.period,
+    )
     val startRefresh: (Boolean) -> Unit = { pull ->
-        refreshFromPull = pull
-        refreshFromUser = true
+        refreshController.start(pull)
         viewModel.refresh()
-    }
-    LaunchedEffect(state.refreshing) {
-        if (!state.refreshing && refreshFromUser) {
-            haptics.light()
-            refreshFromUser = false
-            refreshFromPull = false
-        }
     }
 
     val maxScrobbles = state.allRows.maxOfOrNull { it.scrobbles }?.coerceAtLeast(1) ?: 1
@@ -146,6 +154,7 @@ fun ChartsScreen(
     val rowCount = visibleRows.size
     val sectionSpacing = 14.dp
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     val hasMore = state.hasMore
     LaunchedEffect(listState, rowCount > 0, hasMore, section.loading) {
         if (rowCount == 0 || !hasMore || section.loading) return@LaunchedEffect
@@ -161,13 +170,19 @@ fun ChartsScreen(
             }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
+        color = Color.Transparent,
+    ) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
             PathPullToRefreshBox(
-                isRefreshing = state.refreshing && refreshFromPull,
+                isRefreshing = state.refreshing && refreshController.fromPull,
                 onRefresh = { startRefresh(true) },
                 modifier = Modifier.fillMaxSize(),
             ) {
+                Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -180,44 +195,19 @@ fun ChartsScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     item(key = "top") {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(expressiveItemModifier())
+                                .expressiveContentSize(),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
                             PageHeader(
                                 title = stringResource(R.string.charts_title),
                                 onRefresh = { startRefresh(false) },
-                                refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
+                                refreshing = state.refreshing && refreshController.headerRefreshing,
                                 actions = searchAction,
                             )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                val entityLabel = stringResource(
-                                    when (state.entity) {
-                                        ChartEntity.ARTISTS -> R.string.charts_entity_artists
-                                        ChartEntity.ALBUMS -> R.string.charts_entity_albums
-                                        ChartEntity.TRACKS -> R.string.charts_entity_tracks
-                                    },
-                                )
-                                TextButton(
-                                    onClick = { onOpenTopHistory(state.entity) },
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.List,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.size(8.dp))
-                                    Text(
-                                        text = stringResource(
-                                            R.string.charts_open_top_history,
-                                            entityLabel,
-                                        ),
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                }
-                            }
 
                             TonalCard {
                                 OptionToggleGroup(
@@ -233,12 +223,17 @@ fun ChartsScreen(
                                     ),
                                     selectedIndex = state.entity.ordinal,
                                     onSelect = { index -> viewModel.selectEntity(ChartEntity.entries[index]) },
+                                    compact = true,
                                 )
                                 if (state.entity == ChartEntity.ARTISTS) {
                                     OptionToggleGroup(
                                         labels = listOf(
                                             stringResource(R.string.charts_combined),
                                             stringResource(R.string.charts_separate),
+                                        ),
+                                        icons = listOf(
+                                            Icons.Filled.Group,
+                                            Icons.Filled.Person,
                                         ),
                                         selectedIndex = if (state.separate) 1 else 0,
                                         onSelect = { index -> viewModel.selectSeparate(index == 1) },
@@ -271,46 +266,21 @@ fun ChartsScreen(
                                 )
                             }
 
-                            state.filter?.let { filter ->
-                                val description = when (filter) {
-                                    is EntityFilter.Artist -> stringResource(
-                                        R.string.charts_filter_artist,
-                                        filter.name,
-                                    )
-
-                                    is EntityFilter.Track -> stringResource(
-                                        R.string.charts_filter_track,
-                                        filter.artists.joinToString(", "),
-                                        filter.title,
-                                    )
-
-                                    is EntityFilter.Album -> stringResource(
-                                        R.string.charts_filter_album,
-                                        filter.artists.joinToString(", "),
-                                        filter.title,
-                                    )
-                                }
-                                TonalCard {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            text = description,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(
-                                            onClick = viewModel::clearFilter,
-                                            modifier = Modifier.heightIn(min = 48.dp),
-                                        ) {
-                                            Text(stringResource(R.string.charts_filter_clear))
-                                        }
-                                    }
-                                }
-                            }
+                            FilterSearchField(
+                                query = state.searchQuery,
+                                onQueryChange = viewModel::onSearchQueryChange,
+                                filter = state.filter,
+                                onClearFilter = viewModel::clearFilter,
+                                onSelectSuggestion = { filter ->
+                                    viewModel.applyFilter(filter)
+                                    coroutineScope.launch { listState.scrollToItem(0) }
+                                },
+                                searchSection = state.searchSection,
+                                placeholder = stringResource(R.string.charts_filter_placeholder),
+                                includeTrackSuggestions = false,
+                                showSuggestions = false,
+                                onRetry = { viewModel.onSearchQueryChange(state.searchQuery) },
+                            )
 
                             if (section.offline) {
                                 OfflineBanner(onRetry = { startRefresh(false) })
@@ -325,22 +295,31 @@ fun ChartsScreen(
 
                     when {
                         section.loading && section.data == null -> item(key = "loading") {
-                            ViewerLoading(modifier = Modifier.padding(top = sectionSpacing))
+                            Box(modifier = Modifier.then(expressiveItemModifier())) {
+                                ViewerLoading(modifier = Modifier.padding(top = sectionSpacing))
+                            }
                         }
 
                         section.error != null && section.data == null -> item(key = "error") {
-                            ViewerErrorState(
-                                error = section.error ?: dev.elogisss.majoscrobbler.viewer.ViewerError.Network,
-                                onRetry = { startRefresh(false) },
-                                onOpenSettings = onOpenSettings,
-                                modifier = Modifier.padding(top = sectionSpacing),
-                            )
+                            Box(modifier = Modifier.then(expressiveItemModifier())) {
+                                ViewerErrorState(
+                                    error = section.error ?: dev.elogisss.majoscrobbler.viewer.ViewerError.Network,
+                                    onRetry = { startRefresh(false) },
+                                    onOpenSettings = onOpenSettings,
+                                    modifier = Modifier.padding(top = sectionSpacing),
+                                )
+                            }
                         }
 
-                        section.data != null && state.allRows.isEmpty() && !section.loading -> item(
+                        section.data != null && state.matchingRows.isEmpty() && !section.loading -> item(
                             key = "empty",
                         ) {
-                            TonalCard(modifier = Modifier.padding(top = sectionSpacing)) {
+                            val hasRows = state.allRows.isNotEmpty()
+                            TonalCard(
+                                modifier = Modifier
+                                    .then(expressiveItemModifier())
+                                    .padding(top = sectionSpacing),
+                            ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -348,39 +327,36 @@ fun ChartsScreen(
                                 ) {
                                     BrandMark(size = 64.dp)
                                     ViewerEmptyState(
-                                        title = stringResource(R.string.charts_empty_title),
-                                        message = stringResource(R.string.charts_empty_message),
+                                        title = stringResource(
+                                            if (hasRows) {
+                                                R.string.charts_filter_empty_title
+                                            } else {
+                                                R.string.charts_empty_title
+                                            },
+                                        ),
+                                        message = stringResource(
+                                            if (hasRows) {
+                                                R.string.charts_filter_empty_message
+                                            } else {
+                                                R.string.charts_empty_message
+                                            },
+                                        ),
                                     )
                                 }
                             }
                         }
 
-                        state.allRows.isNotEmpty() -> {
-                            if (section.loading && !state.refreshing) {
-                                item(key = "updating") {
-                                    Row(
-                                        modifier = Modifier.padding(top = sectionSpacing),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        LoadingIndicator(
-                                            modifier = Modifier.size(24.dp),
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.charts_updating),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
+                        state.matchingRows.isNotEmpty() -> {
                             item(key = "results_header") {
                                 Column(
-                                    modifier = Modifier.padding(
-                                        top = sectionSpacing,
-                                        bottom = sectionSpacing,
-                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(expressiveItemModifier())
+                                        .expressiveContentSize()
+                                        .padding(
+                                            top = sectionSpacing,
+                                            bottom = sectionSpacing,
+                                        ),
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
                                 ) {
                                     SectionLabel(stringResource(R.string.charts_section_results))
@@ -388,7 +364,7 @@ fun ChartsScreen(
                                         text = stringResource(
                                             R.string.charts_showing,
                                             visibleRows.size,
-                                            state.allRows.size,
+                                            state.matchingRows.size,
                                         ),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -457,7 +433,7 @@ fun ChartsScreen(
                                                     Text(
                                                         text = stringResource(R.string.charts_rank, row.rank),
                                                         style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        color = badgeTone.contentColor(),
                                                     )
                                                 }
                                             },
@@ -486,6 +462,7 @@ fun ChartsScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .then(expressiveItemModifier())
                                             .padding(top = sectionSpacing),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -512,9 +489,21 @@ fun ChartsScreen(
                         }
 
                         section.loading -> item(key = "loading_fallback") {
-                            ViewerLoading(modifier = Modifier.padding(top = sectionSpacing))
+                            Box(modifier = Modifier.then(expressiveItemModifier())) {
+                                ViewerLoading(modifier = Modifier.padding(top = sectionSpacing))
+                            }
                         }
                     }
+                }
+                    OverlayUpdatingIndicator(
+                        visible = section.loading &&
+                            state.allRows.isNotEmpty() &&
+                            !state.refreshing &&
+                            !section.fromCache,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 16.dp, end = 24.dp),
+                    )
                 }
             }
         }

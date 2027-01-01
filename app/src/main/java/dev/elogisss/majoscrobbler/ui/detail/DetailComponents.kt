@@ -2,13 +2,13 @@ package dev.elogisss.majoscrobbler.ui.detail
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -30,15 +31,18 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -54,27 +58,36 @@ import dev.elogisss.majoscrobbler.maloja.ChartAlbum
 import dev.elogisss.majoscrobbler.maloja.ChartTrack
 import dev.elogisss.majoscrobbler.maloja.Medals
 import dev.elogisss.majoscrobbler.maloja.PerformanceResponse
+import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.PulsePeriodRow
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.expressivePressScale
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
+import dev.elogisss.majoscrobbler.ui.components.rememberMotionCrossfadeMillis
+import dev.elogisss.majoscrobbler.ui.home.pulsePointHistoryRange
 import dev.elogisss.majoscrobbler.ui.insights.InsightsRow
 import dev.elogisss.majoscrobbler.ui.insights.RankTier
 import dev.elogisss.majoscrobbler.ui.insights.pulseRows
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
+import dev.elogisss.majoscrobbler.viewer.HistoryRange
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
+import dev.elogisss.majoscrobbler.ui.viewer.OverlayUpdatingIndicator
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
+import dev.elogisss.majoscrobbler.ui.viewer.ViewerSectionPlaceholder
 import dev.elogisss.majoscrobbler.ui.viewer.formatScrobbleTime
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ViewerError
@@ -124,9 +137,11 @@ fun ViewerEntityImage(
     ) {
         when (image) {
             DetailImageState.Loading -> {
-                LoadingIndicator(
-                    modifier = Modifier.size(48.dp),
-                    color = MaterialTheme.colorScheme.primary,
+                Icon(
+                    imageVector = placeholderIcon,
+                    contentDescription = contentDescription,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(56.dp),
                 )
             }
 
@@ -148,16 +163,33 @@ fun ViewerEntityImage(
             }
 
             is DetailImageState.Url -> {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val crossfadeMillis = rememberMotionCrossfadeMillis()
+                val request = coil.request.ImageRequest.Builder(context)
+                    .data(image.url)
+                    .memoryCacheKey("${image.url}#${image.cacheTag}")
+                    .diskCacheKey("${image.url}#${image.cacheTag}")
+                    .crossfade(crossfadeMillis)
+                    .build()
                 SubcomposeAsyncImage(
-                    model = image.url,
+                    model = request,
                     contentDescription = contentDescription,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                     loading = {
-                        LoadingIndicator(
-                            modifier = Modifier.size(48.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        if (image.fromCache) {
+                            Icon(
+                                imageVector = placeholderIcon,
+                                contentDescription = contentDescription,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(56.dp),
+                            )
+                        } else {
+                            LoadingIndicator(
+                                modifier = Modifier.size(48.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     },
                     error = {
                         DetailImageError(
@@ -274,22 +306,36 @@ private fun StatCard(
     onClick: (() -> Unit)? = null,
 ) {
     val body: @Composable () -> Unit = {
-        Column(
+        Row(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineLarge,
-                color = content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = content,
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = content,
+                )
+            }
+            if (onClick != null) {
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
     }
     if (onClick != null) {
@@ -348,36 +394,38 @@ fun DetailEntityText(
 }
 
 /**
- * Cabecera de sección extra de una ficha: etiqueta en primary y acción opcional "Abrir" de 48dp.
+ * Cabecera de sección extra de una ficha: etiqueta en primary y acción opcional de abrir con
+ * IconButton de chevron y descripción accesible. [flushStart] evita doble sangría dentro de cards.
  */
 @Composable
 fun DetailSectionHeader(
     title: String,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    flushStart: Boolean = false,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SectionLabel(text = title, modifier = Modifier.weight(1f))
+        SectionLabel(
+            text = title,
+            modifier = Modifier.weight(1f),
+            startPadding = if (flushStart) 0.dp else 16.dp,
+        )
         if (onClick != null) {
             val openDescription = stringResource(R.string.detail_section_open_named, title)
-            TextButton(
+            IconButton(
                 onClick = onClick,
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
+                    .size(48.dp)
                     .semantics { contentDescription = openDescription },
             ) {
-                Text(
-                    text = stringResource(R.string.detail_section_open),
-                    style = MaterialTheme.typography.labelLarge,
-                )
                 Icon(
                     imageVector = Icons.Filled.ChevronRight,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }
@@ -389,10 +437,12 @@ fun DetailSectionHeader(
 fun <T> DetailSectionViewer(
     section: ViewerSection<T>,
     emptyTitle: String,
-    emptyMessage: String,
+    emptyMessage: String?,
     onRetry: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
     isEmpty: (T) -> Boolean,
+    modifier: Modifier = Modifier,
+    placeholderHeight: androidx.compose.ui.unit.Dp = 160.dp,
     content: @Composable (T) -> Unit,
 ) {
     val data = section.data
@@ -403,7 +453,10 @@ fun <T> DetailSectionViewer(
             onRetry = onRetry,
             onOpenSettings = onOpenSettings,
         )
-        section.loading -> ViewerLoading()
+        section.loading -> ViewerSectionPlaceholder(
+            modifier = modifier,
+            height = placeholderHeight,
+        )
         else -> ViewerEmptyState(title = emptyTitle, message = emptyMessage)
     }
 }
@@ -497,10 +550,11 @@ fun AlbumShowcaseRow(
 fun TopTracksRows(
     tracks: List<ChartTrack>,
     onOpenTrack: (List<String>, String) -> Unit,
-    onOpenArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
     images: Map<Long, ImageResolution> = emptyMap(),
     onRetryTrackImage: (Long) -> Unit = {},
+    primaryArtist: String? = null,
+    placeholderHeight: androidx.compose.ui.unit.Dp = 160.dp,
 ) {
     val visible = tracks.take(10)
     if (visible.isEmpty()) return
@@ -518,15 +572,14 @@ fun TopTracksRows(
     ) {
         visible.forEachIndexed { index, track ->
             val trackId = track.trackId?.takeIf { it > 0L }
-            val artists = track.track.artists
             ListRow(
                 icon = null,
                 title = track.track.title.ifBlank { "—" },
-                summary = null,
+                summary = trackArtistsSummary(track.track.artists, primaryArtist),
                 shape = listGroupShape(index = index, count = visible.size),
                 badgeShape = badgeShapeFor(index),
                 tone = badgeToneFor(index),
-                onClick = { onOpenTrack(artists, track.track.title) },
+                onClick = { onOpenTrack(track.track.artists, track.track.title) },
                 leading = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -581,40 +634,156 @@ fun TopTracksRows(
                     )
                 },
             )
-            if (artists.isNotEmpty()) {
-                TrackArtistsRow(artists = artists, onOpenArtist = onOpenArtist)
+        }
+    }
+}
+
+/** Bloque de artistas de una ficha: lista vertical en móvil y rejilla en pantallas anchas. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ArtistLinksSection(
+    artists: List<String>,
+    images: Map<String, ImageResolution>,
+    onOpenArtist: (String) -> Unit,
+    onRetryImage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (artists.isEmpty()) return
+    val avatarShape = MaterialShapes.Cookie4Sided.toShape()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 600.dp
+        if (!wide) {
+            ListGroup(
+                entries = artists.mapIndexed { index, artist ->
+                    ListGroupEntry(
+                        icon = null,
+                        title = artist,
+                        onClick = { onOpenArtist(artist) },
+                        badgeShape = avatarShape,
+                        tone = badgeToneFor(index),
+                        leading = {
+                            ArtistAvatarBadge(
+                                artist = artist,
+                                resolution = images[artist],
+                                shape = avatarShape,
+                                onRetry = { onRetryImage(artist) },
+                            )
+                        },
+                    )
+                },
+            )
+        } else {
+            val columns = if (maxWidth >= 760.dp) 3 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                artists.chunked(columns).forEachIndexed { rowIndex, rowArtists ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        rowArtists.forEach { artist ->
+                            ArtistGridTile(
+                                artist = artist,
+                                resolution = images[artist],
+                                shape = MaterialTheme.shapes.large,
+                                badgeShape = avatarShape,
+                                onClick = { onOpenArtist(artist) },
+                                onRetry = { onRetryImage(artist) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(columns - rowArtists.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun TrackArtistsRow(
-    artists: List<String>,
-    onOpenArtist: (String) -> Unit,
+private fun ArtistAvatarBadge(
+    artist: String,
+    resolution: ImageResolution?,
+    shape: androidx.compose.ui.graphics.Shape,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+    EntityImageBadge(
+        resolution = resolution,
+        hasImageId = true,
+        contentDescription = artist,
+        shape = shape,
+        modifier = modifier.size(48.dp),
+        placeholder = {
+            Icon(
+                imageVector = Icons.Filled.Person,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(24.dp),
+            )
+        },
+        onRetry = onRetry,
+    )
+}
+
+@Composable
+private fun ArtistGridTile(
+    artist: String,
+    resolution: ImageResolution?,
+    shape: androidx.compose.ui.graphics.Shape,
+    badgeShape: androidx.compose.ui.graphics.Shape,
+    onClick: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .heightIn(min = 72.dp)
+            .expressivePressScale(interactionSource),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        interactionSource = interactionSource,
     ) {
-        artists.forEach { artist ->
-            TextButton(
-                onClick = { onOpenArtist(artist) },
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = artist,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ArtistAvatarBadge(
+                artist = artist,
+                resolution = resolution,
+                shape = badgeShape,
+                onRetry = onRetry,
+            )
+            Text(
+                text = artist,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
+
+/** Artistas de una canción para el summary; en la ficha de artista solo colaboradores. */
+internal fun trackArtistsSummary(
+    artists: List<String>,
+    primaryArtist: String?,
+): String? = artists
+    .filterNot { artist ->
+        primaryArtist != null && artist.equals(primaryArtist, ignoreCase = true)
+    }
+    .joinToString(", ")
+    .takeIf { it.isNotBlank() }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -627,25 +796,20 @@ fun InsightsPair(
     onOpenPerformance: () -> Unit,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
+    onOpenPulseRange: (HistoryRange) -> Unit = {},
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val wide = maxWidth >= 600.dp
+        val pulsePeriod = period.toHomePulsePeriod()
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TonalCard {
-                OptionToggleGroup(
-                    labels = DetailInsightsPeriod.entries.map { stringResource(it.labelRes) },
-                    selectedIndex = period.ordinal.coerceIn(
-                        0,
-                        DetailInsightsPeriod.entries.lastIndex,
-                    ),
-                    onSelect = { index ->
-                        DetailInsightsPeriod.entries.getOrNull(index)?.let(onSelectPeriod)
-                    },
-                )
-            }
+            PulsePeriodRow(
+                selected = pulsePeriod,
+                onSelect = { onSelectPeriod(it.toDetailInsightsPeriod()) },
+                onOpen = onOpenPulse,
+            )
             if (wide) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -656,6 +820,10 @@ fun InsightsPair(
                         section = pulseSection,
                         isPerformance = false,
                         rowsFor = { response -> pulseRows(latestWidgetPoints(response.list)) },
+                        pulsePointsFor = { response -> latestWidgetPoints(response.list) },
+                        onPulsePointClick = { point ->
+                            pulsePointHistoryRange(point.range, pulsePeriod)?.let(onOpenPulseRange)
+                        },
                         onOpen = onOpenPulse,
                         onRetry = onRetry,
                         modifier = Modifier.weight(1f),
@@ -676,6 +844,10 @@ fun InsightsPair(
                     section = pulseSection,
                     isPerformance = false,
                     rowsFor = { response -> pulseRows(latestWidgetPoints(response.list)) },
+                    pulsePointsFor = { response -> latestWidgetPoints(response.list) },
+                    onPulsePointClick = { point ->
+                        pulsePointHistoryRange(point.range, pulsePeriod)?.let(onOpenPulseRange)
+                    },
                     onOpen = onOpenPulse,
                     onRetry = onRetry,
                     modifier = Modifier.fillMaxWidth(),
@@ -704,52 +876,75 @@ private fun <T> InsightsWidgetBlock(
     onOpen: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    pulsePointsFor: ((T) -> List<PulsePoint>)? = null,
+    onPulsePointClick: ((PulsePoint) -> Unit)? = null,
 ) {
     TonalCard(modifier = modifier) {
-        DetailSectionHeader(title = title, onClick = onOpen)
+        DetailSectionHeader(title = title, onClick = onOpen, flushStart = true)
         val data = section.data
-        when {
-            data != null -> {
-                val rows = rowsFor(data)
-                if (section.loading) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LoadingIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            when {
+                data != null -> {
+                    val rows = rowsFor(data)
+                    if (rows.isEmpty() && !section.loading) {
                         Text(
-                            text = stringResource(R.string.insights_updating),
-                            style = MaterialTheme.typography.labelMedium,
+                            text = stringResource(R.string.detail_insights_empty),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                }
-                if (rows.isEmpty() && !section.loading) {
-                    Text(
-                        text = stringResource(R.string.detail_insights_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else if (rows.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rows.forEach { row ->
-                            InsightsWidgetRow(row = row, isPerformance = isPerformance)
+                    } else if (rows.isNotEmpty()) {
+                        val points = pulsePointsFor?.invoke(data).orEmpty()
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rows.forEachIndexed { index, row ->
+                                val point = points.getOrNull(index)
+                                val click = if (onPulsePointClick != null && point != null) {
+                                    { onPulsePointClick(point) }
+                                } else {
+                                    null
+                                }
+                                if (click != null) {
+                                    Surface(
+                                        onClick = click,
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = Color.Transparent,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp),
+                                            contentAlignment = Alignment.CenterStart,
+                                        ) {
+                                            InsightsWidgetRow(
+                                                row = row,
+                                                isPerformance = isPerformance,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    InsightsWidgetRow(row = row, isPerformance = isPerformance)
+                                }
+                            }
                         }
                     }
                 }
+                section.loading -> ViewerSectionPlaceholder(
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 160.dp,
+                )
+                section.error != null -> ViewerErrorState(
+                    error = section.error ?: ViewerError.Network,
+                    onRetry = onRetry,
+                )
+                else -> Text(
+                    text = stringResource(R.string.detail_insights_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            section.loading -> ViewerLoading()
-            section.error != null -> ViewerErrorState(
-                error = section.error ?: ViewerError.Network,
-                onRetry = onRetry,
-            )
-            else -> Text(
-                text = stringResource(R.string.detail_insights_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            OverlayUpdatingIndicator(
+                visible = section.loading && data != null && !section.fromCache,
+                modifier = Modifier.align(Alignment.TopEnd),
             )
         }
     }
@@ -815,8 +1010,10 @@ fun RecentScrobblesSection(
     section: ViewerSection<ScrobblesResponse>,
     onOpenTrack: (List<String>, String) -> Unit,
     modifier: Modifier = Modifier,
+    images: Map<Track, ImageResolution> = emptyMap(),
     onOpenHistory: (() -> Unit)? = null,
     onRetry: () -> Unit = {},
+    placeholderHeight: androidx.compose.ui.unit.Dp = 320.dp,
 ) {
     val coverShape = MaterialShapes.Cookie9Sided.toShape()
     Column(
@@ -833,6 +1030,7 @@ fun RecentScrobblesSection(
             emptyMessage = stringResource(R.string.detail_last_scrobbles_empty),
             onRetry = onRetry,
             isEmpty = { it.list.isEmpty() },
+            placeholderHeight = placeholderHeight,
         ) { data ->
             val entries = data.list.take(16).mapIndexed { index, scrobble ->
                 val title = scrobble.track.title.ifBlank { "—" }
@@ -841,6 +1039,7 @@ fun RecentScrobblesSection(
                 val summary = listOf(time, artists)
                     .filter { it.isNotBlank() }
                     .joinToString(" · ")
+                val image = images[scrobble.track]
                 ListGroupEntry(
                     icon = null,
                     title = title,
@@ -848,8 +1047,8 @@ fun RecentScrobblesSection(
                     onClick = { onOpenTrack(scrobble.track.artists, scrobble.track.title) },
                     leading = {
                         EntityImageBadge(
-                            resolution = null,
-                            hasImageId = false,
+                            resolution = image,
+                            hasImageId = image != null,
                             contentDescription = title,
                             shape = coverShape,
                             modifier = Modifier.size(48.dp),

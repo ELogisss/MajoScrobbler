@@ -85,6 +85,51 @@ internal fun refreshPathPoint(start: Offset, end: Offset, progress: Float): Offs
     )
 }
 
+/**
+ * Estado compartido de una recarga pedida por el usuario (botón de cabecera o gesto de tirar).
+ * La cabecera solo gira cuando la recarga la pidió el usuario y no vino del gesto; al terminar se
+ * emite un háptico ligero una sola vez. La carga automática no activa ninguna de las dos cosas.
+ */
+@Stable
+class UserRefreshController {
+    var fromPull: Boolean = false
+        private set
+    var fromUser: Boolean = false
+        private set
+
+    val headerRefreshing: Boolean get() = fromUser && !fromPull
+
+    fun start(pull: Boolean) {
+        fromPull = pull
+        fromUser = true
+    }
+
+    fun finish() {
+        fromPull = false
+        fromUser = false
+    }
+}
+
+@Composable
+fun rememberUserRefreshController(
+    isRefreshing: Boolean,
+    resetKey: Any? = Unit,
+): UserRefreshController {
+    val controller = remember { UserRefreshController() }
+    val haptics = rememberAppHaptics()
+    val currentHaptics by rememberUpdatedState(haptics)
+    LaunchedEffect(resetKey) {
+        controller.finish()
+    }
+    LaunchedEffect(isRefreshing) {
+        if (!isRefreshing && controller.fromUser) {
+            currentHaptics.light()
+            controller.finish()
+        }
+    }
+    return controller
+}
+
 /** Distancia de arrastre (ya amortiguada) a partir de la cual soltar recarga. */
 private val RefreshThreshold = 120.dp
 

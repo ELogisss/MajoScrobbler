@@ -4,7 +4,7 @@
     {
       "artist": "Demo Artist",
       "link": "/artist?artist=Demo+Artist",
-      "image": "/img/artists/1"
+      "image": "/image?artist_id=1"
     }
   ],
   "tracks": [
@@ -20,7 +20,7 @@
         "length": 200
       },
       "link": "/track?artist=Demo+Artist&title=Demo+Track",
-      "image": null
+      "image": "/image?track_id=2"
     }
   ],
   "albums": [
@@ -31,7 +31,7 @@
         "displayArtist": "Demo Artist"
       },
       "link": "/album?albumartist=Demo+Artist&albumtitle=Demo+Album",
-      "image": "/img/albums/1"
+      "image": "/image?album_id=1"
     }
   ]
 }

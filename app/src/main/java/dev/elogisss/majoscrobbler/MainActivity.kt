@@ -21,15 +21,25 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
+import dev.elogisss.majoscrobbler.detection.ListenerRebinder
+import dev.elogisss.majoscrobbler.detection.ScrobbleStatusNotifier
 import dev.elogisss.majoscrobbler.ui.AppRoot
 import dev.elogisss.majoscrobbler.ui.MajoScrobblerNavHost
 import dev.elogisss.majoscrobbler.ui.appearance.TextScaleRecommendationGate
 import dev.elogisss.majoscrobbler.ui.theme.MajoScrobblerTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        ListenerRebinder.from(this).ensureConnected()
+        // Por si se concedió el permiso de notificaciones fuera de la app.
+        ScrobbleStatusNotifier.refresh(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ScrobbleStatusNotifier.start(applicationContext)
         setContent {
             val app = LocalContext.current.applicationContext as MajoScrobblerApp
             val systemDensity = LocalDensity.current

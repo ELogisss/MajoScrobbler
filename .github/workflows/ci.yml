@@ -25,20 +25,18 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Compile and test
-        run: ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest
-
-      - name: Lint
-        id: lint
-        run: ./gradlew :app:lintDebug
-        continue-on-error: true
+      - name: Verify
+        run: |
+          set -euo pipefail
+          tasks=(:app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug)
+          if [[ "${GITHUB_REF}" == "refs/heads/main" || "${GITHUB_REF}" == refs/tags/* ]]; then
+            tasks+=(:app:assembleRelease)
+          fi
+          ./gradlew "${tasks[@]}"
 
       - name: Upload lint report
-        if: steps.lint.outcome == 'failure'
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: lint-report-debug
           path: app/build/reports/lint-results-debug.html
-
-      - name: Assemble release
-        run: ./gradlew :app:assembleRelease

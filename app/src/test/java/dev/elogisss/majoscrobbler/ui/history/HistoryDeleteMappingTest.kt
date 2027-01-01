@@ -61,6 +61,39 @@ class HistoryDeleteMappingTest {
     }
 
     @Test
+    fun reparseMessagesMapSuccessNoChangeAndErrors() {
+        val album = "Álbum"
+        val track = "Canción"
+        assertEquals(
+            ReparseScrobbleMessage.Reparsed(album),
+            AdminCallResult.Success(AdminActionResponse(status = "success"))
+                .toReparseMessage(album),
+        )
+        assertEquals(
+            ReparseScrobbleMessage.NoChange(track),
+            AdminCallResult.Success(AdminActionResponse(status = "no_operation"))
+                .toReparseMessage(track),
+        )
+        assertEquals(
+            ReparseScrobbleMessage.NotConfigured,
+            (AdminCallResult.NotConfigured as AdminCallResult<AdminActionResponse>)
+                .toReparseMessage("x"),
+        )
+        assertEquals(
+            ReparseScrobbleMessage.ServerError(500),
+            (AdminCallResult.ApiFailure(
+                MalojaApiError(statusCode = 500),
+            ) as AdminCallResult<AdminActionResponse>).toReparseMessage("x"),
+        )
+        assertEquals(
+            ReparseScrobbleMessage.ProxyAuthRequired,
+            (AdminCallResult.ApiFailure(
+                MalojaApiError(statusCode = 401),
+            ) as AdminCallResult<AdminActionResponse>).toReparseMessage("x"),
+        )
+    }
+
+    @Test
     fun api401MapsToProxyAuthRequired() {
         val unauthorized: AdminCallResult<AdminActionResponse> = AdminCallResult.ApiFailure(
             MalojaApiError(statusCode = 401),

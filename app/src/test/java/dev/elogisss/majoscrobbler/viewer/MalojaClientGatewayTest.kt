@@ -304,7 +304,7 @@ class MalojaClientGatewayTest {
         assertEquals("month", request?.queryParameter("step"))
         assertEquals("3", request?.queryParameter("stepn"))
         assertEquals("3", request?.queryParameter("trail"))
-        assertEquals("no", request?.queryParameter("cumulative"))
+        assertNull(request?.queryParameter("cumulative"))
         assertEquals("yes", request?.queryParameter("separate"))
     }
 
@@ -411,6 +411,21 @@ class MalojaClientGatewayTest {
         assertEquals("no", countRequest?.queryParameter("associated"))
         assertNull(countRequest?.queryParameter("page"))
         assertNull(countRequest?.queryParameter("reverse"))
+    }
+
+    @Test
+    fun combinedArtistsChartOmitsSeparateParameter() = runTest {
+        val chartGateway = gateway()
+        enqueueJson("charts_artists.json")
+        assertTrue(
+            chartGateway.chartArtists(
+                ChartQuery(inRange = "2026", separate = false),
+            ) is MalojaResult.Success,
+        )
+        val artistsRequest = server.takeRequest().requestUrl
+        assertEquals("/apis/mlj_1/charts/artists", artistsRequest?.encodedPath)
+        assertEquals("2026", artistsRequest?.queryParameter("in"))
+        assertNull(artistsRequest?.queryParameter("separate"))
     }
 
     @Test

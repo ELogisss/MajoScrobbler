@@ -10,12 +10,16 @@ const val WIDE_NAV_MIN_WIDTH_DP = 600
 /**
  * La barra principal se oculta dentro de los submenús de Ajustes cuando la pantalla está en
  * vertical (móvil en retrato), tanto si es cápsula como si es la barra clásica.
+ *
+ * También se oculta cuando se abre una pestaña principal en modo secundario (por ejemplo,
+ * Historial filtrado desde una ficha o estadísticas), donde la barra inferior no corresponde.
  */
 fun shouldShowMainNavigation(
     portrait: Boolean,
     onSettingsTab: Boolean,
     settingsInSubmenu: Boolean,
-): Boolean = !(portrait && onSettingsTab && settingsInSubmenu)
+    inFilteredSecondary: Boolean = false,
+): Boolean = !inFilteredSecondary && !(portrait && onSettingsTab && settingsInSubmenu)
 
 /** Disposición de la navegación principal según ancho y estilo configurado. */
 enum class MainNavLayout {

@@ -63,10 +63,53 @@ class MainNavLayoutTest {
     }
 
     @Test
-    fun mainPagerSwipeBlockedOnlyInsideSettingsSubmenu() {
+    fun filteredSecondaryViewHidesMainNavigation() {
+        assertTrue(
+            !shouldShowMainNavigation(
+                portrait = true,
+                onSettingsTab = false,
+                settingsInSubmenu = false,
+                inFilteredSecondary = true,
+            ),
+        )
+        assertTrue(
+            !shouldShowMainNavigation(
+                portrait = false,
+                onSettingsTab = false,
+                settingsInSubmenu = false,
+                inFilteredSecondary = true,
+            ),
+        )
+        assertTrue(
+            shouldShowMainNavigation(
+                portrait = true,
+                onSettingsTab = false,
+                settingsInSubmenu = false,
+                inFilteredSecondary = false,
+            ),
+        )
+    }
+
+    @Test
+    fun mainPagerSwipeBlockedOnlyInsideSettingsSubmenuOrFilteredHistory() {
         assertTrue(mainPagerUserScrollEnabled(NavRoutes.HOME, settingsInSubmenu = true))
         assertTrue(mainPagerUserScrollEnabled(NavRoutes.CHARTS, settingsInSubmenu = true))
         assertTrue(mainPagerUserScrollEnabled(NavRoutes.SETTINGS, settingsInSubmenu = false))
         assertTrue(!mainPagerUserScrollEnabled(NavRoutes.SETTINGS, settingsInSubmenu = true))
+        assertTrue(mainPagerUserScrollEnabled(NavRoutes.HISTORY, settingsInSubmenu = false))
+        assertTrue(
+            !mainPagerUserScrollEnabled(
+                NavRoutes.HISTORY,
+                settingsInSubmenu = false,
+                historyFilterActive = true,
+            ),
+        )
+        assertTrue(
+            mainPagerUserScrollEnabled(
+                NavRoutes.HOME,
+                settingsInSubmenu = false,
+                historyFilterActive = true,
+            ),
+        )
     }
 }

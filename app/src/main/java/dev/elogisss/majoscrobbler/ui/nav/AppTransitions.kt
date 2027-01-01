@@ -11,6 +11,51 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material3.MotionScheme
+import dev.elogisss.majoscrobbler.ui.detail.DetailRoutes
+import dev.elogisss.majoscrobbler.ui.insights.InsightsRoutes
+import dev.elogisss.majoscrobbler.ui.top.TopHistoryRoutes
+
+/** Rutas de ficha (artista, canción, álbum). */
+internal fun isDetailRoute(route: String?): Boolean =
+    route == DetailRoutes.ARTIST || route == DetailRoutes.TRACK || route == DetailRoutes.ALBUM
+
+/**
+ * True para las rutas cuya pantalla pinta sobre fondo transparente (el fondo ambiental de la
+ * raíz se ve detrás). Dos rutas transparentes no deben fundirse a la vez.
+ */
+internal fun routeHasTransparentBackground(route: String?): Boolean = when (route) {
+    null -> false
+    NavRoutes.HOME,
+    NavRoutes.ONBOARDING,
+    NavRoutes.CHARTS,
+    NavRoutes.HISTORY,
+    NavRoutes.SETTINGS,
+    NavRoutes.PENDING,
+    NavRoutes.RULES,
+    NavRoutes.SEARCH,
+    NavRoutes.MANUAL_SCROBBLE,
+    NavRoutes.ALBUMLESS_TRACKS,
+    DetailRoutes.ARTIST,
+    DetailRoutes.TRACK,
+    DetailRoutes.ALBUM,
+    TopHistoryRoutes.ROUTE,
+    InsightsRoutes.PULSE,
+    InsightsRoutes.PERFORMANCE,
+    -> true
+    else -> false
+}
+
+/**
+ * Sin retraso de entrada entre rutas transparentes: la saliente y la entrante se funden a la
+ * vez sobre el fondo ambiental. Un retraso dejaba ver un fotograma vacío como si hubiera una
+ * página intermedia entre Inicio y Pulsar/fichas.
+ */
+internal fun detailEnterDelayMillis(
+    fromRoute: String?,
+    toRoute: String?,
+    animationsEnabled: Boolean,
+    minimalMotion: Boolean = false,
+): Int = 0
 
 internal fun settingsOverlayOffsetY(progress: Float, heightPx: Float): Float =
     -heightPx * (1f - progress.coerceIn(0f, 1f))
@@ -85,6 +130,7 @@ fun horizontalEnter(
     minimalMotion: Boolean,
     direction: Int,
     animationsEnabled: Boolean = true,
+    startDelayMillis: Int = 0,
 ): EnterTransition {
     val resolvedDirection = if (direction == 0) 1 else direction
     return when {
@@ -92,17 +138,20 @@ fun horizontalEnter(
         minimalMotion -> fadeIn(
             animationSpec = tween(
                 durationMillis = NAV_FADE_DURATION_MS,
+                delayMillis = startDelayMillis,
                 easing = EaseOutExponential,
             ),
         )
         else -> fadeIn(
             animationSpec = tween(
                 durationMillis = NAV_FADE_DURATION_MS,
+                delayMillis = startDelayMillis,
                 easing = EaseOutExponential,
             ),
         ) + slideInHorizontally(
             animationSpec = tween(
                 durationMillis = NAV_SLIDE_DURATION_MS,
+                delayMillis = startDelayMillis,
                 easing = EaseOutExponential,
             ),
         ) { resolvedDirection * it }

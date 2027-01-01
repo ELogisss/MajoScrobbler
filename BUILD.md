@@ -42,7 +42,8 @@ Salidas principales:
 - Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
 - Release APK: `app/build/outputs/apk/release/app-release.apk`
 - Informe lint: `app/build/reports/lint-results-debug.html`
-- Esquemas Room: `app/schemas/`
+- Esquemas Room: `data/schemas/` (Room exporta ahí sus esquemas vía KSP en `:data`; `:app` los
+  añade como assets de debug para los tests de migración)
 
 Tests del cliente API aislado:
 
@@ -55,6 +56,7 @@ cd maloja-api
 
 ```text
 app/                     Aplicación Android (:app)
+data/                    Módulo Android library (:data) con Room, DAOs y esquemas
 maloja-api/              Cliente Kotlin/JVM de la API de Maloja (included build)
 branding/                SVG de marca y reglas de identidad visual
 screenshots/             Capturas del README (datos demo)
@@ -63,21 +65,22 @@ screenshots/             Capturas del README (datos demo)
 gradle/libs.versions.toml Catálogo de versiones
 ```
 
-`settings.gradle.kts` incluye `:app` e `includeBuild("maloja-api")` con sustitución de dependencia
-`dev.elogisss.majoscrobbler:maloja-api` por el proyecto local.
+`settings.gradle.kts` incluye `:app` y `:data`, e `includeBuild("maloja-api")` con sustitución de
+dependencia `dev.elogisss.majoscrobbler:maloja-api` por el proyecto local. Room y KSP viven solo
+en `:data`, así que editar UI en `:app` no ejecuta KSP.
 
 ## Configuración de la app
 
 - `namespace` y `applicationId`: `dev.elogisss.majoscrobbler`
-- `versionCode`: 10
-- `versionName`: `0.3.0-beta.4`
+- `versionCode`: 18
+- `versionName`: `0.3.0-beta.12`
 - `minSdk`: 26
 - `targetSdk`: 37
 - `compileSdk`: 37, `compileSdkMinor`: 1
 - Java y Kotlin: JVM 17
 - Release: `isMinifyEnabled = true` con `proguard-android-optimize.txt` y `app/proguard-rules.pro`
-- Debug: `app/schemas` se añade como assets; Room exporta ahí sus esquemas vía KSP
-- `gradle.properties`: configuration cache activada, `-Xmx2048m`, UTF-8, AndroidX, estilo oficial de Kotlin
+- `gradle.properties`: configuration cache, build cache y parallel activados, `-Xmx2048m`, UTF-8,
+  AndroidX, estilo oficial de Kotlin
 
 Manifiesto y red:
 
@@ -147,25 +150,24 @@ están en `.gitignore`.
 revisiones de PR (`pull_request_review`):
 
 1. Checkout.
-2. JDK 17 (Temurin) y Gradle setup.
-3. `./gradlew :app:compileDebugKotlin :app:testDebugUnitTest`.
-4. `./gradlew :app:lintDebug` con `continue-on-error: true`; si falla, sube el informe
-   `lint-report-debug`.
-5. `./gradlew :app:assembleRelease` (sin secretos, APK sin firmar).
+2. JDK 17 (Temurin) y `gradle/actions/setup-gradle` con caché.
+3. Una sola invocación de Gradle ejecuta `:app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug`;
+   en `main` y tags añade `:app:assembleRelease`. En PRs y ramas no se compila release.
+4. Lint es bloqueante; si el job falla, sube el informe `lint-report-debug`.
 
 ## Release
 
 `.github/workflows/release.yml` se dispara con tags `v*` y tiene `contents: write`:
 
-1. Checkout del tag, JDK 17 y Gradle setup.
-2. `./gradlew :app:testDebugUnitTest`.
-3. Decodifica `KEYSTORE_BASE64` a un keystore temporal en `$RUNNER_TEMP`.
-4. Compila el release firmado con `KEYSTORE_PASSWORD`, `KEY_PASSWORD` y alias `majo`.
-5. Verifica la firma con `apksigner`.
-6. Prepara assets: `MajoScrobbler-<tag>.apk` y `MajoScrobbler-<tag>.apk.sha256`.
-7. Crea la release con `.github/RELEASE_NOTES.md` más la sección SHA-256. Si el tag contiene `-`,
+1. Checkout del tag, JDK 17 y `gradle/actions/setup-gradle`.
+2. Decodifica `KEYSTORE_BASE64` a un keystore temporal en `$RUNNER_TEMP`.
+3. Una sola invocación de Gradle ejecuta `:app:testDebugUnitTest :app:assembleRelease`
+   firmado con `KEYSTORE_PASSWORD`, `KEY_PASSWORD` y alias `majo`.
+4. Verifica la firma con `apksigner`.
+5. Prepara assets: `MajoScrobbler-<tag>.apk` y `MajoScrobbler-<tag>.apk.sha256`.
+6. Crea la release con `.github/RELEASE_NOTES.md` más la sección SHA-256. Si el tag contiene `-`,
    se marca como prerelease.
-8. Borra el keystore temporal (`if: always()`).
+7. Borra el keystore temporal (`if: always()`).
 
 Secretos necesarios en GitHub Actions:
 

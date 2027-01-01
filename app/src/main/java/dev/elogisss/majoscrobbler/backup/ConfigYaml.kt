@@ -5,6 +5,8 @@ import dev.elogisss.majoscrobbler.appearance.AmbientRotationDirection
 import dev.elogisss.majoscrobbler.appearance.AmbientSpeed
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.ColorMode
+import dev.elogisss.majoscrobbler.appearance.CustomContrast
+import dev.elogisss.majoscrobbler.appearance.CustomPaletteStyle
 import dev.elogisss.majoscrobbler.appearance.DensityLevel
 import dev.elogisss.majoscrobbler.appearance.FestiveMode
 import dev.elogisss.majoscrobbler.appearance.HapticStrength
@@ -20,6 +22,7 @@ import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarStyle
 import dev.elogisss.majoscrobbler.appearance.NavBarTone
 import dev.elogisss.majoscrobbler.appearance.ShapeIntensity
+import dev.elogisss.majoscrobbler.appearance.sanitizeCustomColorArgb
 import dev.elogisss.majoscrobbler.appearance.SnowflakeStyle
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.appearance.TextSize
@@ -41,6 +44,15 @@ import org.yaml.snakeyaml.constructor.SafeConstructor
 /** Opciones presentes en un bloque `appearance:`; los `null` conservan el valor actual. */
 data class AppearanceOverrides(
     val colorMode: ColorMode? = null,
+    val customColorArgb: Int? = null,
+    val customPaletteStyle: CustomPaletteStyle? = null,
+    val customContrast: CustomContrast? = null,
+    val savedCustomColorArgb: Int? = null,
+    val savedCustomPaletteStyle: CustomPaletteStyle? = null,
+    val savedCustomContrast: CustomContrast? = null,
+    val selectedPaletteSeed: Int? = null,
+    val selectedPaletteSpecified: Boolean = false,
+    val randomPreview: Boolean? = null,
     val themeMode: ThemeMode? = null,
     val shapeIntensity: ShapeIntensity? = null,
     val densityScale: Float? = null,
@@ -66,9 +78,31 @@ data class AppearanceOverrides(
     val hapticStrength: HapticStrength? = null,
     val ambientFps: Int? = null,
 ) {
-    fun applyTo(base: AppearanceOptions): AppearanceOptions = AppearanceOptions(
-        colorMode = colorMode ?: base.colorMode,
-        themeMode = themeMode ?: base.themeMode,
+    fun applyTo(base: AppearanceOptions): AppearanceOptions {
+        val activeColor = customColorArgb ?: base.customColorArgb
+        val activeStyle = customPaletteStyle ?: base.customPaletteStyle
+        val activeContrast = customContrast ?: base.customContrast
+        return AppearanceOptions(
+            colorMode = colorMode ?: base.colorMode,
+            customColorArgb = activeColor,
+            customPaletteStyle = activeStyle,
+            customContrast = activeContrast,
+            savedCustomColorArgb = savedCustomColorArgb
+                ?: customColorArgb
+                ?: base.savedCustomColorArgb,
+            savedCustomPaletteStyle = savedCustomPaletteStyle
+                ?: customPaletteStyle
+                ?: base.savedCustomPaletteStyle,
+            savedCustomContrast = savedCustomContrast
+                ?: customContrast
+                ?: base.savedCustomContrast,
+            selectedPaletteSeed = if (selectedPaletteSpecified) {
+                selectedPaletteSeed
+            } else {
+                base.selectedPaletteSeed
+            },
+            randomPreview = randomPreview ?: base.randomPreview,
+            themeMode = themeMode ?: base.themeMode,
         shapeIntensity = shapeIntensity ?: base.shapeIntensity,
         densityScale = densityScale ?: base.densityScale,
         textScale = textScale ?: base.textScale,
@@ -91,8 +125,9 @@ data class AppearanceOverrides(
         snowflakeDropSpeed = snowflakeDropSpeed ?: base.snowflakeDropSpeed,
         snowflakeStyle = snowflakeStyle ?: base.snowflakeStyle,
         hapticStrength = hapticStrength ?: base.hapticStrength,
-        ambientFps = ambientFps ?: base.ambientFps,
-    )
+            ambientFps = ambientFps ?: base.ambientFps,
+        )
+    }
 }
 
 /** Contenido de un YAML de respaldo/importación (esquema `version: 1`). */
@@ -163,6 +198,14 @@ object ConfigYaml {
         if (appearance != null) {
             root["appearance"] = linkedMapOf<String, Any?>(
                 "color" to appearance.colorMode.yamlName,
+                "custom_color" to formatColorHex(appearance.customColorArgb),
+                "custom_palette_style" to appearance.customPaletteStyle.yamlName,
+                "custom_contrast" to appearance.customContrast.yamlName,
+                "saved_custom_color" to formatColorHex(appearance.savedCustomColorArgb),
+                "saved_custom_palette_style" to appearance.savedCustomPaletteStyle.yamlName,
+                "saved_custom_contrast" to appearance.savedCustomContrast.yamlName,
+                "selected_palette" to appearance.selectedPaletteSeed?.let(::formatColorHex),
+                "random_preview" to appearance.randomPreview,
                 "theme" to appearance.themeMode.yamlName,
                 "shapes" to appearance.shapeIntensity.yamlName,
                 "density_scale" to appearance.densityScale,
@@ -339,6 +382,42 @@ object ConfigYaml {
             ?: return AppearanceParse.Error("`appearance` debe ser un mapa")
 
         val colorRaw = map["color"].asStringOrNull()
+        val customColorRaw = map["custom_color"].asStringOrNull()
+        val customColorArgb = when {
+            customColorRaw == null -> null
+            else -> parseColorHex(customColorRaw)
+                ?: return AppearanceParse.Error("Color personalizado inválido: `$customColorRaw`")
+        }
+        val customPaletteStyleRaw = map["custom_palette_style"].asStringOrNull()
+        val customContrastRaw = map["custom_contrast"].asStringOrNull()
+        val savedCustomColorRaw = map["saved_custom_color"].asStringOrNull()
+        val savedCustomColorArgb = when {
+            savedCustomColorRaw == null -> null
+            else -> parseColorHex(savedCustomColorRaw)
+                ?: return AppearanceParse.Error(
+                    "Color personalizado guardado inválido: `$savedCustomColorRaw`",
+                )
+        }
+        val savedCustomPaletteStyleRaw = map["saved_custom_palette_style"].asStringOrNull()
+        val savedCustomContrastRaw = map["saved_custom_contrast"].asStringOrNull()
+        val selectedPaletteSpecified = map.containsKey("selected_palette")
+        val selectedPaletteRaw = map["selected_palette"].asStringOrNull()
+        val selectedPaletteSeed = when {
+            !selectedPaletteSpecified -> null
+            selectedPaletteRaw == null -> null
+            else -> parseColorHex(selectedPaletteRaw)
+                ?: return AppearanceParse.Error("Paleta seleccionada inválida: `$selectedPaletteRaw`")
+        }
+        val randomPreviewRaw = when (val rawPreview = map["random_preview"]) {
+            null -> null
+            is Boolean -> rawPreview
+            else -> return AppearanceParse.Error("`random_preview` debe ser booleano")
+        }
+        val customUseSystemColorsRaw = when (val rawUse = map["custom_use_system_colors"]) {
+            null -> null
+            is Boolean -> rawUse
+            else -> return AppearanceParse.Error("`custom_use_system_colors` debe ser booleano")
+        }
         val themeRaw = map["theme"].asStringOrNull()
         val shapesRaw = map["shapes"].asStringOrNull()
         val legacyDensityRaw = map["density"].asStringOrNull()
@@ -414,10 +493,32 @@ object ConfigYaml {
         val ambientFpsRaw = parseIntInRange("ambient_fps", MIN_AMBIENT_FPS..MAX_AMBIENT_FPS, "FPS del fondo")
         if (numericError != null) return AppearanceParse.Error(numericError!!)
 
-        val color = colorRaw?.let {
+        val rawColor = colorRaw?.let {
             ColorMode.fromYaml(it)
                 ?: return AppearanceParse.Error("Color de apariencia desconocido: `$it`")
         }
+        val color = if (customUseSystemColorsRaw == true && rawColor == ColorMode.CUSTOM) {
+            ColorMode.DYNAMIC
+        } else {
+            rawColor
+        }
+        val customPaletteStyle = customPaletteStyleRaw?.let {
+            CustomPaletteStyle.fromYaml(it)
+                ?: return AppearanceParse.Error("Estilo de paleta desconocido: `$it`")
+        }
+        val customContrast = customContrastRaw?.let {
+            CustomContrast.fromYaml(it)
+                ?: return AppearanceParse.Error("Contraste de tema desconocido: `$it`")
+        }
+        val savedCustomPaletteStyle = savedCustomPaletteStyleRaw?.let {
+            CustomPaletteStyle.fromYaml(it)
+                ?: return AppearanceParse.Error("Estilo de paleta guardado desconocido: `$it`")
+        }
+        val savedCustomContrast = savedCustomContrastRaw?.let {
+            CustomContrast.fromYaml(it)
+                ?: return AppearanceParse.Error("Contraste guardado desconocido: `$it`")
+        }
+        // `custom_style` era del modelo antiguo: se acepta el campo y se ignora.
         val theme = themeRaw?.let {
             ThemeMode.fromYaml(it)
                 ?: return AppearanceParse.Error("Tema de apariencia desconocido: `$it`")
@@ -479,6 +580,15 @@ object ConfigYaml {
 
         val overrides = AppearanceOverrides(
             colorMode = color,
+            customColorArgb = customColorArgb,
+            customPaletteStyle = customPaletteStyle,
+            customContrast = customContrast,
+            savedCustomColorArgb = savedCustomColorArgb,
+            savedCustomPaletteStyle = savedCustomPaletteStyle,
+            savedCustomContrast = savedCustomContrast,
+            selectedPaletteSeed = selectedPaletteSeed,
+            selectedPaletteSpecified = selectedPaletteSpecified,
+            randomPreview = randomPreviewRaw,
             themeMode = theme,
             shapeIntensity = shapes,
             densityScale = densityScale,
@@ -509,6 +619,22 @@ object ConfigYaml {
             options = overrides.applyTo(defaults),
             overrides = overrides,
         )
+    }
+
+    private fun formatColorHex(argb: Int): String =
+        "#%06X".format(sanitizeCustomColorArgb(argb) and 0xFFFFFF)
+
+    private fun parseColorHex(raw: String): Int? {
+        val cleaned = raw.trim().removePrefix("#")
+        if (cleaned.length != 6 && cleaned.length != 8) return null
+        if (!cleaned.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+        val parsed = cleaned.toLongOrNull(16) ?: return null
+        val argb = if (cleaned.length == 6) {
+            (0xFF000000L or parsed).toInt()
+        } else {
+            parsed.toInt()
+        }
+        return sanitizeCustomColorArgb(argb)
     }
 
     private sealed interface HeadersParse {

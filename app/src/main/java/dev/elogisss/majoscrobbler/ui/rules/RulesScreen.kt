@@ -1,11 +1,16 @@
 package dev.elogisss.majoscrobbler.ui.rules
 
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +31,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -35,11 +39,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,7 +71,10 @@ import dev.elogisss.majoscrobbler.ui.apps.AppSelector
 import dev.elogisss.majoscrobbler.ui.apps.InstalledAppsState
 import dev.elogisss.majoscrobbler.ui.apps.appDisplayName
 import dev.elogisss.majoscrobbler.ui.apps.rememberInstalledApps
+import dev.elogisss.majoscrobbler.ui.components.AppSnackbarEffect
+import dev.elogisss.majoscrobbler.ui.components.AppSnackbarHost
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
+import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
@@ -75,6 +84,12 @@ import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.nav.horizontalEnter
+import dev.elogisss.majoscrobbler.ui.nav.horizontalExit
+import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayMotionSpec
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Expressive plan (Reglas):
@@ -95,27 +110,42 @@ import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 @Composable
 fun RulesScreen(
     onBack: (() -> Unit)? = null,
+    minimalMotion: Boolean = false,
+    animationsEnabled: Boolean = true,
     viewModel: RulesViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val appsHandle = rememberInstalledApps()
     val editor = state.editor
-    if (editor != null) {
-        RuleEditorScreen(
-            editor = editor,
-            appsState = appsHandle.state,
-            onReloadApps = appsHandle.reload,
-            onDraftChange = viewModel::onDraftChange,
-            onSampleChange = viewModel::onSampleChange,
-            onSave = viewModel::saveEditor,
-            onBack = viewModel::closeEditor,
-        )
-        return
-    }
-
-    var selectedTab by rememberSaveable { mutableStateOf(RulesTab.RULES) }
-    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    val editorVisible = editor != null
     val bottomInset = LocalBottomBarInset.current
+    val motionScheme = MaterialTheme.motionScheme
+    val snackbarHostState = remember { SnackbarHostState() }
+    val savedMessage = if (state.savedNotice) stringResource(R.string.rules_saved) else null
+    AppSnackbarEffect(
+        message = savedMessage,
+        hostState = snackbarHostState,
+        onShown = viewModel::clearSavedNotice,
+    )
+    val backProgress = remember { Animatable(0f) }
+    PredictiveBackHandler(enabled = editorVisible) { backEvent ->
+        try {
+            backEvent.collect { event -> backProgress.snapTo(event.progress) }
+            viewModel.closeEditor()
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                if (animationsEnabled) {
+                    backProgress.animateTo(0f, settingsOverlayMotionSpec())
+                } else {
+                    backProgress.snapTo(0f)
+                }
+            }
+        } finally {
+            withContext(NonCancellable) { backProgress.snapTo(0f) }
+        }
+    }
+    var selectedTab by rememberSaveable { mutableStateOf(RulesTab.RULES) }
+    var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     val installedInfos = (appsHandle.state as? InstalledAppsState.Loaded)
         ?.apps
         ?.map { it.info }
@@ -126,115 +156,132 @@ fun RulesScreen(
         val ruleName = pendingRule?.let { rule ->
             rule.name.ifBlank { ruleTypeLabel(rule) }
         }.orEmpty()
-        AlertDialog(
+        ConfirmDialog(
             onDismissRequest = { pendingDeleteId = null },
-            title = { Text(stringResource(R.string.rules_delete_confirm_title)) },
-            text = {
-                Text(stringResource(R.string.rules_delete_confirm_message, ruleName))
+            title = stringResource(R.string.rules_delete_confirm_title),
+            message = stringResource(R.string.rules_delete_confirm_message, ruleName),
+            confirmLabel = stringResource(R.string.rules_delete_confirm_ok),
+            dismissLabel = stringResource(R.string.rules_delete_confirm_cancel),
+            onConfirm = {
+                pendingDeleteId?.let(viewModel::deleteRule)
+                pendingDeleteId = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDeleteId?.let(viewModel::deleteRule)
-                        pendingDeleteId = null
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.rules_delete_confirm_ok),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteId = null }) {
-                    Text(stringResource(R.string.rules_delete_confirm_cancel))
-                }
-            },
+            icon = Icons.Filled.Delete,
+            destructive = true,
         )
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
-        CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Column(
+        Box(modifier = Modifier.fillMaxSize()) {
+            CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
+                AnimatedContent(
+                    targetState = editor,
+                    contentKey = { it != null },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 24.dp, top = 24.dp, end = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    PageHeader(
-                        title = stringResource(R.string.rules_title),
-                        onBack = onBack,
-                    )
-
-                    if (state.savedNotice) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.rules_saved),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(16.dp),
-                            )
-                        }
-                    }
-                }
-
-                PagedTabs(
-                    tabs = RulesTab.entries.map { tab ->
-                        stringResource(
-                            when (tab) {
-                                RulesTab.RULES -> R.string.rules_tab_rules
-                                RulesTab.PRESETS -> R.string.rules_tab_presets
-                                RulesTab.TESTER -> R.string.rules_tab_tester
-                            },
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = backProgress.value * size.width
+                        },
+                    transitionSpec = {
+                        val opening = targetState != null
+                        val direction = if (opening) 1 else -1
+                        horizontalEnter(
+                            motionScheme = motionScheme,
+                            minimalMotion = minimalMotion,
+                            direction = direction,
+                            animationsEnabled = animationsEnabled,
+                        ) togetherWith horizontalExit(
+                            motionScheme = motionScheme,
+                            minimalMotion = minimalMotion,
+                            direction = direction,
+                            animationsEnabled = animationsEnabled,
                         )
                     },
-                    selectedIndex = selectedTab.ordinal,
-                    onSelect = { selectedTab = RulesTab.entries[it] },
-                    statePrefix = "rules",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(top = 16.dp),
-                ) { page ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = 24.dp + bottomInset),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        when (RulesTab.entries[page]) {
-                            RulesTab.RULES -> RulesListTab(
-                                rules = state.config.rules,
-                                installedApps = installedInfos,
-                                onAdd = { viewModel.openNewRule(RuleType.REPLACEMENT) },
-                                onEdit = viewModel::openEditRule,
-                                onToggleEnabled = viewModel::toggleRuleEnabled,
-                                onMove = viewModel::moveRule,
-                                onRequestDelete = { pendingDeleteId = it },
-                            )
+                    label = "rulesEditor",
+                ) { currentEditor ->
+                    if (currentEditor != null) {
+                        RuleEditorScreen(
+                            editor = currentEditor,
+                            appsState = appsHandle.state,
+                            onReloadApps = appsHandle.reload,
+                            onDraftChange = viewModel::onDraftChange,
+                            onSampleChange = viewModel::onSampleChange,
+                            onSave = viewModel::saveEditor,
+                            onBack = viewModel::closeEditor,
+                        )
+                    } else {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 24.dp, top = 24.dp, end = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                PageHeader(
+                                    title = stringResource(R.string.rules_title),
+                                    onBack = onBack,
+                                )
+                            }
 
-                            RulesTab.PRESETS -> PresetsTab(
-                                rules = state.config.rules,
-                                onTogglePreset = viewModel::togglePreset,
-                            )
+                            PagedTabs(
+                                tabs = RulesTab.entries.map { tab ->
+                                    stringResource(
+                                        when (tab) {
+                                            RulesTab.RULES -> R.string.rules_tab_rules
+                                            RulesTab.PRESETS -> R.string.rules_tab_presets
+                                            RulesTab.TESTER -> R.string.rules_tab_tester
+                                        },
+                                    )
+                                },
+                                selectedIndex = selectedTab.ordinal,
+                                onSelect = { selectedTab = RulesTab.entries[it] },
+                                statePrefix = "rules",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(top = 16.dp),
+                            ) { page ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(bottom = 24.dp + bottomInset),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                ) {
+                                    when (RulesTab.entries[page]) {
+                                        RulesTab.RULES -> RulesListTab(
+                                            rules = state.config.rules,
+                                            installedApps = installedInfos,
+                                            onAdd = { viewModel.openNewRule(RuleType.REPLACEMENT) },
+                                            onEdit = viewModel::openEditRule,
+                                            onToggleEnabled = viewModel::toggleRuleEnabled,
+                                            onMove = viewModel::moveRule,
+                                            onRequestDelete = { pendingDeleteId = it },
+                                        )
 
-                            RulesTab.TESTER -> TesterTab(
-                                state = state,
-                                appsState = appsHandle.state,
-                                installedApps = installedInfos,
-                                onReloadApps = appsHandle.reload,
-                                viewModel = viewModel,
-                            )
+                                        RulesTab.PRESETS -> PresetsTab(
+                                            rules = state.config.rules,
+                                            onTogglePreset = viewModel::togglePreset,
+                                        )
+
+                                        RulesTab.TESTER -> TesterTab(
+                                            state = state,
+                                            appsState = appsHandle.state,
+                                            installedApps = installedInfos,
+                                            onReloadApps = appsHandle.reload,
+                                            viewModel = viewModel,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
+            AppSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }

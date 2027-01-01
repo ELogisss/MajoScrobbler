@@ -3,7 +3,6 @@ package dev.elogisss.majoscrobbler.data
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
 
 const val PROFILE_DELETED_REASON = "perfil eliminado"
 

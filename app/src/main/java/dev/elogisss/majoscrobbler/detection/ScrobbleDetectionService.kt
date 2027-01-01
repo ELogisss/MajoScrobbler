@@ -10,13 +10,17 @@ import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
+import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.scrobble.ScrobbleThresholds
-import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
+import dev.elogisss.majoscrobbler.settings.ArtistSeparators
+import dev.elogisss.majoscrobbler.settings.splitArtists
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -44,8 +48,10 @@ internal fun extrapolatedPositionMs(
     return if (durationMs > 0L) wholeMs.coerceAtMost(durationMs) else wholeMs
 }
 
-internal fun metadataTextList(value: String?): List<String> =
-    value?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(it) }.orEmpty()
+internal fun metadataTextList(
+    value: String?,
+    separators: ArtistSeparators = ArtistSeparators(),
+): List<String> = splitArtists(value, separators)
 
 /**
  * Detecta reproducción por callbacks de MediaSession (sin polling). Todos los eventos se
@@ -73,6 +79,9 @@ class ScrobbleDetectionService : NotificationListenerService() {
     private var nextSessionId = 1L
     private val lastSnapshots = mutableMapOf<MediaController, PlaybackSnapshot>()
     private val scheduledChecks = mutableMapOf<String, Runnable>()
+    @Volatile
+    private var artistSeparators = ArtistSeparators()
+    private var artistSeparatorsJob: Job? = null
 
     private var sessionManager: MediaSessionManager? = null
     private var activeListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
@@ -83,6 +92,15 @@ class ScrobbleDetectionService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        ScrobblerRuntime.connected.value = true
+        ScrobbleStatusNotifier.start(applicationContext)
+        val container = (application as MajoScrobblerApp).container
+        artistSeparatorsJob?.cancel()
+        artistSeparatorsJob = scope.launch {
+            container.settingsRepository.artistSeparators.collect { separators ->
+                artistSeparators = separators
+            }
+        }
         val manager = getSystemService(MediaSessionManager::class.java) ?: return
         sessionManager = manager
         val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
@@ -99,6 +117,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        ScrobblerRuntime.connected.value = false
         clearControllers()
         activeListener?.let { sessionManager?.removeOnActiveSessionsChangedListener(it) }
         activeListener = null
@@ -106,6 +125,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        ScrobblerRuntime.connected.value = false
         clearControllers()
         scope.cancel()
         dispatcher.close()
@@ -188,6 +208,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
 
     private fun clearControllers() {
         cancelAllScheduledChecks()
+        ScrobblerRuntime.nowPlaying.value = emptyMap()
         val sessionIds = (
             synchronized(controllerLock) { registered.map { it.sessionId } } +
                 lastSnapshots.values.map { it.sessionId }
@@ -206,6 +227,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
 
     private fun closeTrackers(sessionIds: Set<String>) {
         if (sessionIds.isEmpty()) return
+        ScrobblerRuntime.nowPlaying.update { it - sessionIds }
         val now = System.currentTimeMillis()
         synchronized(engineLock) {
             sessionIds.forEach { sessionId ->
@@ -248,8 +270,14 @@ class ScrobbleDetectionService : NotificationListenerService() {
             submitSnapshot(controller, stoppedSnapshot, token, sessionId)
             return
         }
-        val artists = listOfNotNull(metadata.getString(MediaMetadata.METADATA_KEY_ARTIST))
-        val albumArtists = metadataTextList(metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))
+        val artists = metadataTextList(
+            metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
+            artistSeparators,
+        )
+        val albumArtists = metadataTextList(
+            metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
+            artistSeparators,
+        )
         val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM)
         val durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)
 
@@ -308,6 +336,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
         scope.launch {
             val rulesConfig = container.rulesRepository.config.value
             if (!rulesConfig.apps.allows(snapshot.packageName)) {
+                ScrobblerRuntime.nowPlaying.update { it - sessionId }
                 mainHandler.post { cancelScheduledCheck(sessionId) }
                 return@launch
             }
@@ -330,6 +359,16 @@ class ScrobbleDetectionService : NotificationListenerService() {
                     snapshot = snapshot,
                     ignoreRemotePlayback = ignoreRemote,
                 )
+            }
+            ScrobblerRuntime.nowPlaying.update { playing ->
+                if (snapshot.isPlaying && !snapshot.stopped && !ignoredRemote) {
+                    val label = listOf(snapshot.title, snapshot.artists.joinToString(", "))
+                        .filter { it.isNotBlank() }
+                        .joinToString(" — ")
+                    playing + (sessionId to label)
+                } else {
+                    playing - sessionId
+                }
             }
             if (completed != null) {
                 val profileId = runCatching {

@@ -52,6 +52,39 @@ class AdminEntityService(
         gateway.mergeAlbums(sessionToken = token, targetId = targetId, sourceIds = sourceIds)
     }
 
+    suspend fun associateAlbumsToArtist(
+        artistId: Long,
+        albumIds: List<Long>,
+        remove: Boolean,
+    ): AdminCallResult<AdminActionResponse> = withGateway { token, gateway ->
+        gateway.associateAlbumsToArtist(
+            sessionToken = token,
+            targetId = artistId,
+            sourceIds = albumIds,
+            remove = remove,
+        )
+    }
+
+    suspend fun associateTracksToArtist(
+        artistId: Long,
+        trackIds: List<Long>,
+        remove: Boolean,
+    ): AdminCallResult<AdminActionResponse> = withGateway { token, gateway ->
+        gateway.associateTracksToArtist(
+            sessionToken = token,
+            targetId = artistId,
+            sourceIds = trackIds,
+            remove = remove,
+        )
+    }
+
+    suspend fun addArtistImage(
+        artist: String,
+        b64: String,
+    ): AdminCallResult<AdminActionResponse> = withGateway { token, gateway ->
+        gateway.addArtistImage(sessionToken = token, artist = artist, b64 = b64)
+    }
+
     private suspend fun withGateway(
         operation: suspend (token: String, gateway: AdminGateway) -> MalojaResult<AdminActionResponse>,
     ): AdminCallResult<AdminActionResponse> {

@@ -7,14 +7,23 @@ import dev.elogisss.majoscrobbler.MajoScrobblerApp
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
 import dev.elogisss.majoscrobbler.backup.PendingHistoryImportOutcome
+import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.maloja.MalojaClient
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
+import dev.elogisss.majoscrobbler.metadata.MetadataProvider
 import dev.elogisss.majoscrobbler.network.ServerOrigin
 import dev.elogisss.majoscrobbler.rules.AppFilterConfig
 import dev.elogisss.majoscrobbler.security.AdminLoginResult
 import dev.elogisss.majoscrobbler.security.LoadedCustomHeaders
-import dev.elogisss.majoscrobbler.settings.DEFAULT_SERVER_PROFILE_ID
+import dev.elogisss.majoscrobbler.settings.ArtistSeparators
+import dev.elogisss.majoscrobbler.settings.with
+import dev.elogisss.majoscrobbler.settings.DEFAULT_DISABLED_METADATA_SOURCES
+import dev.elogisss.majoscrobbler.settings.METADATA_SOURCE_MALOJA
+import dev.elogisss.majoscrobbler.settings.MetadataProviderNames
+import dev.elogisss.majoscrobbler.settings.MetadataSourceNames
 import dev.elogisss.majoscrobbler.settings.SettingsPreferences
+import dev.elogisss.majoscrobbler.settings.sanitizeMetadataSources
+import dev.elogisss.majoscrobbler.settings.parseMetadataSourceOrder
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,9 +81,22 @@ data class SettingsUiState(
     val chartPeriod: String = "WEEK",
     val chartEntity: String = "ARTISTS",
     val externalImagesEnabled: Boolean = false,
+    val metadataFallbackEnabled: Boolean = false,
+    val metadataSourceOrder: List<String> = MetadataSourceNames,
+    val metadataDisabledSources: Set<String> = DEFAULT_DISABLED_METADATA_SOURCES,
+    val lastfmApiKeyInput: String = "",
+    val hasSavedLastfmApiKey: Boolean = false,
+    val lastfmKeySavedNotice: Boolean = false,
+    val lastfmKeyError: Boolean = false,
+    val spotifyClientIdInput: String = "",
+    val spotifyClientSecretInput: String = "",
+    val hasSavedSpotifyCredentials: Boolean = false,
+    val spotifyCredentialsSavedNotice: Boolean = false,
+    val spotifyCredentialsError: Boolean = false,
     val scrobbleFraction: Double = 0.5,
     val minTrackDurationSeconds: Int = 30,
     val ignoreRemotePlayback: Boolean = true,
+    val artistSeparators: ArtistSeparators = ArtistSeparators(),
     val allowedApps: Set<String> = emptySet(),
     val blockedApps: Set<String> = emptySet(),
     val appsSavedNotice: Boolean = false,
@@ -112,9 +134,13 @@ internal fun SettingsUiState.withPreferences(
     chartPeriod = preferences.chartPeriod,
     chartEntity = preferences.chartEntity,
     externalImagesEnabled = preferences.externalImagesEnabled,
+    metadataFallbackEnabled = preferences.metadataFallbackEnabled,
+    metadataSourceOrder = preferences.metadataSourceOrder,
+    metadataDisabledSources = preferences.metadataDisabledSources,
     scrobbleFraction = preferences.scrobbleFraction,
     minTrackDurationSeconds = preferences.minTrackDurationSeconds,
     ignoreRemotePlayback = preferences.ignoreRemotePlayback,
+    artistSeparators = preferences.artistSeparators,
     queueCount = queueCount,
 )
 
@@ -131,6 +157,9 @@ private data class SettingsSnapshot(
     val hasSavedApiKey: Boolean,
     val loadedHeaders: LoadedCustomHeaders,
     val hasSavedAdminPassword: Boolean,
+    val hasSavedLastfmApiKey: Boolean,
+    val spotifyClientId: String,
+    val hasSavedSpotifySecret: Boolean,
 )
 
 internal fun List<HeaderDraft>.withBasicAuth(user: String, password: String): List<HeaderDraft> {
@@ -224,6 +253,174 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { container.settingsRepository.setExternalImagesEnabled(enabled) }
     }
 
+    fun setMetadataFallbackEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(metadataFallbackEnabled = enabled) }
+        viewModelScope.launch {
+            container.settingsRepository.setMetadataFallbackEnabled(enabled)
+        }
+    }
+
+    fun setMetadataSourceEnabled(provider: MetadataProvider, enabled: Boolean) {
+        setMetadataSourceEnabled(provider.storageName, enabled)
+    }
+
+    fun setMetadataSourceEnabled(storage: String, enabled: Boolean) {
+        if (storage !in MetadataSourceNames) return
+        val updated = if (enabled) {
+            _uiState.value.metadataDisabledSources - storage
+        } else {
+            _uiState.value.metadataDisabledSources + storage
+        }
+        _uiState.update { it.copy(metadataDisabledSources = updated) }
+        viewModelScope.launch {
+            container.settingsRepository.setMetadataDisabledSources(updated)
+        }
+    }
+
+    /** Mueve una fuente en el orden (-1 = más arriba, +1 = más abajo). */
+    fun moveMetadataSource(provider: MetadataProvider, offset: Int) {
+        moveMetadataSource(provider.storageName, offset)
+    }
+
+    fun moveMetadataSource(storage: String, offset: Int) {
+        val current = _uiState.value.metadataSourceOrder.toMutableList()
+        val from = current.indexOf(storage)
+        val to = from + offset
+        if (from < 0 || to !in current.indices) return
+        val item = current.removeAt(from)
+        current.add(to, item)
+        val normalized = parseMetadataSourceOrder(current.joinToString(","), null)
+        _uiState.update { it.copy(metadataSourceOrder = normalized) }
+        viewModelScope.launch {
+            container.settingsRepository.setMetadataSourceOrder(normalized)
+        }
+    }
+
+    fun onLastfmApiKeyChange(value: String) {
+        _uiState.update {
+            it.copy(
+                lastfmApiKeyInput = value,
+                lastfmKeySavedNotice = false,
+                lastfmKeyError = false,
+            )
+        }
+    }
+
+    fun saveLastfmApiKey() {
+        val key = _uiState.value.lastfmApiKeyInput.trim()
+        if (key.isEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { container.settingsRepository.saveLastfmApiKey(key) }
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        lastfmApiKeyInput = "",
+                        hasSavedLastfmApiKey = true,
+                        lastfmKeySavedNotice = true,
+                        lastfmKeyError = false,
+                    )
+                }
+            }.onFailure {
+                _uiState.update {
+                    it.copy(lastfmKeySavedNotice = false, lastfmKeyError = true)
+                }
+            }
+        }
+    }
+
+    fun clearLastfmApiKey() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { container.settingsRepository.clearLastfmApiKey() }
+            _uiState.update {
+                it.copy(
+                    lastfmApiKeyInput = "",
+                    hasSavedLastfmApiKey = false,
+                    lastfmKeySavedNotice = false,
+                    lastfmKeyError = false,
+                )
+            }
+        }
+    }
+
+    fun onSpotifyClientIdChange(value: String) {
+        _uiState.update {
+            it.copy(
+                spotifyClientIdInput = value,
+                spotifyCredentialsSavedNotice = false,
+                spotifyCredentialsError = false,
+            )
+        }
+    }
+
+    fun onSpotifyClientSecretChange(value: String) {
+        _uiState.update {
+            it.copy(
+                spotifyClientSecretInput = value,
+                spotifyCredentialsSavedNotice = false,
+                spotifyCredentialsError = false,
+            )
+        }
+    }
+
+    fun saveSpotifyCredentials() {
+        val state = _uiState.value
+        val clientId = state.spotifyClientIdInput.trim()
+        val clientSecret = state.spotifyClientSecretInput.trim()
+        val hasUsableSecret = clientSecret.isNotEmpty() || state.hasSavedSpotifyCredentials
+        if (clientId.isEmpty() || !hasUsableSecret) {
+            _uiState.update {
+                it.copy(spotifyCredentialsSavedNotice = false, spotifyCredentialsError = true)
+            }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    container.settingsRepository.setMetadataSpotifyClientId(clientId)
+                    if (clientSecret.isNotEmpty()) {
+                        container.settingsRepository.saveSpotifyClientSecret(clientSecret)
+                    }
+                }
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        spotifyClientIdInput = clientId,
+                        spotifyClientSecretInput = "",
+                        hasSavedSpotifyCredentials = true,
+                        spotifyCredentialsSavedNotice = true,
+                        spotifyCredentialsError = false,
+                    )
+                }
+            }.onFailure {
+                _uiState.update {
+                    it.copy(
+                        spotifyCredentialsSavedNotice = false,
+                        spotifyCredentialsError = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearSpotifyCredentials() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                container.settingsRepository.setMetadataSpotifyClientId("")
+                container.settingsRepository.clearSpotifyClientSecret()
+            }
+            _uiState.update {
+                it.copy(
+                    spotifyClientIdInput = "",
+                    spotifyClientSecretInput = "",
+                    hasSavedSpotifyCredentials = false,
+                    spotifyCredentialsSavedNotice = false,
+                    spotifyCredentialsError = false,
+                )
+            }
+        }
+    }
+
     fun setScrobbleFraction(fraction: Double) {
         viewModelScope.launch { container.settingsRepository.setScrobbleFraction(fraction) }
     }
@@ -234,6 +431,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setIgnoreRemotePlayback(enabled: Boolean) {
         viewModelScope.launch { container.settingsRepository.setIgnoreRemotePlayback(enabled) }
+    }
+
+    fun setArtistSeparator(separator: dev.elogisss.majoscrobbler.settings.ArtistSeparator, enabled: Boolean) {
+        _uiState.update {
+            it.copy(artistSeparators = it.artistSeparators.with(separator, enabled))
+        }
+        viewModelScope.launch {
+            container.settingsRepository.setArtistSeparator(separator, enabled)
+        }
     }
 
     fun onAllowedAppsChange(value: Set<String>) {
@@ -377,16 +583,21 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun selectProfile(id: String) {
         val state = _uiState.value
         if (id == state.activeProfileId) return
+        val target = state.profiles.firstOrNull { it.id == id } ?: return
         viewModelScope.launch {
             container.adminSessionManager.clearSession()
             container.settingsRepository.setActiveProfile(id)
             _uiState.update {
                 it.copy(
+                    serverUrl = target.url,
                     apiKeyInput = "",
+                    hasSavedApiKey = false,
+                    headers = emptyList(),
                     basicUserInput = "",
                     basicPasswordInput = "",
                     adminPasswordInput = "",
                     adminRememberPassword = false,
+                    hasSavedAdminPassword = false,
                     connectionState = ConnectionState.Idle,
                     adminState = AdminUiState.Idle,
                     profileNotice = true,
@@ -650,6 +861,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 hasSavedApiKey = container.settingsRepository.loadApiKey() != null,
                 loadedHeaders = container.settingsRepository.loadCustomHeadersResult(),
                 hasSavedAdminPassword = container.settingsRepository.loadAdminPassword() != null,
+                hasSavedLastfmApiKey = container.settingsRepository.loadLastfmApiKey() != null,
+                spotifyClientId = container.settingsRepository.currentMetadataSpotifyClientId(),
+                hasSavedSpotifySecret = container.settingsRepository.loadSpotifyClientSecret() != null,
             )
         }
         val savedAdminPassword = snapshot.hasSavedAdminPassword
@@ -662,6 +876,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 },
                 unreadableHeadersCount = snapshot.loadedHeaders.unreadableCount,
                 hasSavedAdminPassword = savedAdminPassword,
+                hasSavedLastfmApiKey = snapshot.hasSavedLastfmApiKey,
+                spotifyClientIdInput = snapshot.spotifyClientId,
+                hasSavedSpotifyCredentials = snapshot.spotifyClientId.isNotBlank() &&
+                    snapshot.hasSavedSpotifySecret,
                 adminRememberPassword = savedAdminPassword,
                 adminState = if (container.adminSessionManager.hasActiveSession()) {
                     AdminUiState.Active

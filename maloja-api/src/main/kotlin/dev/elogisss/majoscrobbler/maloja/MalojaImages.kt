@@ -18,6 +18,12 @@ public enum class ImageType(public val queryName: String) {
     ALBUM("album_id"),
 }
 
+/** Referencia tipada a una imagen de Maloja (`/image?<tipo>_id=<id>`). */
+public data class ImageReference(
+    public val type: ImageType,
+    public val id: Long,
+)
+
 /** Resultado de resolver `/image`: URL final, ausencia de imagen o error real. */
 public sealed interface MalojaImageResult {
     /** URL final utilizable por Coil; [external] indica que apunta fuera del servidor. */
@@ -37,6 +43,28 @@ public sealed interface MalojaImageResult {
 public object MalojaImages {
     /** Valor histórico de placeholder; se conserva por compatibilidad. */
     public const val PLACEHOLDER: String = "placeholder"
+
+    private val parseBase: HttpUrl? = "https://maloja.invalid/".toHttpUrlOrNull()
+
+    /**
+     * Extrae tipo e ID de un campo `image` devuelto por Maloja, por ejemplo
+     * `/image?artist_id=688`. Acepta rutas relativas o URLs absolutas y solo admite IDs
+     * numéricos positivos.
+     */
+    public fun parseImageReference(image: String?): ImageReference? {
+        val raw = image?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val parsed = parseBase?.resolve(raw) ?: return null
+        if (!parsed.isHttpScheme() || parsed.encodedPath != "/image") return null
+        val found = ImageType.entries.mapNotNull { type ->
+            parsed.queryParameter(type.queryName)?.let { value -> type to value }
+        }
+        if (found.size != 1) return null
+        val (type, value) = found.single()
+        if (value.isEmpty() || !value.all { it in '0'..'9' }) return null
+        val id = value.toLongOrNull() ?: return null
+        if (id <= 0L) return null
+        return ImageReference(type, id)
+    }
 
     /**
      * Construye `GET /image?<tipo>_id=<id>` validando que el ID sea numérico y positivo.

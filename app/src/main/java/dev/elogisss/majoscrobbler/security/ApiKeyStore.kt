@@ -38,6 +38,12 @@ class ApiKeyStore(
     private var cachedAdminPassword: CachedSecret? = null
 
     @Volatile
+    private var cachedLastfmApiKey: CachedSecret? = null
+
+    @Volatile
+    private var cachedSpotifyClientSecret: CachedSecret? = null
+
+    @Volatile
     private var cachedCustomHeaders: CachedHeaders? = null
 
     fun saveApiKey(apiKey: String, profileId: String = DEFAULT_PROFILE_ID) {
@@ -141,6 +147,62 @@ class ApiKeyStore(
             decrypted
         }
 
+    fun saveLastfmApiKey(apiKey: String) {
+        synchronized(lock) {
+            val encoded = cipher.encrypt(apiKey)
+            prefs.edit().putString(KEY_LASTFM_API_KEY, encoded).apply()
+            cachedLastfmApiKey = CachedSecret(encoded, apiKey)
+        }
+    }
+
+    /** Devuelve la API key de Last.fm guardada o `null` si no hay o no se puede descifrar. */
+    fun loadLastfmApiKey(): String? = synchronized(lock) {
+        val encoded = prefs.getString(KEY_LASTFM_API_KEY, null)
+        if (encoded == null) {
+            cachedLastfmApiKey = null
+            return null
+        }
+        cachedLastfmApiKey?.takeIf { it.encoded == encoded }?.let { return it.value }
+        val decrypted = runCatching { cipher.decrypt(encoded) }.getOrNull()
+        cachedLastfmApiKey = CachedSecret(encoded, decrypted)
+        decrypted
+    }
+
+    fun clearLastfmApiKey() {
+        synchronized(lock) {
+            prefs.edit().remove(KEY_LASTFM_API_KEY).apply()
+            cachedLastfmApiKey = null
+        }
+    }
+
+    fun saveSpotifyClientSecret(secret: String) {
+        synchronized(lock) {
+            val encoded = cipher.encrypt(secret)
+            prefs.edit().putString(KEY_SPOTIFY_CLIENT_SECRET, encoded).apply()
+            cachedSpotifyClientSecret = CachedSecret(encoded, secret)
+        }
+    }
+
+    /** Devuelve el Client Secret de Spotify guardado o `null` si falta o no se puede descifrar. */
+    fun loadSpotifyClientSecret(): String? = synchronized(lock) {
+        val encoded = prefs.getString(KEY_SPOTIFY_CLIENT_SECRET, null)
+        if (encoded == null) {
+            cachedSpotifyClientSecret = null
+            return null
+        }
+        cachedSpotifyClientSecret?.takeIf { it.encoded == encoded }?.let { return it.value }
+        val decrypted = runCatching { cipher.decrypt(encoded) }.getOrNull()
+        cachedSpotifyClientSecret = CachedSecret(encoded, decrypted)
+        decrypted
+    }
+
+    fun clearSpotifyClientSecret() {
+        synchronized(lock) {
+            prefs.edit().remove(KEY_SPOTIFY_CLIENT_SECRET).apply()
+            cachedSpotifyClientSecret = null
+        }
+    }
+
     fun clearAdminPassword(profileId: String = DEFAULT_PROFILE_ID) {
         synchronized(lock) {
             prefs.edit().remove(scopedKey(KEY_ADMIN_PASSWORD, profileId)).apply()
@@ -191,6 +253,8 @@ class ApiKeyStore(
     private companion object {
         const val PREFS_NAME = "majoscrobbler_secrets"
         const val KEY_API_KEY = "maloja_api_key"
+        const val KEY_LASTFM_API_KEY = "lastfm_metadata_api_key"
+        const val KEY_SPOTIFY_CLIENT_SECRET = "spotify_metadata_client_secret"
         const val KEY_CUSTOM_HEADERS = "custom_headers"
         const val KEY_ADMIN_PASSWORD = "maloja_admin_password"
         const val DEFAULT_PROFILE_ID = "default"

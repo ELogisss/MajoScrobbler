@@ -58,6 +58,7 @@ class ViewerImagesTest {
         provider: suspend () -> ViewerGateway? = { gateway },
         resolveTimeoutMillis: Long = 1_000L,
         externalImagesEnabled: Boolean = false,
+        maxConcurrentResolves: Int = ViewerImageRepository.DEFAULT_MAX_CONCURRENT_RESOLVES,
     ) =
         ViewerImageRepository(
             cache = cache,
@@ -66,6 +67,7 @@ class ViewerImagesTest {
             clock = { now },
             resolveTimeoutMillis = resolveTimeoutMillis,
             externalImagesEnabledProvider = { externalImagesEnabled },
+            maxConcurrentResolves = maxConcurrentResolves,
         )
 
     @Test
@@ -168,6 +170,26 @@ class ViewerImagesTest {
     }
 
     @Test
+    fun concurrentImageResolutionsAreLimited() = runTest {
+        gateway.imageResult = ImageResolution.Url(
+            "https://maloja.example/cacheimages/image",
+            fromCache = false,
+        )
+        gateway.resolveDelayMillis = 50L
+        val repo = repository(resolveTimeoutMillis = 2_000L, maxConcurrentResolves = 2)
+
+        val results = awaitAll(
+            *(1L..5L).map { id ->
+                async { repo.resolve(ImageType.ALBUM, id) }
+            }.toTypedArray(),
+        )
+
+        assertTrue(results.all { it is ImageResolution.Url })
+        assertEquals(5, gateway.imageCalls)
+        assertTrue("maxActive=${gateway.maxActiveCalls}", gateway.maxActiveCalls <= 2)
+    }
+
+    @Test
     fun gatewayFailureBecomesErrorWithoutCrashing() = runTest {
         gateway.throwOnResolve = true
 
@@ -267,6 +289,29 @@ class ViewerImagesTest {
     }
 
     @Test
+    fun invalidateForcesNextResolutionToFetchAgain() = runTest {
+        gateway.imageResult = ImageResolution.Url(
+            "https://maloja.example/cacheimages/first",
+            fromCache = false,
+        )
+        val repo = repository()
+        assertTrue(repo.resolve(ImageType.ARTIST, 688L) is ImageResolution.Url)
+
+        repo.invalidate(ImageType.ARTIST, 688L)
+        gateway.imageResult = ImageResolution.Url(
+            "https://maloja.example/cacheimages/second",
+            fromCache = false,
+        )
+        val refreshed = repo.resolve(ImageType.ARTIST, 688L)
+
+        assertEquals(
+            ImageResolution.Url("https://maloja.example/cacheimages/second", fromCache = false),
+            refreshed,
+        )
+        assertEquals(2, gateway.imageCalls)
+    }
+
+    @Test
     fun errorIsNotCachedAndCanBeRetried() = runTest {
         gateway.imageResult = ImageResolution.Error
         val repo = repository()
@@ -333,6 +378,8 @@ class ViewerImagesTest {
         var hangOnResolve: Boolean = false
         var resolveDelayMillis: Long = 0L
         var imageCalls: Int = 0
+        var activeCalls: Int = 0
+        var maxActiveCalls: Int = 0
 
         override suspend fun pulse(inRange: String?, step: String?): MalojaResult<PulseResponse> =
             MalojaResult.Success(PulseResponse())
@@ -369,10 +416,16 @@ class ViewerImagesTest {
 
         override suspend fun resolveImage(type: ImageType, id: Long): ImageResolution {
             imageCalls += 1
-            if (resolveDelayMillis > 0L) delay(resolveDelayMillis)
-            if (hangOnResolve) delay(5_000L)
-            if (throwOnResolve) error("resolver exploded")
-            return imageResult
+            activeCalls += 1
+            maxActiveCalls = maxOf(maxActiveCalls, activeCalls)
+            try {
+                if (resolveDelayMillis > 0L) delay(resolveDelayMillis)
+                if (hangOnResolve) delay(5_000L)
+                if (throwOnResolve) error("resolver exploded")
+                return imageResult
+            } finally {
+                activeCalls -= 1
+            }
         }
     }
 }

@@ -4,6 +4,7 @@ import dev.elogisss.majoscrobbler.maloja.PerformancePoint
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.RangeInfo
 import dev.elogisss.majoscrobbler.viewer.ChartEntity
+import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import dev.elogisss.majoscrobbler.viewer.ChartQuery
 import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
@@ -150,22 +151,25 @@ class DetailExtrasLogicTest {
     }
 
     @Test
-    fun detailSectionLinksCarryEntityFilterAndAllTimeHistoryRange() {
-        val artist = EntityFilter.Artist("Sigur Rós")
+    fun detailSectionLinksCarryEntityFilterAndAllTimeHistoryRange() {        val artist = EntityFilter.Artist("Sigur Rós")
         val album = EntityFilter.Album(listOf("Artist A"), "Album Name")
         val track = EntityFilter.Track(listOf("Artist A"), "Track Name")
 
         assertEquals(
-            ChartsFilterRequest(ChartEntity.ALBUMS, artist),
+            ChartsFilterRequest(ChartEntity.ALBUMS, artist, ChartPeriod.ALL),
             detailAlbumsChartsRequest(artist),
         )
         assertEquals(
-            ChartsFilterRequest(ChartEntity.TRACKS, artist),
+            ChartsFilterRequest(ChartEntity.TRACKS, artist, ChartPeriod.ALL),
             detailTopTracksChartsRequest(artist),
         )
         assertEquals(
-            ChartsFilterRequest(ChartEntity.TRACKS, album),
+            ChartsFilterRequest(ChartEntity.TRACKS, album, ChartPeriod.ALL),
             detailTopTracksChartsRequest(album),
+        )
+        assertEquals(
+            ChartsFilterRequest(ChartEntity.ARTISTS, period = ChartPeriod.ALL),
+            detailChartsRequest(ChartEntity.ARTISTS),
         )
         for (filter in listOf(artist, album, track)) {
             assertEquals(
@@ -173,6 +177,14 @@ class DetailExtrasLogicTest {
                 detailHistoryFilterRequest(filter),
             )
         }
+    }
+
+    @Test
+    fun insightsPeriodsRoundTripWithHomePulsePeriods() {
+        DetailInsightsPeriod.entries.forEach { period ->
+            assertEquals(period, period.toHomePulsePeriod().toDetailInsightsPeriod())
+        }
+        assertEquals(4, DetailInsightsPeriod.entries.size)
     }
 
     @Test

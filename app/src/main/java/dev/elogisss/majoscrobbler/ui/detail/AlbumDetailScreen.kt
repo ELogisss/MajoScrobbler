@@ -1,10 +1,10 @@
 package dev.elogisss.majoscrobbler.ui.detail
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -12,17 +12,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -33,11 +35,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.AppSnackbarEffect
+import dev.elogisss.majoscrobbler.ui.components.AppSnackbarHost
+import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
+import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
@@ -68,7 +75,6 @@ import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 fun AlbumDetailScreen(
     onBack: () -> Unit,
     onOpenArtist: (String) -> Unit,
-    onOpenCharts: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
     onOpenTrack: (List<String>, String) -> Unit = { _, _ -> },
     onOpenChartsFiltered: (ChartsFilterRequest) -> Unit = {},
@@ -80,8 +86,20 @@ fun AlbumDetailScreen(
     val section = state.section
     val data = section.data
     val bottomInset = LocalBottomBarInset.current
-    val avatarShape = MaterialShapes.Cookie4Sided.toShape()
     val emptyValue = stringResource(R.string.detail_position_none)
+    val refreshController = rememberUserRefreshController(isRefreshing = section.loading)
+    val startRefresh: (Boolean) -> Unit = { pull ->
+        refreshController.start(pull)
+        viewModel.refresh()
+    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val adminMessage = state.adminMessage
+    val adminMessageText = if (adminMessage == null) null else adminMessage.toText()
+    AppSnackbarEffect(
+        message = adminMessageText,
+        hostState = snackbarHostState,
+        onShown = viewModel::clearAdminMessage,
+    )
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
     }
@@ -90,7 +108,13 @@ fun AlbumDetailScreen(
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
+        Box(modifier = Modifier.fillMaxSize()) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
+        PathPullToRefreshBox(
+            isRefreshing = section.loading && refreshController.fromPull,
+            onRefresh = { startRefresh(true) },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -106,16 +130,16 @@ fun AlbumDetailScreen(
             DetailHeader(
                 title = stringResource(R.string.detail_album_title),
                 onBack = onBack,
-                onRefresh = viewModel::refresh,
-                refreshing = section.loading && section.data != null,
+                onRefresh = { startRefresh(false) },
+                refreshing = section.loading && refreshController.headerRefreshing,
                 refreshEnabled = !section.loading,
             )
 
             if (section.offline) {
-                OfflineBanner(onRetry = viewModel::refresh)
+                OfflineBanner(onRetry = { startRefresh(false) })
             } else if (data != null && section.error != null) {
                 OfflineBanner(
-                    onRetry = viewModel::refresh,
+                    onRetry = { startRefresh(false) },
                     notice = stringResource(R.string.state_error_cached_notice),
                 )
             }
@@ -126,7 +150,7 @@ fun AlbumDetailScreen(
                 section.error != null && data == null -> TonalCard {
                     ViewerErrorState(
                         error = section.error ?: ViewerError.Network,
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
                         onOpenSettings = onOpenSettings,
                     )
                 }
@@ -156,16 +180,11 @@ fun AlbumDetailScreen(
                     )
                     if (data.album.artists.isNotEmpty()) {
                         SectionLabel(stringResource(R.string.detail_album_artists))
-                        ListGroup(
-                            entries = data.album.artists.mapIndexed { index, artist ->
-                                ListGroupEntry(
-                                    icon = Icons.Filled.Person,
-                                    title = artist,
-                                    onClick = { onOpenArtist(artist) },
-                                    badgeShape = avatarShape,
-                                    tone = badgeToneFor(index),
-                                )
-                            },
+                        ArtistLinksSection(
+                            artists = data.album.artists,
+                            images = state.extras.relatedArtistImages,
+                            onOpenArtist = onOpenArtist,
+                            onRetryImage = viewModel::retryRelatedArtistImage,
                         )
                     }
                     DetailStats(
@@ -177,7 +196,7 @@ fun AlbumDetailScreen(
                             onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
                         onPositionClick = {
-                            onOpenChartsFiltered(ChartsFilterRequest(entity = ChartEntity.ALBUMS))
+                            onOpenChartsFiltered(detailChartsRequest(ChartEntity.ALBUMS))
                         },
                         onTopWeeksClick = {
                             onOpenInsights(InsightsKind.PERFORMANCE, filter, ReportStep.WEEKLY)
@@ -193,13 +212,13 @@ fun AlbumDetailScreen(
                         section = state.extras.topTracks,
                         emptyTitle = stringResource(R.string.detail_top_tracks_title),
                         emptyMessage = stringResource(R.string.detail_top_tracks_empty),
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
                         isEmpty = { it.list.isEmpty() },
+                        placeholderHeight = 360.dp,
                     ) { tracks ->
                         TopTracksRows(
                             tracks = tracks.list,
                             onOpenTrack = onOpenTrack,
-                            onOpenArtist = onOpenArtist,
                             images = state.extras.topTrackImages,
                             onRetryTrackImage = viewModel::retryTrackImage,
                         )
@@ -223,29 +242,22 @@ fun AlbumDetailScreen(
                                 state.extras.insightsPeriod.step,
                             )
                         },
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
+                        onOpenPulseRange = { range ->
+                            onOpenHistoryFiltered(
+                                HistoryFilterRequest(range = range, filter = filter),
+                            )
+                        },
                     )
                     RecentScrobblesSection(
                         section = state.extras.lastScrobbles,
+                        images = state.extras.recentImages,
                         onOpenTrack = onOpenTrack,
                         onOpenHistory = {
                             onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
                     )
-                    Button(
-                        onClick = onOpenCharts,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(ButtonDefaults.LargeContainerHeight),
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.LargeContainerHeight),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.detail_view_charts),
-                            style = ButtonDefaults.textStyleFor(ButtonDefaults.LargeContainerHeight),
-                        )
-                    }
                     EntityAdminControls(
                         currentName = data.album.albumtitle,
                         renameLabel = stringResource(R.string.detail_admin_rename_label),
@@ -262,7 +274,6 @@ fun AlbumDetailScreen(
                         ),
                         adminAvailable = state.adminAvailable,
                         busy = state.adminBusy,
-                        message = state.adminMessage,
                         onRename = viewModel::renameEntity,
                         onMerge = { values ->
                             viewModel.mergeEntity(
@@ -272,7 +283,6 @@ fun AlbumDetailScreen(
                                 targetAlbumTitle = values.getOrElse(1) { "" },
                             )
                         },
-                        onDismissMessage = viewModel::clearAdminMessage,
                         onOpenSettings = onOpenSettings,
                     )
                 }
@@ -280,6 +290,12 @@ fun AlbumDetailScreen(
                 section.loading -> TonalCard { ViewerLoading() }
             }
         }
-    
-        }}
+        }
+        }
+        AppSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+        }
+        }
 }

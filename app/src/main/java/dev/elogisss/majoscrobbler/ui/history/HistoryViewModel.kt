@@ -8,19 +8,28 @@ import dev.elogisss.majoscrobbler.maloja.AdminActionResponse
 import dev.elogisss.majoscrobbler.maloja.NumScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.SearchResponse
+import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.security.AdminCallResult
+import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
+import dev.elogisss.majoscrobbler.ui.viewer.withCached
+import dev.elogisss.majoscrobbler.ui.viewer.withResult
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
 import dev.elogisss.majoscrobbler.viewer.HistoryPeriod
 import dev.elogisss.majoscrobbler.viewer.HistoryRange
+import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ScrobblesQuery
 import dev.elogisss.majoscrobbler.viewer.ViewerError
+import dev.elogisss.majoscrobbler.viewer.ViewerImageRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerResult
+import dev.elogisss.majoscrobbler.viewer.resolveTrackCoverArt
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +41,10 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface DeleteScrobbleMessage {
     data class Deleted(val title: String) : DeleteScrobbleMessage
@@ -42,6 +54,37 @@ sealed interface DeleteScrobbleMessage {
     data object NetworkError : DeleteScrobbleMessage
     data class ServerError(val statusCode: Int) : DeleteScrobbleMessage
     data class ApiError(val statusCode: Int) : DeleteScrobbleMessage
+}
+
+sealed interface ReparseScrobbleMessage {
+    data class Reparsed(val title: String) : ReparseScrobbleMessage
+    data class NoChange(val title: String) : ReparseScrobbleMessage
+    data object NotConfigured : ReparseScrobbleMessage
+    data object AccessDenied : ReparseScrobbleMessage
+    data object ProxyAuthRequired : ReparseScrobbleMessage
+    data object NetworkError : ReparseScrobbleMessage
+    data class ServerError(val statusCode: Int) : ReparseScrobbleMessage
+    data class ApiError(val statusCode: Int) : ReparseScrobbleMessage
+}
+
+internal fun AdminCallResult<AdminActionResponse>.toReparseMessage(
+    title: String,
+): ReparseScrobbleMessage = when (this) {
+    is AdminCallResult.Success ->
+        if (value.status == "no_operation") {
+            ReparseScrobbleMessage.NoChange(title)
+        } else {
+            ReparseScrobbleMessage.Reparsed(title)
+        }
+
+    AdminCallResult.NotConfigured -> ReparseScrobbleMessage.NotConfigured
+    AdminCallResult.AccessDenied -> ReparseScrobbleMessage.AccessDenied
+    is AdminCallResult.NetworkFailure -> ReparseScrobbleMessage.NetworkError
+    is AdminCallResult.ApiFailure -> when {
+        error.statusCode == 401 -> ReparseScrobbleMessage.ProxyAuthRequired
+        error.statusCode >= 500 -> ReparseScrobbleMessage.ServerError(error.statusCode)
+        else -> ReparseScrobbleMessage.ApiError(error.statusCode)
+    }
 }
 
 internal fun AdminCallResult<AdminActionResponse>.toDeleteMessage(title: String): DeleteScrobbleMessage =
@@ -57,25 +100,8 @@ internal fun AdminCallResult<AdminActionResponse>.toDeleteMessage(title: String)
         }
     }
 
-enum class HistorySearchField {
-    ARTIST,
-    TITLE,
-}
-
 internal fun Scrobble.stableKey(): String =
     "$time|${track.artists.joinToString(",")}|${track.title}"
-
-internal fun Scrobble.matchesSearch(query: String, field: HistorySearchField): Boolean {
-    val trimmed = query.trim()
-    if (trimmed.isEmpty()) return true
-    return when (field) {
-        HistorySearchField.ARTIST ->
-            track.artists.any { it.contains(trimmed, ignoreCase = true) }
-
-        HistorySearchField.TITLE ->
-            track.title.contains(trimmed, ignoreCase = true)
-    }
-}
 
 data class HistoryUiState(
     val scrobbles: List<Scrobble> = emptyList(),
@@ -92,18 +118,22 @@ data class HistoryUiState(
     val adminAvailable: Boolean = false,
     val deletingTime: Long? = null,
     val deleteMessage: DeleteScrobbleMessage? = null,
+    val reparsingTime: Long? = null,
+    val reparseMessage: ReparseScrobbleMessage? = null,
     val searchQuery: String = "",
-    val searchField: HistorySearchField = HistorySearchField.ARTIST,
+    val searchSection: ViewerSection<SearchResponse>? = null,
     val range: HistoryRange = HistoryRange.allTime(),
     val totalCount: Int? = null,
     val filter: EntityFilter? = null,
     val associated: Boolean = false,
     val filterLoading: Boolean = false,
+    val images: Map<Track, ImageResolution> = emptyMap(),
 ) {
-    val isSearchActive: Boolean get() = searchQuery.trim().isNotEmpty()
+    val isSearchActive: Boolean
+        get() = searchQuery.trim().isNotEmpty() || filter != null
 
     val visibleScrobbles: List<Scrobble>
-        get() = scrobbles.filter { it.matchesSearch(searchQuery, searchField) }
+        get() = scrobbles
 }
 
 class HistoryViewModel internal constructor(
@@ -111,6 +141,9 @@ class HistoryViewModel internal constructor(
     private val repository: ViewerRepository,
     private val adminAvailable: suspend () -> Boolean,
     private val deleteAction: suspend (Long) -> AdminCallResult<AdminActionResponse>,
+    private val reparseAction: suspend (Long) -> AdminCallResult<AdminActionResponse> = {
+        AdminCallResult.NotConfigured
+    },
     private val invalidateCache: suspend () -> Unit,
     private val profileChanges: Flow<String> = emptyFlow(),
     private val loadCount: suspend (ScrobblesQuery) -> ViewerResult<NumScrobblesResponse> = {
@@ -118,7 +151,12 @@ class HistoryViewModel internal constructor(
     },
     private val filterRequests: Flow<HistoryFilterRequest?> = emptyFlow(),
     private val consumeFilterRequest: () -> Unit = {},
+    private val clearRequests: Flow<Unit> = emptyFlow(),
+    private val search: suspend (String, Int) -> ViewerResult<SearchResponse> = { query, max ->
+        repository.search(query = query, max = max)
+    },
     private val today: () -> LocalDate = { LocalDate.now() },
+    private val loadCover: suspend (Track) -> ImageResolution = { ImageResolution.Placeholder },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application = application,
@@ -131,6 +169,9 @@ class HistoryViewModel internal constructor(
         deleteAction = { timestamp ->
             (application as MajoScrobblerApp).container.adminScrobbleService.deleteScrobble(timestamp)
         },
+        reparseAction = { timestamp ->
+            (application as MajoScrobblerApp).container.adminScrobbleService.reparseScrobble(timestamp)
+        },
         invalidateCache = {
             (application as MajoScrobblerApp).container.viewerCache.invalidateData()
         },
@@ -138,6 +179,16 @@ class HistoryViewModel internal constructor(
         filterRequests = (application as MajoScrobblerApp).container.viewerFilterRequests.history,
         consumeFilterRequest = {
             (application as MajoScrobblerApp).container.viewerFilterRequests.consumeHistory()
+        },
+        clearRequests = (application as MajoScrobblerApp).container.viewerFilterRequests.clearRequests,
+        loadCover = { track ->
+            val container = (application as MajoScrobblerApp).container
+            resolveTrackCoverArt(
+                track = track,
+                repository = container.viewerRepository,
+                imageRepository = container.viewerImageRepository,
+                metadataFallback = container.metadataFallbackRepository,
+            )
         },
     )
 
@@ -147,8 +198,12 @@ class HistoryViewModel internal constructor(
     private var loadJob: Job? = null
     private var countJob: Job? = null
     private var searchJob: Job? = null
+    private var imageJob: Job? = null
+    private var imageTracks: Set<Track> = emptySet()
+    private val imageSemaphore = Semaphore(MAX_CONCURRENT_IMAGES)
     private val deletedTimestamps = mutableSetOf<Long>()
     private var profileEpoch = 0L
+    private var searchEpoch = 0L
 
     private enum class FirstPageMode { INITIAL, REFRESH, SEARCH }
 
@@ -167,28 +222,44 @@ class HistoryViewModel internal constructor(
                 applyFilterRequest(request)
             }
         }
+        viewModelScope.launch {
+            clearRequests.collect {
+                if (_uiState.value.filter != null || _uiState.value.associated) {
+                    applyFilter(null)
+                } else if (_uiState.value.searchQuery.isNotEmpty()) {
+                    clearSearch()
+                }
+            }
+        }
     }
 
     private fun applyFilterRequest(request: HistoryFilterRequest) {
         val current = _uiState.value
         val range = request.range ?: current.range
+        cancelSearchJob()
         _uiState.update {
             it.copy(
                 range = range,
                 filter = request.filter,
                 associated = request.associated ?: false,
+                searchQuery = "",
+                searchSection = null,
+                searching = false,
+                scrobbles = emptyList(),
+                totalCount = null,
             )
         }
         consumeFilterRequest()
-        searchJob?.cancel()
         loadFirstPage(forceRefresh = true, mode = FirstPageMode.REFRESH)
     }
 
     private suspend fun onProfileChanged() {
         profileEpoch += 1
-        searchJob?.cancel()
+        cancelSearchJob()
         loadJob?.cancel()
         countJob?.cancel()
+        imageJob?.cancel()
+        imageTracks = emptySet()
         deletedTimestamps.clear()
         _uiState.value = HistoryUiState()
         repository.clearCache()
@@ -197,12 +268,17 @@ class HistoryViewModel internal constructor(
     }
 
     fun refresh() {
-        searchJob?.cancel()
+        cancelSearchJob()
         loadFirstPage(forceRefresh = true, mode = FirstPageMode.REFRESH)
     }
 
     fun selectPeriod(period: HistoryPeriod) {
         val range = HistoryRange.chips(today()).getValue(period)
+        selectRange(range)
+    }
+
+    /** Salta directamente a un rango elegido en el selector de fecha (día/semana/mes/año). */
+    fun selectRange(range: HistoryRange) {
         if (_uiState.value.range == range) return
         _uiState.update { it.copy(range = range) }
         reloadForFilterChange()
@@ -230,15 +306,41 @@ class HistoryViewModel internal constructor(
         reloadForFilterChange()
     }
 
-    fun clearFilter() {
+    /** Aplica el mismo filtro de entidad que llega desde una ficha o desde las sugerencias. */
+    fun applyFilter(filter: EntityFilter?) {
         val current = _uiState.value
-        if (current.filter == null && !current.associated) return
-        _uiState.update { it.copy(filter = null, associated = false) }
+        if (current.filter == filter && (filter != null || !current.associated)) return
+        cancelSearchJob()
+        _uiState.update {
+            it.copy(
+                filter = filter,
+                associated = if (filter is EntityFilter.Artist) current.associated else false,
+                searchQuery = "",
+                searchSection = null,
+                searching = false,
+                scrobbles = emptyList(),
+                totalCount = null,
+            )
+        }
         reloadForFilterChange()
     }
 
+    fun clearFilter() {
+        val current = _uiState.value
+        if (current.filter == null && !current.associated) return
+        applyFilter(null)
+    }
+
+    private fun clearSearch() {
+        cancelSearchJob()
+        _uiState.update {
+            it.copy(searchQuery = "", searchSection = null, searching = false)
+        }
+    }
+
     private fun reloadForFilterChange() {
-        searchJob?.cancel()
+        cancelSearchJob()
+        _uiState.update { it.copy(scrobbles = emptyList(), totalCount = null) }
         loadFirstPage(forceRefresh = true, mode = FirstPageMode.REFRESH)
     }
 
@@ -260,23 +362,47 @@ class HistoryViewModel internal constructor(
         )
 
     fun onSearchQueryChange(value: String) {
-        _uiState.update { it.copy(searchQuery = value) }
-        scheduleSearch()
-    }
-
-    fun onSearchFieldChange(field: HistorySearchField) {
-        if (_uiState.value.searchField == field) return
-        _uiState.update { it.copy(searchField = field) }
-        scheduleSearch(immediate = true)
-    }
-
-    private fun scheduleSearch(immediate: Boolean = false) {
         searchJob?.cancel()
-        _uiState.update { it.copy(searching = true) }
-        searchJob = viewModelScope.launch {
-            if (!immediate) delay(SEARCH_DEBOUNCE_MS)
-            loadFirstPage(forceRefresh = false, mode = FirstPageMode.SEARCH)
+        val trimmed = value.trim()
+        val epoch = ++searchEpoch
+        if (trimmed.isEmpty()) {
+            _uiState.update {
+                it.copy(searchQuery = value, searchSection = null, searching = false)
+            }
+            return
         }
+        _uiState.update {
+            it.copy(
+                searchQuery = value,
+                searchSection = ViewerSection(loading = true),
+                searching = true,
+            )
+        }
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            if (epoch != searchEpoch) return@launch
+            val result = try {
+                search(trimmed, SEARCH_SUGGESTIONS_MAX)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                ViewerResult.Failure(ViewerError.Network)
+            }
+            if (epoch != searchEpoch) return@launch
+            _uiState.update { state ->
+                val section = state.searchSection ?: ViewerSection(loading = true)
+                state.copy(
+                    searchSection = section.withResult(result),
+                    searching = false,
+                )
+            }
+        }
+    }
+
+    private fun cancelSearchJob() {
+        searchJob?.cancel()
+        searchJob = null
+        searchEpoch += 1
     }
 
     fun refreshAdminAvailability() {
@@ -292,10 +418,53 @@ class HistoryViewModel internal constructor(
         _uiState.update { it.copy(deleteMessage = null) }
     }
 
-    fun deleteScrobble(scrobble: Scrobble) {
-        if (_uiState.value.deletingTime != null) return
+    fun clearReparseMessage() {
+        _uiState.update { it.copy(reparseMessage = null) }
+    }
+
+    fun reparseScrobble(scrobble: Scrobble) {
+        if (_uiState.value.reparsingTime != null || _uiState.value.deletingTime != null) return
         viewModelScope.launch {
-            if (_uiState.value.deletingTime != null) return@launch
+            if (_uiState.value.reparsingTime != null || _uiState.value.deletingTime != null) {
+                return@launch
+            }
+            if (!adminAvailable()) {
+                _uiState.update {
+                    it.copy(
+                        adminAvailable = false,
+                        reparseMessage = ReparseScrobbleMessage.NotConfigured,
+                    )
+                }
+                return@launch
+            }
+            _uiState.update {
+                it.copy(reparsingTime = scrobble.time, reparseMessage = null)
+            }
+            val result = reparseAction(scrobble.time)
+            val message = result.toReparseMessage(scrobble.track.title)
+            val changed = result is AdminCallResult.Success &&
+                result.value.status != "no_operation"
+            if (result is AdminCallResult.Success) {
+                invalidateCache()
+            }
+            val availableAfter = adminAvailable()
+            _uiState.update {
+                it.copy(
+                    reparsingTime = null,
+                    reparseMessage = message,
+                    adminAvailable = availableAfter,
+                )
+            }
+            if (changed) {
+                refresh()
+            }
+        }
+    }
+
+    fun deleteScrobble(scrobble: Scrobble) {
+        if (_uiState.value.deletingTime != null || _uiState.value.reparsingTime != null) return
+        viewModelScope.launch {
+            if (_uiState.value.deletingTime != null || _uiState.value.reparsingTime != null) return@launch
             if (!adminAvailable()) {
                 _uiState.update {
                     it.copy(
@@ -346,8 +515,6 @@ class HistoryViewModel internal constructor(
             return
         }
         val page = state.nextPage
-        val query = state.searchQuery.trim()
-        val field = state.searchField
         val range = state.range
         val filter = state.filter
         val associated = state.associated
@@ -368,8 +535,6 @@ class HistoryViewModel internal constructor(
                         if (epoch != profileEpoch ||
                             !sameRequest(
                                 current = current,
-                                query = query,
-                                field = field,
                                 range = range,
                                 filter = filter,
                                 associated = associated,
@@ -388,6 +553,10 @@ class HistoryViewModel internal constructor(
                             nextPage = if (hasMore) page + 1 else page,
                         )
                     }
+                    val latest = _uiState.value
+                    if (sameRequest(latest, range, filter, associated)) {
+                        scheduleImages(latest.scrobbles)
+                    }
                 }
 
                 is ViewerResult.Failure -> {
@@ -395,8 +564,6 @@ class HistoryViewModel internal constructor(
                     _uiState.update { current ->
                         if (!sameRequest(
                                 current = current,
-                                query = query,
-                                field = field,
                                 range = range,
                                 filter = filter,
                                 associated = associated,
@@ -416,15 +583,11 @@ class HistoryViewModel internal constructor(
 
     private fun sameRequest(
         current: HistoryUiState,
-        query: String,
-        field: HistorySearchField,
         range: HistoryRange,
         filter: EntityFilter?,
         associated: Boolean,
     ): Boolean =
-        current.searchQuery.trim() == query &&
-            current.searchField == field &&
-            current.range == range &&
+        current.range == range &&
             current.filter == filter &&
             current.associated == associated
 
@@ -432,8 +595,6 @@ class HistoryViewModel internal constructor(
         loadJob?.cancel()
         countJob?.cancel()
         val state = _uiState.value
-        val query = state.searchQuery.trim()
-        val field = state.searchField
         val range = state.range
         val filter = state.filter
         val associated = state.associated
@@ -446,7 +607,7 @@ class HistoryViewModel internal constructor(
                 s.copy(
                     initialLoading = mode == FirstPageMode.INITIAL,
                     refreshing = mode == FirstPageMode.REFRESH,
-                    searching = mode == FirstPageMode.SEARCH,
+                    searching = false,
                     loadingMore = false,
                     error = null,
                     loadMoreError = null,
@@ -494,7 +655,7 @@ class HistoryViewModel internal constructor(
                         }
                         val visible = cached.data.list.filterNot { it.time in deletedTimestamps }
                         _uiState.update { s ->
-                            if (!sameRequest(s, query, field, range, filter, associated)) {
+                            if (!sameRequest(s, range, filter, associated)) {
                                 return@update s
                             }
                             s.copy(
@@ -506,6 +667,9 @@ class HistoryViewModel internal constructor(
                                 nextPage = if (hasNextPage(cached.data)) 1 else 0,
                             )
                         }
+                        if (sameRequest(_uiState.value, range, filter, associated)) {
+                            scheduleImages(visible)
+                        }
                     },
                 )
                 if (epoch != profileEpoch || generation != loadGeneration) return@launch
@@ -514,14 +678,14 @@ class HistoryViewModel internal constructor(
                         val hasMore = hasNextPage(result.data)
                         val visible = result.data.list.filterNot { it.time in deletedTimestamps }
                         _uiState.update { s ->
-                            if (!sameRequest(s, query, field, range, filter, associated)) {
+                            if (!sameRequest(s, range, filter, associated)) {
                                 return@update s
                             }
                             s.copy(
                                 scrobbles = visible,
                                 initialLoading = false,
                                 refreshing = false,
-                                searching = mode == FirstPageMode.SEARCH,
+                                searching = false,
                                 offline = result.offline,
                                 fromCache = result.fromCache,
                                 error = null,
@@ -529,26 +693,14 @@ class HistoryViewModel internal constructor(
                                 nextPage = if (hasMore) 1 else 0,
                             )
                         }
-                        if (query.isNotEmpty() &&
-                            hasMore &&
-                            visible.none { it.matchesSearch(query, field) }
-                        ) {
-                            loadSearchMatchesUntilFound(
-                                query = query,
-                                field = field,
-                                epoch = epoch,
-                                generation = generation,
-                                startPage = 1,
-                                range = range,
-                                filter = filter,
-                                associated = associated,
-                            )
+                        if (sameRequest(_uiState.value, range, filter, associated)) {
+                            scheduleImages(visible)
                         }
                     }
 
                     is ViewerResult.Failure -> {
                         _uiState.update { s ->
-                            if (!sameRequest(s, query, field, range, filter, associated)) {
+                            if (!sameRequest(s, range, filter, associated)) {
                                 return@update s
                             }
                             val fallback = s.scrobbles.ifEmpty {
@@ -566,6 +718,12 @@ class HistoryViewModel internal constructor(
                                 error = result.error,
                             )
                         }
+                        val latest = _uiState.value
+                        if (latest.scrobbles.isNotEmpty() &&
+                            sameRequest(latest, range, filter, associated)
+                        ) {
+                            scheduleImages(latest.scrobbles)
+                        }
                     }
                 }
             } finally {
@@ -578,84 +736,49 @@ class HistoryViewModel internal constructor(
         }
     }
 
-    /**
-     * Maloja solo filtra `/scrobbles` por entidad exacta (`artist` o `trackartist` + `title`),
-     * no por texto parcial. Mientras una búsqueda local no encuentra coincidencias en las
-     * páginas ya cargadas, se siguen pidiendo páginas sin filtros hasta encontrar alguna o
-     * agotar el historial. Al cambiar la consulta o el campo se cancela por generación.
-     */
-    private suspend fun loadSearchMatchesUntilFound(
-        query: String,
-        field: HistorySearchField,
-        epoch: Long,
-        generation: Long,
-        startPage: Int,
-        range: HistoryRange,
-        filter: EntityFilter?,
-        associated: Boolean,
-    ) {
-        var page = startPage
-        var hasMore = true
-        while (hasMore && epoch == profileEpoch && generation == loadGeneration) {
-            val current = _uiState.value
-            if (!sameRequest(current, query, field, range, filter, associated) ||
-                current.scrobbles.any { it.matchesSearch(query, field) }
-            ) {
-                return
-            }
-            val listQuery = ScrobblesQuery(
-                page = page,
-                perpage = ViewerRepository.HISTORY_PAGE_SIZE,
-                inRange = range.apiIn(),
-                filter = filter,
-                associated = associated.takeIf { filter is EntityFilter.Artist },
-                reverse = null,
-            )
-            when (val result = repository.scrobbles(query = listQuery, forceRefresh = false)) {
-                is ViewerResult.Success -> {
-                    if (epoch != profileEpoch || generation != loadGeneration) return
-                    val incoming = result.data.list.filterNot { it.time in deletedTimestamps }
-                    hasMore = hasNextPage(result.data)
-                    _uiState.update { s ->
-                        if (epoch != profileEpoch ||
-                            !sameRequest(s, query, field, range, filter, associated)
-                        ) {
-                            return@update s
-                        }
-                        val merged = (s.scrobbles + incoming).distinctBy { it.stableKey() }
-                        s.copy(
-                            scrobbles = merged,
-                            offline = result.offline,
-                            fromCache = result.fromCache,
-                            endReached = !hasMore,
-                            nextPage = if (hasMore) page + 1 else page,
-                        )
-                    }
-                    page += 1
-                }
-
-                is ViewerResult.Failure -> {
-                    _uiState.update { s ->
-                        if (epoch != profileEpoch ||
-                            !sameRequest(s, query, field, range, filter, associated)
-                        ) {
-                            return@update s
-                        }
-                        s.copy(loadMoreError = result.error)
-                    }
-                    return
-                }
-            }
-        }
-    }
-
     private fun hasNextPage(response: ScrobblesResponse): Boolean {
         if (response.list.isEmpty()) return false
         val pagination = response.pagination ?: return response.list.size >= ViewerRepository.HISTORY_PAGE_SIZE
         return pagination.nextPage != null || response.list.size >= (pagination.perpage ?: ViewerRepository.HISTORY_PAGE_SIZE)
     }
 
+    private fun scheduleImages(rows: List<Scrobble>) {
+        val tracks = rows.map { it.track }
+            .filter { it.title.isNotBlank() && it.artists.isNotEmpty() }
+            .distinct()
+        imageTracks = tracks.toSet()
+        imageJob?.cancel()
+        val existing = _uiState.value.images.filterKeys { it in imageTracks }
+        _uiState.update { it.copy(images = existing) }
+        val pending = tracks.filter { existing[it] !is ImageResolution.Url }
+        if (pending.isEmpty()) return
+        val epoch = profileEpoch
+        imageJob = viewModelScope.launch {
+            coroutineScope {
+                pending.forEach { track ->
+                    launch {
+                        val image = withTimeoutOrNull(
+                            ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
+                        ) {
+                            imageSemaphore.withPermit { loadCover(track) }
+                        } ?: ImageResolution.Error
+                        if (epoch != profileEpoch || track !in imageTracks) return@launch
+                        _uiState.update { state ->
+                            if (track in imageTracks) {
+                                state.copy(images = state.images + (track to image))
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     companion object {
         const val SEARCH_DEBOUNCE_MS = 350L
+        const val SEARCH_SUGGESTIONS_MAX = 8
+        const val MAX_CONCURRENT_IMAGES = 3
     }
 }

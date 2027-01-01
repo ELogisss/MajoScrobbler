@@ -5,7 +5,9 @@ import dev.elogisss.majoscrobbler.maloja.MalojaImages
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.serializer
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -42,9 +44,12 @@ class ViewerImageRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     private val resolveTimeoutMillis: Long = DEFAULT_RESOLVE_TIMEOUT_MS,
     private val externalImagesEnabledProvider: suspend () -> Boolean = { false },
+    private val malojaEnabledProvider: suspend () -> Boolean = { true },
+    maxConcurrentResolves: Int = DEFAULT_MAX_CONCURRENT_RESOLVES,
 ) {
     private val memory = ConcurrentHashMap<String, MemoryEntry>()
     private val keyMutexes = ConcurrentHashMap<String, Mutex>()
+    private val resolveSemaphore = Semaphore(maxConcurrentResolves.coerceAtLeast(1))
     private val stringSerializer = String.serializer()
 
     suspend fun resolve(type: ImageType, id: Long?): ImageResolution {
@@ -60,6 +65,18 @@ class ViewerImageRepository(
         }
     }
 
+    /** Olvida la URL cacheada de una entidad para volver a resolverla (p. ej. tras subir imagen). */
+    suspend fun invalidate(type: ImageType, id: Long) {
+        if (id <= 0L) return
+        val baseUrl = baseUrlProvider()
+        val key = ViewerCacheKeys.image(baseUrl, type, id)
+        memory.remove(key)
+        val mutex = keyMutexes.computeIfAbsent(key) { Mutex() }
+        mutex.withLock {
+            cache.remove(key)
+        }
+    }
+
     private suspend fun resolveLocked(
         type: ImageType,
         id: Long,
@@ -68,6 +85,9 @@ class ViewerImageRepository(
     ): ImageResolution {
         val now = clock()
         val externalEnabled = externalImagesEnabledProvider()
+        if (!malojaEnabledProvider()) {
+            return ImageResolution.Placeholder
+        }
 
         val fromMemory = memory[key]
         if (fromMemory != null && now - fromMemory.fetchedAt <= fromMemory.ttlMillis) {
@@ -87,12 +107,14 @@ class ViewerImageRepository(
         }
 
         val resolved = withTimeoutOrNull(resolveTimeoutMillis) {
-            try {
-                gateway.resolveImage(type, id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                ImageResolution.Error
+            resolveSemaphore.withPermit {
+                try {
+                    gateway.resolveImage(type, id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    ImageResolution.Error
+                }
             }
         } ?: ImageResolution.Error
         when (resolved) {
@@ -169,5 +191,8 @@ class ViewerImageRepository(
         // pueden tardar varios minutos. Mientras tanto la UI muestra el placeholder (no un
         // spinner eterno) y la imagen aparece en cuanto Maloja termina de cachearla.
         const val DEFAULT_RESOLVE_TIMEOUT_MS = 180_000L
+
+        /** Límite global de resoluciones simultáneas de portadas/metadatos. */
+        const val DEFAULT_MAX_CONCURRENT_RESOLVES = 4
     }
 }

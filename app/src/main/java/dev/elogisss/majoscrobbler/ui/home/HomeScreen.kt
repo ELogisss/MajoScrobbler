@@ -1,16 +1,19 @@
 package dev.elogisss.majoscrobbler.ui.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -23,13 +26,18 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonShapes
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
@@ -37,11 +45,10 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
@@ -69,19 +78,26 @@ import dev.elogisss.majoscrobbler.maloja.ChartArtist
 import dev.elogisss.majoscrobbler.maloja.ChartTrack
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.maloja.Scrobble
+import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
+import dev.elogisss.majoscrobbler.ui.components.ExpressiveAnimatedVisibility
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
+import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.HeaderIconAction
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.SearchHeaderAction
+import dev.elogisss.majoscrobbler.ui.components.PulsePeriodRow
+import dev.elogisss.majoscrobbler.ui.components.PulseRowsCard
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
-import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
@@ -92,6 +108,7 @@ import dev.elogisss.majoscrobbler.ui.viewer.formatScrobbleTime
 import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import dev.elogisss.majoscrobbler.viewer.HistoryFilterRequest
 import dev.elogisss.majoscrobbler.viewer.HistoryRange
+import dev.elogisss.majoscrobbler.viewer.ReportStep
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
 import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
@@ -125,15 +142,16 @@ fun HomeScreen(
     onOpenArtist: (String) -> Unit,
     onOpenTrack: (List<String>, String) -> Unit,
     onOpenAlbum: (List<String>, String) -> Unit = { _, _ -> },
-    onOpenPulse: () -> Unit = {},
+    onOpenPulse: (ReportStep) -> Unit = {},
     onOpenHistory: (HistoryFilterRequest) -> Unit = {},
     onOpenSearch: (() -> Unit)? = null,
     viewModel: HomeViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val bottomInset = LocalBottomBarInset.current
-    val haptics = rememberAppHaptics()
     val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val topPanelHeight = remember(density.fontScale) { homeTopPanelHeight(density.fontScale) }
     val deviceLocale = remember(configuration) {
         configuration.locales[0]?.let { Locale.forLanguageTag(it.toLanguageTag()) } ?: Locale.getDefault()
     }
@@ -152,20 +170,12 @@ fun HomeScreen(
             DayPart.NOCHE -> LocalTime.of(22, 0)
         }, hemisphere, rotation = greetingRotation)
     }
-    var refreshFromPull by remember { mutableStateOf(false) }
-    var refreshFromUser by remember { mutableStateOf(false) }
+    val refreshController = rememberUserRefreshController(isRefreshing = state.refreshing)
+    val motionScheme = MaterialTheme.motionScheme
     val startRefresh: (Boolean) -> Unit = { pull ->
         greetingRotation += 1
-        refreshFromPull = pull
-        refreshFromUser = true
+        refreshController.start(pull)
         viewModel.refresh()
-    }
-    LaunchedEffect(state.refreshing) {
-        if (!state.refreshing && refreshFromUser) {
-            haptics.light()
-            refreshFromUser = false
-            refreshFromPull = false
-        }
     }
 
     val searchAction: (@Composable () -> Unit)? = if (onOpenSearch != null) {
@@ -177,7 +187,7 @@ fun HomeScreen(
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
         PathPullToRefreshBox(
-            isRefreshing = state.refreshing && refreshFromPull,
+            isRefreshing = state.refreshing && refreshController.fromPull,
             onRefresh = { startRefresh(true) },
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -191,28 +201,37 @@ fun HomeScreen(
                     end = 24.dp,
                     bottom = 24.dp + bottomInset,
                 ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PageHeader(
                 title = greeting,
                 leading = { BrandMark(size = 44.dp) },
                 onRefresh = { startRefresh(false) },
-                refreshing = state.refreshing && refreshFromUser && !refreshFromPull,
+                refreshing = state.refreshing && refreshController.headerRefreshing,
                 actions = searchAction,
                 titleStyle = MaterialTheme.typography.titleLarge,
                 titleMaxLines = 2,
+                titleContent = {
+                    AnimatedHomeGreeting(
+                        text = greeting,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 2,
+                    )
+                },
             )
 
-            if (state.anyOffline) {
-                OfflineBanner(onRetry = { startRefresh(false) })
-            } else if (state.hasCachedError) {
-                OfflineBanner(
-                    onRetry = { startRefresh(false) },
-                    notice = stringResource(R.string.state_error_cached_notice),
-                )
+            ExpressiveAnimatedVisibility(visible = state.anyOffline || state.hasCachedError) {
+                if (state.anyOffline) {
+                    OfflineBanner(onRetry = { startRefresh(false) })
+                } else {
+                    OfflineBanner(
+                        onRetry = { startRefresh(false) },
+                        notice = stringResource(R.string.state_error_cached_notice),
+                    )
+                }
             }
 
-            if (state.showAuthWarning) {
+            ExpressiveAnimatedVisibility(visible = state.showAuthWarning) {
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -226,7 +245,7 @@ fun HomeScreen(
                 }
             }
 
-            if (state.showProxyAuthWarning) {
+            ExpressiveAnimatedVisibility(visible = state.showProxyAuthWarning) {
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -240,7 +259,7 @@ fun HomeScreen(
                 }
             }
 
-            if (state.pendingCountLoaded && state.queueCount > 0) {
+            ExpressiveAnimatedVisibility(visible = state.pendingCountLoaded && state.queueCount > 0) {
                 val queueShape = MaterialShapes.Cookie9Sided.toShape()
                 val pendingSummary = if (state.pendingCount > 0) {
                     pluralStringResource(
@@ -320,118 +339,127 @@ fun HomeScreen(
                 }
             }
 
-            when {
-                !state.hasAnyData && state.anyLoading -> {
-                    ViewerLoading()
-                }
-
-                !state.hasAnyData && state.firstError != null -> {
-                    ViewerErrorState(
-                        error = state.firstError ?: ViewerError.Network,
-                        onRetry = { startRefresh(false) },
-                        onOpenSettings = onOpenSettings,
+                    PulsePeriodRow(
+                        selected = state.pulsePeriod,
+                        onSelect = viewModel::selectPulsePeriod,
+                        onOpen = { onOpenPulse(state.pulsePeriod.reportStep) },
                     )
-                }
-
-                else -> {
-                    SectionLabel(stringResource(R.string.home_pulse_title))
-                    TonalCard {
-                        HomePulsePeriodSelector(
-                            selected = state.pulsePeriod,
-                            onSelect = viewModel::selectPulsePeriod,
-                        )
-                    }
                     HomeViewerSection(
                         section = state.pulse,
                         title = stringResource(R.string.home_pulse_title),
                         emptyMessage = stringResource(R.string.home_pulse_empty),
-                        onRetry = { startRefresh(false) },
+                        onRetry = viewModel::retryPulse,
                         onOpenSettings = onOpenSettings,
                         isEmpty = { it.list.isEmpty() },
                     ) { pulse ->
-                        PulseCard(
+                        PulseRowsCard(
                             points = pulse.list.takeLast(HomePulsePeriod.PULSE_PERIODS),
-                            subtitle = stringResource(state.pulsePeriod.subtitleRes),
+                            period = state.pulsePeriod,
+                            onOpenRange = { range ->
+                                onOpenHistory(HistoryFilterRequest(range = range))
+                            },
                         )
                     }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        TextButton(
-                            onClick = onOpenPulse,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.BarChart,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.home_open_pulse),
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(start = 8.dp),
-                            )
-                        }
-                    }
-
-                    SectionLabel(stringResource(R.string.home_top_title))
-                    TonalCard {
-                        HomeTopPeriodSelector(
+                        SectionLabel(stringResource(R.string.home_top_title))
+                        PeriodDropdown(
+                            options = ChartPeriod.entries.map { period ->
+                                PeriodOption(
+                                    value = period,
+                                    label = stringResource(period.labelRes()),
+                                    icon = period.icon(),
+                                )
+                            },
                             selected = state.topPeriod,
                             onSelect = viewModel::selectTopPeriod,
+                            modifier = Modifier.weight(1f),
+                            compact = true,
+                            contentDescription = stringResource(R.string.home_top_title),
                         )
                     }
 
-                    SectionLabel(stringResource(R.string.home_top_artists_title))
-                    HomeViewerSection(
-                        section = state.topArtists,
-                        title = stringResource(R.string.home_top_artists_title),
-                        emptyMessage = stringResource(R.string.home_top_empty),
-                        onRetry = { startRefresh(false) },
-                        onOpenSettings = onOpenSettings,
-                        isEmpty = { it.list.isEmpty() },
-                    ) { data ->
-                        TopArtistsCard(
-                            artists = data.list.take(5),
-                            images = state.topArtistImages,
-                            onOpenArtist = onOpenArtist,
-                            onRetryArtistImage = viewModel::retryArtistImage,
-                        )
-                    }
+                    OptionToggleGroup(
+                        labels = HomeTopTab.entries.map { tab ->
+                            stringResource(tab.labelRes)
+                        },
+                        icons = HomeTopTab.entries.map { it.icon },
+                        selectedIndex = state.topTab.ordinal,
+                        onSelect = { index ->
+                            HomeTopTab.entries.getOrNull(index)?.let(viewModel::selectTopTab)
+                        },
+                    )
 
-                    SectionLabel(stringResource(R.string.home_top_tracks_title))
-                    HomeViewerSection(
-                        section = state.topTracks,
-                        title = stringResource(R.string.home_top_tracks_title),
-                        emptyMessage = stringResource(R.string.home_top_tracks_empty),
-                        onRetry = { startRefresh(false) },
-                        onOpenSettings = onOpenSettings,
-                        isEmpty = { it.list.isEmpty() },
-                    ) { data ->
-                        TopTracksCard(
-                            tracks = data.list.take(5),
-                            images = state.topTrackImages,
-                            onOpenTrack = onOpenTrack,
-                            onRetryTrackImage = viewModel::retryTrackImage,
-                        )
-                    }
+                    // Altura fija para las tres subpestañas: «Últimos scrobbles» no se mueve al
+                    // cambiar entre artistas, canciones y álbumes.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(topPanelHeight),
+                    ) {
+                        AnimatedContent(
+                            targetState = state.topTab,
+                            transitionSpec = {
+                                fadeIn(motionScheme.defaultEffectsSpec()) togetherWith
+                                    fadeOut(motionScheme.defaultEffectsSpec())
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            label = "homeTopTab",
+                        ) { topTab ->
+                            when (topTab) {
+                                HomeTopTab.ARTISTS -> HomeTopSection(
+                                    section = state.topArtists,
+                                    title = stringResource(R.string.home_top_artists_title),
+                                    emptyMessage = stringResource(R.string.home_top_empty),
+                                    onRetry = viewModel::retryTop,
+                                    onOpenSettings = onOpenSettings,
+                                    isEmpty = { it.list.isEmpty() },
+                                ) { data ->
+                                    TopArtistsCard(
+                                        artists = data.list.take(5),
+                                        images = state.topArtistImages,
+                                        onOpenArtist = onOpenArtist,
+                                        onRetryArtistImage = viewModel::retryArtistImage,
+                                    )
+                                }
 
-                    SectionLabel(stringResource(R.string.home_top_albums_title))
-                    HomeViewerSection(
-                        section = state.topAlbums,
-                        title = stringResource(R.string.home_top_albums_title),
-                        emptyMessage = stringResource(R.string.home_top_albums_empty),
-                        onRetry = { startRefresh(false) },
-                        onOpenSettings = onOpenSettings,
-                        isEmpty = { it.list.isEmpty() },
-                    ) { data ->
-                        TopAlbumsCard(
-                            albums = data.list.take(5),
-                            images = state.topAlbumImages,
-                            onOpenAlbum = onOpenAlbum,
-                            onRetryAlbumImage = viewModel::retryAlbumImage,
-                        )
+                                HomeTopTab.TRACKS -> HomeTopSection(
+                                    section = state.topTracks,
+                                    title = stringResource(R.string.home_top_tracks_title),
+                                    emptyMessage = stringResource(R.string.home_top_tracks_empty),
+                                    onRetry = viewModel::retryTop,
+                                    onOpenSettings = onOpenSettings,
+                                    isEmpty = { it.list.isEmpty() },
+                                ) { data ->
+                                    TopTracksCard(
+                                        tracks = data.list.take(5),
+                                        images = state.topTrackImages,
+                                        onOpenTrack = onOpenTrack,
+                                        onRetryTrackImage = viewModel::retryTrackImage,
+                                    )
+                                }
+
+                                HomeTopTab.ALBUMS -> HomeTopSection(
+                                    section = state.topAlbums,
+                                    title = stringResource(R.string.home_top_albums_title),
+                                    emptyMessage = stringResource(R.string.home_top_albums_empty),
+                                    onRetry = viewModel::retryTop,
+                                    onOpenSettings = onOpenSettings,
+                                    isEmpty = { it.list.isEmpty() },
+                                ) { data ->
+                                    TopAlbumsCard(
+                                        albums = data.list.take(5),
+                                        images = state.topAlbumImages,
+                                        onOpenAlbum = onOpenAlbum,
+                                        onRetryAlbumImage = viewModel::retryAlbumImage,
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     SectionLabel(stringResource(R.string.home_recent_title))
@@ -450,62 +478,33 @@ fun HomeScreen(
                         section = state.recentScrobbles,
                         title = stringResource(R.string.home_recent_title),
                         emptyMessage = stringResource(R.string.home_recent_empty),
-                        onRetry = { startRefresh(false) },
+                        onRetry = viewModel::retryRecent,
                         onOpenSettings = onOpenSettings,
                         isEmpty = { it.list.isEmpty() },
                     ) { data ->
                         RecentScrobblesCard(
                             scrobbles = data.list.take(ViewerRepository.HOME_SCROBBLES_LIMIT),
+                            images = state.recentImages,
                             onOpenTrack = onOpenTrack,
                         )
                     }
                 }
-            }
-        }
         }
     
         }}
 }
 
-@Composable
-private fun HomePulsePeriodSelector(
-    selected: HomePulsePeriod,
-    onSelect: (HomePulsePeriod) -> Unit,
-) {
-    PeriodDropdown(
-        options = HomePulsePeriod.entries.map { period ->
-            PeriodOption(
-                value = period,
-                label = stringResource(period.labelRes),
-                icon = when (period) {
-                    HomePulsePeriod.DAY -> Icons.Filled.Today
-                    HomePulsePeriod.WEEK -> Icons.Filled.ViewWeek
-                    HomePulsePeriod.MONTH -> Icons.Filled.CalendarMonth
-                    HomePulsePeriod.YEAR -> Icons.Filled.DateRange
-                },
-            )
-        },
-        selected = selected,
-        onSelect = onSelect,
-    )
-}
+/** Altura fija del bloque de Top (5 filas de 72 dp + separaciones de 2 dp). */
+internal val HomeTopPanelHeight = 368.dp
 
-@Composable
-private fun HomeTopPeriodSelector(
-    selected: ChartPeriod,
-    onSelect: (ChartPeriod) -> Unit,
-) {
-    PeriodDropdown(
-        options = ChartPeriod.entries.map { period ->
-            PeriodOption(
-                value = period,
-                label = stringResource(period.labelRes()),
-                icon = period.icon(),
-            )
-        },
-        selected = selected,
-        onSelect = onSelect,
-    )
+/** Escala la altura fija con el tamaño de fuente del sistema para no recortar filas. */
+internal fun homeTopPanelHeight(fontScale: Float): Dp =
+    HomeTopPanelHeight * fontScale.coerceAtLeast(1f)
+
+enum class HomeTopTab(val labelRes: Int, val icon: ImageVector) {
+    ARTISTS(R.string.home_top_tab_artists, Icons.Filled.Person),
+    TRACKS(R.string.home_top_tab_tracks, Icons.Filled.MusicNote),
+    ALBUMS(R.string.home_top_tab_albums, Icons.Filled.Album),
 }
 
 private fun ChartPeriod.labelRes(): Int = when (this) {
@@ -525,7 +524,7 @@ private fun ChartPeriod.icon(): ImageVector = when (this) {
 }
 
 @Composable
-private fun <T> HomeViewerSection(
+private fun <T> HomeTopSection(
     section: ViewerSection<T>,
     title: String,
     emptyMessage: String,
@@ -537,198 +536,141 @@ private fun <T> HomeViewerSection(
     val data = section.data
     when {
         data != null && !isEmpty(data) -> content(data)
-        section.loading -> ViewerLoading()
-        section.error != null && data == null -> ViewerErrorState(
-            error = section.error ?: ViewerError.Network,
-            onRetry = onRetry,
-            onOpenSettings = onOpenSettings,
-        )
-        data != null -> ViewerEmptyState(title = title, message = emptyMessage)
+        section.loading -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ViewerLoading()
+        }
+        section.error != null && data == null -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ViewerErrorState(
+                error = section.error ?: ViewerError.Network,
+                onRetry = onRetry,
+                onOpenSettings = onOpenSettings,
+            )
+        }
+        data != null -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ViewerEmptyState(title = title, message = emptyMessage)
+        }
+        else -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            ViewerLoading()
+        }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ScrobbleCountsCard(
+private fun <T> HomeViewerSection(
+    section: ViewerSection<T>,
+    title: String,
+    emptyMessage: String,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
+    isEmpty: (T) -> Boolean,
+    content: @Composable (T) -> Unit,
+) {
+    val data = section.data
+    Box(modifier = Modifier.fillMaxWidth().expressiveContentSize()) {
+        when {
+            data != null && !isEmpty(data) -> content(data)
+            section.loading -> ViewerLoading()
+            section.error != null && data == null -> ViewerErrorState(
+                error = section.error ?: ViewerError.Network,
+                onRetry = onRetry,
+                onOpenSettings = onOpenSettings,
+            )
+            data != null -> ViewerEmptyState(title = title, message = emptyMessage)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ScrobbleCountsCard(
     counts: Map<ChartPeriod, Int>,
     loading: Boolean,
     onOpenHistory: (ChartPeriod) -> Unit,
 ) {
     TonalCard {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ChartPeriod.entries.forEach { period ->
-                FilledTonalButton(
-                    onClick = { onOpenHistory(period) },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shapes = ButtonDefaults.shapes(),
-                    contentPadding = ButtonDefaults.contentPaddingFor(
-                        ButtonDefaults.ExtraSmallContainerHeight,
-                    ),
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stringResource(period.labelRes()),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        Text(
-                            text = counts[period]?.toString() ?: "—",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            ButtonGroup(
+                modifier = Modifier.fillMaxWidth(),
+                overflowIndicator = { state ->
+                    ButtonGroupDefaults.OverflowIndicator(state)
+                },
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val periods = ChartPeriod.entries
+                val groupScope = this
+                periods.forEachIndexed { index, period ->
+                    customItem(
+                        buttonGroupContent = {
+                            val toggleShapes = when (index) {
+                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                periods.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                            }
+                            FilledTonalButton(
+                                onClick = { onOpenHistory(period) },
+                                shapes = ButtonShapes(
+                                    shape = toggleShapes.shape,
+                                    pressedShape = toggleShapes.pressedShape,
+                                ),
+                                modifier = with(groupScope) {
+                                    Modifier.weight(1f)
+                                }.heightIn(min = ButtonDefaults.MinHeight),
+                                contentPadding = PaddingValues(
+                                    horizontal = 0.dp,
+                                    vertical = 4.dp,
+                                ),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = stringResource(period.labelRes()),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            letterSpacing = 0.sp,
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                    Text(
+                                        text = counts[period]?.toString() ?: "—",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        },
+                        menuContent = { state ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(period.labelRes())) },
+                                onClick = {
+                                    onOpenHistory(period)
+                                    state.dismiss()
+                                },
+                            )
+                        },
+                    )
                 }
             }
-        }
-        if (loading && counts.isEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            if (loading && counts.isEmpty()) {
                 LoadingIndicator(
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(24.dp),
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Text(
-                    text = stringResource(R.string.home_counts_loading),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PulseCard(
-    points: List<PulsePoint>,
-    subtitle: String,
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val countColor = MaterialTheme.colorScheme.onSurface
-    val maxValue = points.maxOfOrNull { it.scrobbles }?.coerceAtLeast(1) ?: 1
-    val animationsEnabled = rememberSystemAnimationsEnabled()
-    val wavelength = WavyProgressIndicatorDefaults.LinearDeterminateWavelength
-    val waveSpeed = if (animationsEnabled) wavelength else 0.dp
-    val configuration = LocalConfiguration.current
-    // La app solo incluye textos en español (values por defecto); el formato de fecha sigue
-    // ese idioma aunque el dispositivo tenga otro locale.
-    val appLocale = remember(configuration) {
-        val deviceLocale = configuration.locales[0]?.toLanguageTag().orEmpty()
-        if (deviceLocale.startsWith("es")) Locale.forLanguageTag(deviceLocale) else Locale.forLanguageTag("es")
-    }
-    val labels = remember(points, appLocale) {
-        points.map { point -> formatPulseRangeLabel(point.range, appLocale) }
-    }
-    val summary = subtitle + ": " +
-        points.zip(labels).joinToString(", ") { (point, label) -> "$label: ${point.scrobbles}" }
-
-    TonalCard {
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics(mergeDescendants = true) { contentDescription = summary },
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            points.forEachIndexed { index, point ->
-                val totalFraction = (point.scrobbles.toFloat() / maxValue.toFloat())
-                    .coerceIn(0f, 1f)
-                val realFraction = if (point.scrobbles > 0) {
-                    (point.realScrobbles.toFloat() / maxValue.toFloat())
-                        .coerceIn(0f, totalFraction)
-                } else {
-                    0f
-                }
-                PulseRow(
-                    label = labels[index],
-                    scrobbles = point.scrobbles,
-                    totalFraction = totalFraction,
-                    realFraction = realFraction,
-                    waveSpeed = waveSpeed,
-                    primary = primary,
-                    tertiary = tertiary,
-                    track = track,
-                    countColor = countColor,
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PulseRow(
-    label: String,
-    scrobbles: Int,
-    totalFraction: Float,
-    realFraction: Float,
-    waveSpeed: Dp,
-    primary: Color,
-    tertiary: Color,
-    track: Color,
-    countColor: Color,
-) {
-    val wavelength = WavyProgressIndicatorDefaults.LinearDeterminateWavelength
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.28f),
-        )
-        Box(
-            modifier = Modifier.weight(1f),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            // La capa terciaria marca el total (reales + extra); la primaria se superpone
-            // solo sobre la parte real. Ambas comparten onda y amplitud, incluso al 100 %.
-            LinearWavyProgressIndicator(
-                progress = { totalFraction },
-                modifier = Modifier.fillMaxWidth(),
-                color = tertiary,
-                trackColor = track,
-                amplitude = { 1f },
-                wavelength = wavelength,
-                waveSpeed = waveSpeed,
-                stopSize = 0.dp,
-            )
-            LinearWavyProgressIndicator(
-                progress = { realFraction },
-                modifier = Modifier.fillMaxWidth(),
-                color = primary,
-                trackColor = Color.Transparent,
-                amplitude = { 1f },
-                wavelength = wavelength,
-                waveSpeed = waveSpeed,
-                stopSize = 0.dp,
-            )
-        }
-        Text(
-            text = scrobbles.toString(),
-            style = MaterialTheme.typography.titleMedium,
-            color = countColor,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.widthIn(min = 40.dp),
-        )
     }
 }
 
@@ -748,8 +690,14 @@ private fun TopArtistsCard(
             summary = stringResource(
                 R.string.home_artist_rank_summary,
                 artist.rank,
-                stringResource(R.string.charts_scrobbles, artist.scrobbles),
+                pluralStringResource(
+                    R.plurals.charts_scrobbles,
+                    artist.scrobbles,
+                    artist.scrobbles,
+                ),
             ),
+            titleMaxLines = 1,
+            summaryMaxLines = 1,
             onClick = { onOpenArtist(artist.artist) },
             leading = {
                 TopArtistAvatar(
@@ -809,13 +757,19 @@ private fun TopTracksCard(
             stringResource(
                 R.string.home_artist_rank_summary,
                 track.rank,
-                stringResource(R.string.charts_scrobbles, track.scrobbles),
+                pluralStringResource(
+                    R.plurals.charts_scrobbles,
+                    track.scrobbles,
+                    track.scrobbles,
+                ),
             ),
         ).joinToString(" · ")
         ListGroupEntry(
             icon = null,
             title = track.track.title.ifBlank { "—" },
             summary = summary,
+            titleMaxLines = 1,
+            summaryMaxLines = 1,
             onClick = { onOpenTrack(track.track.artists, track.track.title) },
             leading = {
                 EntityImageBadge(
@@ -857,13 +811,19 @@ private fun TopAlbumsCard(
             stringResource(
                 R.string.home_artist_rank_summary,
                 album.rank,
-                stringResource(R.string.charts_scrobbles, album.scrobbles),
+                pluralStringResource(
+                    R.plurals.charts_scrobbles,
+                    album.scrobbles,
+                    album.scrobbles,
+                ),
             ),
         ).joinToString(" · ")
         ListGroupEntry(
             icon = null,
             title = album.album.albumtitle.ifBlank { "—" },
             summary = summary,
+            titleMaxLines = 1,
+            summaryMaxLines = 1,
             onClick = { onOpenAlbum(album.album.artists, album.album.albumtitle) },
             leading = {
                 EntityImageBadge(
@@ -893,8 +853,10 @@ private fun TopAlbumsCard(
 @Composable
 private fun RecentScrobblesCard(
     scrobbles: List<Scrobble>,
+    images: Map<Track, ImageResolution>,
     onOpenTrack: (List<String>, String) -> Unit,
 ) {
+    val coverShape = MaterialShapes.Cookie9Sided.toShape()
     val entries = scrobbles.map { scrobble ->
         val artists = scrobble.track.artists.joinToString(", ")
         val album = scrobble.track.album?.albumtitle?.takeIf { it.isNotBlank() }
@@ -903,11 +865,30 @@ private fun RecentScrobblesCard(
             artists.takeIf { it.isNotBlank() },
             album,
         ).joinToString(" · ")
+        val image = images[scrobble.track]
         ListGroupEntry(
-            icon = Icons.Filled.PlayArrow,
+            icon = null,
             title = scrobble.track.title.ifBlank { "—" },
             summary = supporting.takeIf { it.isNotBlank() },
             onClick = { onOpenTrack(scrobble.track.artists, scrobble.track.title) },
+            leading = {
+                EntityImageBadge(
+                    resolution = image,
+                    hasImageId = image != null,
+                    contentDescription = scrobble.track.title,
+                    shape = coverShape,
+                    modifier = Modifier.size(44.dp),
+                    loadingSize = 20.dp,
+                    placeholder = {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
+                )
+            },
         )
     }
     ListGroup(entries = entries)

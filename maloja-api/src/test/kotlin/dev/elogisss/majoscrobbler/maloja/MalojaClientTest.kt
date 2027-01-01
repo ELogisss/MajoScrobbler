@@ -825,6 +825,82 @@ class MalojaClientTest {
     }
 
     @Test
+    fun associateEntitiesUploadImageAndReparseSendExactPayloads() = runTest {
+        repeat(4) {
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody("""{"status":"success"}"""),
+            )
+        }
+
+        val client = client(apiKey = "test-key")
+        assertTrue(
+            client.associateAlbumsToArtist(
+                sessionToken = "token-abc",
+                targetId = 688L,
+                sourceIds = listOf(719L, 720L),
+                remove = true,
+            ) is MalojaResult.Success,
+        )
+        assertTrue(
+            client.associateTracksToArtist(
+                sessionToken = "token-abc",
+                targetId = 688L,
+                sourceIds = listOf(1008L),
+                remove = false,
+            ) is MalojaResult.Success,
+        )
+        assertTrue(
+            client.addArtistImage(
+                sessionToken = "token-abc",
+                artist = "Sigur Rós",
+                b64 = "data:image/png;base64,AAAA",
+            ) is MalojaResult.Success,
+        )
+        assertTrue(
+            client.reparseScrobble(
+                sessionToken = "token-abc",
+                timestamp = 981173401L,
+            ) is MalojaResult.Success,
+        )
+
+        val albumRequest = server.takeRequest()
+        assertEquals("/apis/mlj_1/associate_albums_to_artist", albumRequest.requestUrl?.encodedPath)
+        assertNull(albumRequest.requestUrl?.queryParameter("key"))
+        assertEquals("maloja_sessiontoken=token-abc", albumRequest.getHeader("Cookie"))
+        val albumBody = Json.parseToJsonElement(albumRequest.body.readUtf8()).jsonObject
+        assertEquals(688L, albumBody["target_id"]?.jsonPrimitive?.long)
+        assertEquals(
+            listOf<Long>(719L, 720L),
+            albumBody["source_ids"]?.jsonArray?.map { it.jsonPrimitive.long },
+        )
+        assertEquals("true", albumBody["remove"]?.jsonPrimitive?.content)
+
+        val trackRequest = server.takeRequest()
+        assertEquals("/apis/mlj_1/associate_tracks_to_artist", trackRequest.requestUrl?.encodedPath)
+        val trackBody = Json.parseToJsonElement(trackRequest.body.readUtf8()).jsonObject
+        assertEquals(688L, trackBody["target_id"]?.jsonPrimitive?.long)
+        assertEquals(
+            listOf<Long>(1008L),
+            trackBody["source_ids"]?.jsonArray?.map { it.jsonPrimitive.long },
+        )
+        assertNull(trackBody["remove"])
+
+        val imageRequest = server.takeRequest()
+        assertEquals("/apis/mlj_1/addpicture", imageRequest.requestUrl?.encodedPath)
+        val imageBody = Json.parseToJsonElement(imageRequest.body.readUtf8()).jsonObject
+        assertEquals("Sigur Rós", imageBody["artist"]?.jsonPrimitive?.content)
+        assertEquals("data:image/png;base64,AAAA", imageBody["b64"]?.jsonPrimitive?.content)
+
+        val reparseRequest = server.takeRequest()
+        assertEquals("/apis/mlj_1/reparse_scrobble", reparseRequest.requestUrl?.encodedPath)
+        val reparseBody = Json.parseToJsonElement(reparseRequest.body.readUtf8()).jsonObject
+        assertEquals(981173401L, reparseBody["timestamp"]?.jsonPrimitive?.long)
+    }
+
+    @Test
     fun searchParsesEntitiesAndSendsQueryAndMax() = runTest {
         enqueueJson("search.json")
 
@@ -835,19 +911,19 @@ class MalojaClientTest {
         val artist = response.artists.single()
         assertEquals("Demo Artist", artist.artist)
         assertEquals("/artist?artist=Demo+Artist", artist.link)
-        assertEquals("/img/artists/1", artist.image)
+        assertEquals("/image?artist_id=1", artist.image)
         val track = response.tracks.single()
         assertEquals("Demo Track", track.track.title)
         assertEquals(listOf("Demo Artist"), track.track.artists)
         assertEquals("Demo Album", track.track.album?.albumtitle)
         assertEquals("Demo Artist", track.track.album?.displayArtist)
         assertEquals("/track?artist=Demo+Artist&title=Demo+Track", track.link)
-        assertNull(track.image)
+        assertEquals("/image?track_id=2", track.image)
         val album = response.albums.single()
         assertEquals("Demo Album", album.album.albumtitle)
         assertEquals("Demo Artist", album.album.displayArtist)
         assertEquals("/album?albumartist=Demo+Artist&albumtitle=Demo+Album", album.link)
-        assertEquals("/img/albums/1", album.image)
+        assertEquals("/image?album_id=1", album.image)
         val request = server.takeRequest()
         val url = checkNotNull(request.requestUrl)
         assertEquals("/apis/mlj_1/search", url.encodedPath)

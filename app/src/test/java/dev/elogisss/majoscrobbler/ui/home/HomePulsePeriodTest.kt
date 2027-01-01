@@ -1,6 +1,7 @@
 package dev.elogisss.majoscrobbler.ui.home
 
 import dev.elogisss.majoscrobbler.R
+import dev.elogisss.majoscrobbler.viewer.ReportStep
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -32,5 +33,13 @@ class HomePulsePeriodTest {
         assertEquals(HomePulsePeriod.MONTH, HomePulsePeriod.fromName(null))
         assertEquals(HomePulsePeriod.MONTH, HomePulsePeriod.fromName("NO_EXISTE"))
         assertEquals(HomePulsePeriod.YEAR, HomePulsePeriod.fromName("YEAR"))
+    }
+
+    @Test
+    fun periodsMapToInsightsReportStep() {
+        assertEquals(ReportStep.DAILY, HomePulsePeriod.DAY.reportStep)
+        assertEquals(ReportStep.WEEKLY, HomePulsePeriod.WEEK.reportStep)
+        assertEquals(ReportStep.MONTHLY, HomePulsePeriod.MONTH.reportStep)
+        assertEquals(ReportStep.YEARLY, HomePulsePeriod.YEAR.reportStep)
     }
 }

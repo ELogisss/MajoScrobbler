@@ -5,12 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,15 +15,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -35,10 +33,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,14 +43,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -65,20 +60,26 @@ import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.detection.ScrobbleDetectionService
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.BrandLogo
+import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
+import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
+import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
-import dev.elogisss.majoscrobbler.ui.settings.ConnectionState
-import dev.elogisss.majoscrobbler.ui.settings.SettingsInfoCard
-import dev.elogisss.majoscrobbler.ui.settings.SettingsInfoTone
+import dev.elogisss.majoscrobbler.ui.settings.AdminSettingsContent
+import dev.elogisss.majoscrobbler.ui.settings.ConnectionProfileTab
+import dev.elogisss.majoscrobbler.ui.settings.HeadersSettingsContent
+import dev.elogisss.majoscrobbler.ui.settings.ProfileServerSettingsContent
 import dev.elogisss.majoscrobbler.ui.settings.SettingsUiState
 import dev.elogisss.majoscrobbler.ui.settings.SettingsViewModel
 import dev.elogisss.majoscrobbler.ui.settings.isValidServerUrl
 import dev.elogisss.majoscrobbler.ui.settings.normalizeServerUrl
+import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import kotlinx.coroutines.launch
 
 /** Pasos del flujo guiado de bienvenida. */
@@ -113,13 +114,51 @@ fun OnboardingScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var notificationsGranted by remember { mutableStateOf(isNotificationAccessGranted(context)) }
     val bottomInset = LocalBottomBarInset.current
+    val animationsEnabled = rememberSystemAnimationsEnabled()
     var stepName by rememberSaveable { mutableStateOf(OnboardingStep.WELCOME.name) }
-    val step = runCatching { OnboardingStep.valueOf(stepName) }.getOrDefault(OnboardingStep.WELCOME)
+    val initialStep = remember {
+        runCatching { OnboardingStep.valueOf(stepName) }.getOrDefault(OnboardingStep.WELCOME)
+    }
+    val pagerState = rememberPagerState(
+        initialPage = initialStep.ordinal,
+        pageCount = { OnboardingStep.entries.size },
+    )
+    val step = OnboardingStep.entries.getOrElse(pagerState.currentPage) {
+        OnboardingStep.WELCOME
+    }
     val motionScheme = MaterialTheme.motionScheme
     val isHttp = normalizeServerUrl(state.serverUrl).startsWith("http://", ignoreCase = true)
     val serverUrlValid = isValidServerUrl(state.serverUrl)
     val showServerUrlError = state.serverUrl.isNotEmpty() && !serverUrlValid
     var finishAfterSave by remember { mutableStateOf(false) }
+    var pendingHttpAdminLogin by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            OnboardingStep.entries.getOrNull(page)?.let { stepName = it.name }
+        }
+    }
+    val goToStep: (OnboardingStep) -> Unit = { target ->
+        scope.launch {
+            if (animationsEnabled) {
+                pagerState.animateScrollToPage(
+                    page = target.ordinal,
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                )
+            } else {
+                pagerState.scrollToPage(target.ordinal)
+            }
+        }
+    }
+    val progress by animateFloatAsState(
+        targetValue = (step.ordinal + 1) / OnboardingStep.entries.size.toFloat(),
+        animationSpec = if (animationsEnabled) {
+            motionScheme.defaultSpatialSpec()
+        } else {
+            snap()
+        },
+        label = "onboardingProgress",
+    )
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         notificationsGranted = isNotificationAccessGranted(context)
@@ -168,35 +207,21 @@ fun OnboardingScreen(
                         color = MaterialTheme.colorScheme.primary,
                     )
                     LinearWavyProgressIndicator(
-                        progress = {
-                            (step.ordinal + 1) / OnboardingStep.entries.size.toFloat()
-                        },
+                        progress = { progress },
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
                 }
 
-                AnimatedContent(
-                    targetState = step,
+                HorizontalPager(
+                    state = pagerState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    transitionSpec = {
-                        val forward = targetState.ordinal > initialState.ordinal
-                        val enter = slideInHorizontally(
-                            animationSpec = motionScheme.defaultSpatialSpec(),
-                        ) { width -> if (forward) width / 4 else -width / 4 } +
-                            fadeIn(animationSpec = motionScheme.fastEffectsSpec())
-                        val exit = slideOutHorizontally(
-                            animationSpec = motionScheme.defaultSpatialSpec(),
-                        ) { width -> if (forward) -width / 4 else width / 4 } +
-                            fadeOut(animationSpec = motionScheme.fastEffectsSpec())
-                        enter togetherWith exit
-                    },
-                    label = "onboardingStep",
-                ) { current ->
-                    when (current) {
+                    key = { page -> OnboardingStep.entries[page].name },
+                ) { page ->
+                    when (OnboardingStep.entries[page]) {
                         OnboardingStep.WELCOME -> OnboardingWelcomeContent()
                         OnboardingStep.PERMISSIONS -> OnboardingPermissionsContent(
                             notificationsGranted = notificationsGranted,
@@ -225,6 +250,7 @@ fun OnboardingScreen(
                             isHttp = isHttp,
                             serverUrlValid = serverUrlValid,
                             showServerUrlError = showServerUrlError,
+                            onRequestHttpLogin = { pendingHttpAdminLogin = true },
                         )
                     }
                 }
@@ -232,37 +258,39 @@ fun OnboardingScreen(
                 when (step) {
                     OnboardingStep.WELCOME -> Button(
                         onClick = {
-                            nextOnboardingStep(step)?.let { stepName = it.name }
+                            nextOnboardingStep(step)?.let(goToStep)
                         },
                         modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .widthIn(max = 280.dp)
                             .fillMaxWidth()
-                            .height(ButtonDefaults.LargeContainerHeight),
+                            .height(ButtonDefaults.MinHeight),
                         shapes = ButtonDefaults.shapes(),
                         contentPadding = ButtonDefaults.contentPaddingFor(
-                            ButtonDefaults.LargeContainerHeight,
+                            ButtonDefaults.MinHeight,
                         ),
                     ) {
                         Text(
                             text = stringResource(R.string.onboarding_start),
-                            style = ButtonDefaults.textStyleFor(ButtonDefaults.LargeContainerHeight),
+                            style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
                         )
                     }
 
                     OnboardingStep.PERMISSIONS -> OnboardingNavigation(
                         backLabel = stringResource(R.string.onboarding_back),
                         onBack = {
-                            previousOnboardingStep(step)?.let { stepName = it.name }
+                            previousOnboardingStep(step)?.let(goToStep)
                         },
                         primaryLabel = stringResource(R.string.onboarding_next),
                         onPrimary = {
-                            nextOnboardingStep(step)?.let { stepName = it.name }
+                            nextOnboardingStep(step)?.let(goToStep)
                         },
                     )
 
                     OnboardingStep.SERVER -> OnboardingNavigation(
                         backLabel = stringResource(R.string.onboarding_back),
                         onBack = {
-                            previousOnboardingStep(step)?.let { stepName = it.name }
+                            previousOnboardingStep(step)?.let(goToStep)
                         },
                         primaryLabel = stringResource(R.string.onboarding_finish),
                         onPrimary = {
@@ -282,31 +310,36 @@ fun OnboardingScreen(
     }
 
     if (state.pendingServerChange) {
-        AlertDialog(
+        ConfirmDialog(
             onDismissRequest = {
                 finishAfterSave = false
                 viewModel.dismissServerChange()
             },
-            title = { Text(stringResource(R.string.settings_server_change_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_server_change_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmServerChange) {
-                    Text(
-                        text = stringResource(R.string.settings_server_change_confirm_continue),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+            title = stringResource(R.string.settings_server_change_confirm_title),
+            message = stringResource(R.string.settings_server_change_confirm_message),
+            confirmLabel = stringResource(R.string.settings_server_change_confirm_continue),
+            dismissLabel = stringResource(R.string.settings_server_change_confirm_cancel),
+            onConfirm = viewModel::confirmServerChange,
+            onDismiss = {
+                finishAfterSave = false
+                viewModel.dismissServerChange()
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        finishAfterSave = false
-                        viewModel.dismissServerChange()
-                    },
-                ) {
-                    Text(stringResource(R.string.settings_server_change_confirm_cancel))
-                }
+            icon = Icons.Filled.Warning,
+            destructive = true,
+        )
+    }
+    if (pendingHttpAdminLogin) {
+        ConfirmDialog(
+            onDismissRequest = { pendingHttpAdminLogin = false },
+            title = stringResource(R.string.settings_admin_http_confirm_title),
+            message = stringResource(R.string.settings_admin_http_confirm_message),
+            confirmLabel = stringResource(R.string.settings_admin_http_confirm_send),
+            dismissLabel = stringResource(R.string.settings_admin_http_confirm_cancel),
+            onConfirm = {
+                pendingHttpAdminLogin = false
+                viewModel.loginAdmin()
             },
+            icon = Icons.Filled.Warning,
         )
     }
 }
@@ -448,141 +481,69 @@ private fun OnboardingServerContent(
     isHttp: Boolean,
     serverUrlValid: Boolean,
     showServerUrlError: Boolean,
+    onRequestHttpLogin: () -> Unit,
 ) {
+    var tabName by rememberSaveable { mutableStateOf(ConnectionProfileTab.SERVER.name) }
+    val tab = runCatching { ConnectionProfileTab.valueOf(tabName) }
+        .getOrDefault(ConnectionProfileTab.SERVER)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = stringResource(R.string.onboarding_server_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BrandLogoBadge(
+                logo = BrandLogo.MALOJA,
+                shape = badgeShapeFor(0),
+                tone = badgeToneFor(0),
+                logoSize = 30.dp,
+            )
+            Text(
+                text = stringResource(R.string.onboarding_server_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         Text(
             text = stringResource(R.string.onboarding_server_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SectionLabel(stringResource(R.string.onboarding_server_section))
         TonalCard {
-            OutlinedTextField(
-                value = state.serverUrl,
-                onValueChange = viewModel::onServerUrlChange,
-                label = { Text(stringResource(R.string.settings_server_url)) },
-                placeholder = { Text(stringResource(R.string.settings_server_url_hint)) },
-                isError = showServerUrlError,
-                supportingText = if (showServerUrlError) {
-                    { Text(stringResource(R.string.settings_server_url_invalid)) }
-                } else {
-                    null
+            OptionToggleGroup(
+                labels = ConnectionProfileTab.entries.map { stringResource(it.labelRes) },
+                selectedIndex = tab.ordinal,
+                onSelect = { index ->
+                    ConnectionProfileTab.entries.getOrNull(index)?.let { tabName = it.name }
                 },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = state.apiKeyInput,
-                onValueChange = viewModel::onApiKeyChange,
-                label = { Text(stringResource(R.string.settings_api_key)) },
-                supportingText = if (!state.hasSavedApiKey) {
-                    { Text(stringResource(R.string.settings_api_key_not_saved)) }
-                } else {
-                    null
-                },
-                trailingIcon = if (state.hasSavedApiKey) {
-                    {
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = stringResource(R.string.settings_api_key_saved_icon),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (isHttp) {
-            SettingsInfoCard(
-                text = stringResource(R.string.settings_http_warning),
-                tone = SettingsInfoTone.WARNING,
+        when (tab) {
+            ConnectionProfileTab.SERVER -> ProfileServerSettingsContent(
+                state = state,
+                viewModel = viewModel,
+                isHttp = isHttp,
+                serverUrlValid = serverUrlValid,
+                showServerUrlError = showServerUrlError,
             )
-        }
-        OnboardingConnectionResult(state.connectionState)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            FilledTonalButton(
-                onClick = viewModel::testConnection,
-                enabled = serverUrlValid && state.connectionState != ConnectionState.Testing,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(ButtonDefaults.MinHeight),
-                shapes = ButtonDefaults.shapes(),
-                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_test),
-                    style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-                )
-            }
-            Button(
-                onClick = viewModel::save,
-                enabled = serverUrlValid,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(ButtonDefaults.MinHeight),
-                shapes = ButtonDefaults.shapes(),
-                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_save),
-                    style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-                )
-            }
-        }
-        if (state.savedNotice) {
-            Text(
-                text = stringResource(R.string.settings_saved),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
 
-@Composable
-private fun OnboardingConnectionResult(connection: ConnectionState) {
-    val message = when (connection) {
-        ConnectionState.Idle -> null
-        ConnectionState.Testing -> stringResource(R.string.onboarding_testing_connection)
-        ConnectionState.Ok -> stringResource(R.string.settings_test_ok)
-        ConnectionState.AuthFailed -> stringResource(R.string.settings_test_auth)
-        ConnectionState.ProxyAuthRequired -> stringResource(R.string.settings_test_proxy_auth)
-        is ConnectionState.ServerError -> stringResource(
-            R.string.settings_test_server_error,
-            connection.statusCode,
-        )
-        ConnectionState.NetworkError -> stringResource(R.string.settings_test_network)
-        ConnectionState.InvalidUrl -> stringResource(R.string.settings_test_invalid_url)
-    }
-    if (message != null) {
-        val isError = connection != ConnectionState.Testing && connection != ConnectionState.Ok
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (isError) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.primary
-            },
-        )
+            ConnectionProfileTab.HEADERS -> HeadersSettingsContent(
+                state = state,
+                viewModel = viewModel,
+            )
+
+            ConnectionProfileTab.ADMIN -> AdminSettingsContent(
+                state = state,
+                viewModel = viewModel,
+                isHttp = isHttp,
+                serverUrlValid = serverUrlValid,
+                onRequestHttpLogin = onRequestHttpLogin,
+            )
+        }
     }
 }
 

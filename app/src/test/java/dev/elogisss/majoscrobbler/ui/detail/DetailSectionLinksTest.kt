@@ -16,6 +16,7 @@ import dev.elogisss.majoscrobbler.security.AdminEntityService
 import dev.elogisss.majoscrobbler.security.AdminSessionManager
 import dev.elogisss.majoscrobbler.ui.theme.MajoScrobblerTheme
 import dev.elogisss.majoscrobbler.viewer.ChartEntity
+import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.ViewerCache
@@ -99,7 +100,6 @@ class DetailSectionLinksTest {
                 ArtistDetailScreen(
                     onBack = {},
                     onOpenArtist = {},
-                    onOpenCharts = {},
                     onOpenChartsFiltered = { opened += it },
                     viewModel = viewModel,
                 )
@@ -117,8 +117,8 @@ class DetailSectionLinksTest {
         val filter = EntityFilter.Artist("Sigur Rós")
         assertEquals(
             listOf(
-                ChartsFilterRequest(ChartEntity.ALBUMS, filter),
-                ChartsFilterRequest(ChartEntity.TRACKS, filter),
+                ChartsFilterRequest(ChartEntity.ALBUMS, filter, ChartPeriod.ALL),
+                ChartsFilterRequest(ChartEntity.TRACKS, filter, ChartPeriod.ALL),
             ),
             opened,
         )
@@ -143,7 +143,6 @@ class DetailSectionLinksTest {
                 AlbumDetailScreen(
                     onBack = {},
                     onOpenArtist = {},
-                    onOpenCharts = {},
                     onOpenChartsFiltered = { opened += it },
                     viewModel = viewModel,
                 )
@@ -167,6 +166,7 @@ class DetailSectionLinksTest {
                 ChartsFilterRequest(
                     ChartEntity.TRACKS,
                     EntityFilter.Album(artists = listOf("Sigur Rós"), title = "Álbum"),
+                    ChartPeriod.ALL,
                 ),
             ),
             opened,

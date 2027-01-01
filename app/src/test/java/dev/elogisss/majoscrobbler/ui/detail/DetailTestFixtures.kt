@@ -17,6 +17,7 @@ import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.RangeInfo
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.SearchResponse
 import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.maloja.TrackInfo
 import dev.elogisss.majoscrobbler.viewer.CachedValue
@@ -70,6 +71,9 @@ internal class FakeDetailExtrasRepository : DetailExtrasRepository {
     val pulseQueries = mutableListOf<PulseQuery>()
     val performanceQueries = mutableListOf<PerformanceQuery>()
     val scrobblesQueries = mutableListOf<ScrobblesQuery>()
+    val albumDetailQueries = mutableListOf<Pair<String, String>>()
+    val trackDetailQueries = mutableListOf<Pair<List<String>, String>>()
+    val artistDetailQueries = mutableListOf<String>()
 
     var albumsHandler: suspend (ChartQuery) -> ViewerResult<ChartsAlbumsResponse> = {
         ViewerResult.Success(testAlbumsResponse())
@@ -85,6 +89,15 @@ internal class FakeDetailExtrasRepository : DetailExtrasRepository {
     }
     var scrobblesHandler: suspend (ScrobblesQuery) -> ViewerResult<ScrobblesResponse> = {
         ViewerResult.Success(testScrobblesResponse())
+    }
+    var albumDetailHandler: suspend (List<String>, String) -> AlbumInfo = { artists, title ->
+        AlbumInfo(id = 2L, album = Album(artists = artists, albumtitle = title))
+    }
+    var trackDetailHandler: suspend (List<String>, String) -> TrackInfo = { artists, title ->
+        TrackInfo(id = 3L, track = Track(artists = artists, title = title))
+    }
+    var artistDetailHandler: suspend (String) -> ArtistInfo = { artist ->
+        ArtistInfo(id = 4L, artist = artist)
     }
 
     override suspend fun chartAlbums(
@@ -131,6 +144,21 @@ internal class FakeDetailExtrasRepository : DetailExtrasRepository {
         scrobblesQueries += query
         return scrobblesHandler(query)
     }
+
+    override suspend fun albumDetail(artists: List<String>, title: String): AlbumInfo? {
+        albumDetailQueries += artists.joinToString(", ") to title
+        return albumDetailHandler(artists, title)
+    }
+
+    override suspend fun trackDetail(artists: List<String>, title: String): TrackInfo? {
+        trackDetailQueries += artists to title
+        return trackDetailHandler(artists, title)
+    }
+
+    override suspend fun artistDetail(artist: String): ArtistInfo? {
+        artistDetailQueries += artist
+        return artistDetailHandler(artist)
+    }
 }
 
 internal class FakeDetailGateway : ViewerGateway {
@@ -153,9 +181,14 @@ internal class FakeDetailGateway : ViewerGateway {
         ),
     )
     var failFirstImage: Boolean = true
+    var imageResolver: (suspend (ImageType, Long) -> ImageResolution)? = null
+    var searchResult: MalojaResult<SearchResponse> = MalojaResult.Success(SearchResponse())
     private val imageCalls = mutableMapOf<Pair<ImageType, Long>, Int>()
 
+    override suspend fun search(query: String, max: Int): MalojaResult<SearchResponse> = searchResult
+
     override suspend fun resolveImage(type: ImageType, id: Long): ImageResolution {
+        imageResolver?.let { resolver -> resolver(type, id) }?.let { return it }
         val key = type to id
         val call = (imageCalls[key] ?: 0) + 1
         imageCalls[key] = call

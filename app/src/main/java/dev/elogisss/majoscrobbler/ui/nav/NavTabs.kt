@@ -1,5 +1,7 @@
 package dev.elogisss.majoscrobbler.ui.nav
 
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -126,11 +128,13 @@ fun shouldAnimateFarJumpTransition(
     animationsEnabled: Boolean,
 ): Boolean = animationsEnabled && distance > 1
 
-/** True si el pager principal puede arrastrarse: en Ajustes se bloquea dentro de un submenú. */
+/** True si el pager principal puede arrastrarse: en Ajustes se bloquea dentro de un submenú y en Historial con filtro activo. */
 fun mainPagerUserScrollEnabled(
     currentRoute: String?,
     settingsInSubmenu: Boolean,
-): Boolean = !(currentRoute == NavRoutes.SETTINGS && settingsInSubmenu)
+    historyFilterActive: Boolean = false,
+): Boolean = !(currentRoute == NavRoutes.SETTINGS && settingsInSubmenu) &&
+    !(currentRoute == NavRoutes.HISTORY && historyFilterActive)
 
 /** Umbral de ancho por debajo del cual AUTO muestra solo iconos (sin nombres). */
 const val ULTRA_NARROW_WIDTH_DP = 360
@@ -139,3 +143,68 @@ const val ULTRA_NARROW_WIDTH_DP = 360
 class NavBarVisibilityController(val show: () -> Unit)
 
 val LocalNavBarVisibilityController = staticCompositionLocalOf<NavBarVisibilityController?> { null }
+
+/** Estado del origen de un HOME filtrado abierto desde una ficha. */
+data class FilterOriginState(
+    val route: String,
+    val page: Int,
+    val filterActive: Boolean = true,
+)
+
+val FilterOriginStateSaver: Saver<FilterOriginState?, Any> = Saver(
+    save = { origin ->
+        if (origin == null) {
+            emptyList<Any>()
+        } else {
+            listOf(origin.route, origin.page, origin.filterActive)
+        }
+    },
+    restore = { saved ->
+        (saved as? List<*>)?.takeIf { it.size == 3 }?.let { values ->
+            FilterOriginState(
+                route = values[0] as String,
+                page = values[1] as Int,
+                filterActive = values[2] as Boolean,
+            )
+        }
+    },
+)
+
+/** Solo se permite volver si la entrada actual está RESUMED (evita dobles pop). */
+fun canNavigateBack(currentState: Lifecycle.State?): Boolean =
+    currentState == Lifecycle.State.RESUMED
+
+/** Rutas sin argumentos que se abren con launchSingleTop; las fichas nunca. */
+fun usesSingleTop(route: String): Boolean = route == NavRoutes.HOME ||
+    route == NavRoutes.PENDING ||
+    route == NavRoutes.RULES ||
+    route == NavRoutes.SEARCH ||
+    route == NavRoutes.MANUAL_SCROBBLE ||
+    route == NavRoutes.ALBUMLESS_TRACKS ||
+    route == NavRoutes.ONBOARDING
+
+/** Guarda la ruta y la pestaña de origen al abrir un HOME filtrado desde una ficha. */
+fun nextFilterOrigin(
+    current: FilterOriginState?,
+    fromRoute: String?,
+    currentPage: Int,
+): FilterOriginState? {
+    if (fromRoute == null || fromRoute == NavRoutes.HOME) return current
+    return FilterOriginState(
+        route = fromRoute,
+        page = current?.page ?: currentPage,
+        filterActive = true,
+    )
+}
+
+/** Cambio de pestaña (toque o gesto): olvida solo el filtro que vino de una ficha. */
+fun afterTabChange(origin: FilterOriginState?): FilterOriginState? =
+    if (origin?.filterActive == true) origin.copy(filterActive = false) else origin
+
+fun shouldClearOriginFilter(origin: FilterOriginState?): Boolean = origin?.filterActive == true
+
+/** Página que hay que restaurar al salir del HOME filtrado, o null si no aplica. */
+fun restorePageOnFilteredHomeExit(
+    origin: FilterOriginState?,
+    pageCount: Int,
+): Int? = origin?.page?.takeIf { it in 0 until pageCount }

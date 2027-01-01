@@ -29,6 +29,7 @@ import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -75,7 +76,7 @@ class ChartsViewModelTest {
     }
 
     @Test
-    fun changingPeriodKeepsPreviousRowsWhileLoadingNewRequest() = runTest {
+    fun changingPeriodClearsPreviousRowsWhileLoadingNewRequest() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val viewModel = ChartsViewModel(application, repository)
         advanceUntilIdle()
@@ -87,13 +88,42 @@ class ChartsViewModelTest {
         viewModel.selectPeriod(ChartPeriod.YEAR)
 
         assertTrue(viewModel.uiState.value.section.loading)
-        assertEquals("Artist thisweek", viewModel.uiState.value.allRows.single().title)
+        assertTrue(viewModel.uiState.value.allRows.isEmpty())
 
         advanceUntilIdle()
 
         assertEquals(listOf("thisweek", "thisyear"), gateway.artistRanges)
         assertFalse(viewModel.uiState.value.section.loading)
         assertEquals("Artist thisyear", viewModel.uiState.value.allRows.single().title)
+    }
+
+    @Test
+    fun filterRequestCarriesPeriodAndUsesAllTime() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val requests = MutableStateFlow<ChartsFilterRequest?>(null)
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            filterRequests = requests,
+            consumeFilterRequest = { requests.value = null },
+        )
+        advanceUntilIdle()
+        assertEquals(listOf("thisweek"), gateway.artistRanges)
+
+        val filter = EntityFilter.Artist("Sigur Rós")
+        requests.value = ChartsFilterRequest(
+            entity = ChartEntity.ALBUMS,
+            filter = filter,
+            period = ChartPeriod.ALL,
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(ChartEntity.ALBUMS, state.entity)
+        assertEquals(ChartPeriod.ALL, state.period)
+        assertEquals(filter, state.filter)
+        assertEquals("alltime", gateway.albumRanges.last())
+        assertEquals(filter, gateway.albumQueries.last().filter)
     }
 
     @Test
@@ -206,6 +236,35 @@ class ChartsViewModelTest {
 
         assertEquals(null, viewModel.uiState.value.filter)
         assertEquals(null, gateway.trackQueries.last().filter)
+    }
+
+    @Test
+    fun tabChangeClearRequestClearsFilterAndReloadsUnfiltered() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val requests = MutableStateFlow<ChartsFilterRequest?>(null)
+        val clearRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            filterRequests = requests,
+            consumeFilterRequest = { requests.value = null },
+            clearRequests = clearRequests,
+        )
+        advanceUntilIdle()
+        requests.value = ChartsFilterRequest(
+            entity = ChartEntity.ALBUMS,
+            filter = EntityFilter.Artist("Radiohead"),
+            period = ChartPeriod.ALL,
+        )
+        advanceUntilIdle()
+        assertEquals(EntityFilter.Artist("Radiohead"), viewModel.uiState.value.filter)
+
+        clearRequests.tryEmit(Unit)
+        advanceUntilIdle()
+
+        assertEquals(null, viewModel.uiState.value.filter)
+        assertEquals("", viewModel.uiState.value.searchQuery)
+        assertEquals(null, gateway.albumQueries.last().filter)
     }
 
     @Test
@@ -407,6 +466,128 @@ class ChartsViewModelTest {
 
         assertEquals(ChartEntity.ALBUMS, viewModel.uiState.value.entity)
         assertTrue(viewModel.uiState.value.images.isEmpty())
+    }
+
+    @Test
+    fun localQueryFiltersRowsByAnyVisibleField() {
+        val rows = listOf(
+            ChartRow(
+                rank = 1,
+                title = "FLAVOR FOLEY",
+                subtitle = null,
+                scrobbles = 5,
+                entityId = 1L,
+                artists = listOf("FLAVOR FOLEY"),
+            ),
+            ChartRow(
+                rank = 2,
+                title = "Toby Fox",
+                subtitle = null,
+                scrobbles = 3,
+                entityId = 2L,
+                artists = listOf("Toby Fox"),
+            ),
+        )
+        val matching = rows.filter { it.matchesChartQuery("flavo") }
+        assertEquals(listOf("FLAVOR FOLEY"), matching.map { it.title })
+        assertEquals(2, rows.count { it.matchesChartQuery("") })
+    }
+
+    @Test
+    fun trackImageFallsBackToAlbumCoverInCharts() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            loadDefaults = { "WEEK" to "ARTISTS" },
+            loadImage = { _, _ -> ImageResolution.Placeholder },
+            loadAlbumImage = { artists, title ->
+                if (artists == listOf("Michael Jackson") && title == "XSCAPE") {
+                    ImageResolution.Url(
+                        "https://maloja.example/cacheimages/album-21",
+                        fromCache = false,
+                    )
+                } else {
+                    null
+                }
+            },
+        )
+        advanceUntilIdle()
+        viewModel.selectEntity(ChartEntity.TRACKS)
+        advanceUntilIdle()
+
+        viewModel.requestImage(
+            ChartRow(
+                rank = 1,
+                title = "Chicago",
+                subtitle = "Michael Jackson",
+                scrobbles = 5,
+                entityId = 1008L,
+                artists = listOf("Michael Jackson"),
+                albumArtists = listOf("Michael Jackson"),
+                albumTitle = "XSCAPE",
+            ),
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.images[1008L] is ImageResolution.Url)
+    }
+
+    @Test
+    fun refreshRetriesPlaceholderImagesAfterFallbackIsEnabled() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        var metadataCalls = 0
+        val metadata = object : dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository {
+            override suspend fun resolveAlbumImage(
+                artists: List<String>,
+                albumTitle: String,
+                forceRefresh: Boolean,
+            ): ImageResolution.Url? {
+                metadataCalls += 1
+                return if (metadataCalls >= 2) {
+                    ImageResolution.Url(
+                        "https://img/cover.jpg",
+                        fromCache = false,
+                        external = true,
+                    )
+                } else {
+                    null
+                }
+            }
+        }
+        val viewModel = ChartsViewModel(
+            application = application,
+            repository = repository,
+            loadDefaults = { "WEEK" to "ARTISTS" },
+            loadImage = { _, _ -> ImageResolution.Placeholder },
+            loadAlbumImage = { _, _ -> null },
+            metadataFallback = metadata,
+        )
+        advanceUntilIdle()
+        viewModel.selectEntity(ChartEntity.TRACKS)
+        advanceUntilIdle()
+        val row = ChartRow(
+            rank = 1,
+            title = "Chicago",
+            subtitle = "Michael Jackson",
+            scrobbles = 5,
+            entityId = 1008L,
+            artists = listOf("Michael Jackson"),
+            albumArtists = listOf("Michael Jackson"),
+            albumTitle = "XSCAPE",
+        )
+        viewModel.requestImage(row)
+        advanceUntilIdle()
+        assertEquals(ImageResolution.Placeholder, viewModel.uiState.value.images[1008L])
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.images.containsKey(1008L))
+
+        viewModel.requestImage(row)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.images[1008L] is ImageResolution.Url)
+        assertEquals(2, metadataCalls)
     }
 
     @Test

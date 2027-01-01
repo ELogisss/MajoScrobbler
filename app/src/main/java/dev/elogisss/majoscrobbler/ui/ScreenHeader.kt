@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +52,7 @@ fun ScreenHeader(
     actions: (@Composable () -> Unit)? = null,
     titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
     titleMaxLines: Int = 2,
+    titleContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -62,14 +64,22 @@ fun ScreenHeader(
         if (leading != null) {
             leading()
         }
-        Text(
-            text = title,
-            style = titleStyle,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = titleMaxLines,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        if (titleContent != null) {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier.weight(1f),
+            ) {
+                titleContent()
+            }
+        } else {
+            Text(
+                text = title,
+                style = titleStyle,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = titleMaxLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
         if (actions != null) {
             actions()
         }
@@ -82,8 +92,9 @@ fun ScreenHeader(
                 onClick = onRefresh,
                 enabled = refreshEnabled && !refreshing && !indicatorOut,
                 colors = IconButtonDefaults.iconButtonColors(
+                    contentColor = MaterialTheme.colorScheme.primary,
                     disabledContainerColor = Color.Transparent,
-                    disabledContentColor = MaterialTheme.colorScheme.primary,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                 ),
                 modifier = Modifier
                     .size(48.dp)
@@ -101,13 +112,13 @@ fun ScreenHeader(
                     if (loading) {
                         LoadingIndicator(
                             modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = LocalContentColor.current,
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
                             contentDescription = stringResource(R.string.home_refresh),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = LocalContentColor.current,
                             modifier = Modifier.size(24.dp),
                         )
                     }

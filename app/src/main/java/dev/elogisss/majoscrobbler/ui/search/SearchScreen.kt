@@ -1,6 +1,8 @@
 package dev.elogisss.majoscrobbler.ui.search
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,11 +26,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
+import dev.elogisss.majoscrobbler.maloja.ImageReference
+import dev.elogisss.majoscrobbler.maloja.MalojaImages
 import dev.elogisss.majoscrobbler.maloja.SearchAlbum
 import dev.elogisss.majoscrobbler.maloja.SearchArtist
 import dev.elogisss.majoscrobbler.maloja.SearchResponse
@@ -39,11 +45,13 @@ import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.SearchField
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
+import dev.elogisss.majoscrobbler.viewer.ImageResolution
 
 /**
  * Expressive plan (Búsqueda global):
@@ -71,6 +79,13 @@ fun SearchScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val bottomInset = LocalBottomBarInset.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    BackHandler(enabled = state.query.isNotBlank()) {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        viewModel.onQueryChange("")
+    }
 
     Surface(
         modifier = Modifier
@@ -96,17 +111,13 @@ fun SearchScreen(
                     )
                 }
                 item(key = "query") {
-                    OutlinedTextField(
-                        value = state.query,
-                        onValueChange = viewModel::onQueryChange,
+                    SearchField(
+                        query = state.query,
+                        onQueryChange = viewModel::onQueryChange,
+                        placeholder = stringResource(R.string.search_placeholder),
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text(stringResource(R.string.search_placeholder)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = null,
-                            )
+                        onSearch = {
+                            if (state.query.isNotBlank()) viewModel.retry()
                         },
                     )
                 }
@@ -116,7 +127,6 @@ fun SearchScreen(
                     null -> item(key = "prompt") {
                         ViewerEmptyState(
                             title = stringResource(R.string.search_empty_prompt_title),
-                            message = stringResource(R.string.search_empty_prompt_message),
                         )
                     }
 
@@ -156,43 +166,81 @@ fun SearchScreen(
                                     item(key = "empty") {
                                         ViewerEmptyState(
                                             title = stringResource(R.string.search_empty_title),
-                                            message = stringResource(R.string.search_empty_message),
                                         )
                                     }
                                 } else {
                                     if (data.artists.isNotEmpty()) {
                                         item(key = "artists") {
+                                            Box(
+                                                modifier = Modifier.animateItem(
+                                                    fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                                    placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                                    fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                                ),
+                                            ) {
                                             SearchSection(
                                                 label = stringResource(R.string.search_section_artists),
                                             ) {
                                                 ArtistsGroup(
                                                     artists = data.artists,
-                                                    onOpenArtist = onOpenArtist,
+                                                    images = state.images,
+                                                    onOpenArtist = { artist ->
+                                                        focusManager.clearFocus()
+                                                        keyboard?.hide()
+                                                        onOpenArtist(artist)
+                                                    },
                                                 )
+                                            }
                                             }
                                         }
                                     }
                                     if (data.tracks.isNotEmpty()) {
                                         item(key = "tracks") {
+                                            Box(
+                                                modifier = Modifier.animateItem(
+                                                    fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                                    placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                                    fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                                ),
+                                            ) {
                                             SearchSection(
                                                 label = stringResource(R.string.search_section_tracks),
                                             ) {
                                                 TracksGroup(
                                                     tracks = data.tracks,
-                                                    onOpenTrack = onOpenTrack,
+                                                    images = state.images,
+                                                    onOpenTrack = { artists, title ->
+                                                        focusManager.clearFocus()
+                                                        keyboard?.hide()
+                                                        onOpenTrack(artists, title)
+                                                    },
                                                 )
+                                            }
                                             }
                                         }
                                     }
                                     if (data.albums.isNotEmpty()) {
                                         item(key = "albums") {
+                                            Box(
+                                                modifier = Modifier.animateItem(
+                                                    fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                                    placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                                    fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                                ),
+                                            ) {
                                             SearchSection(
                                                 label = stringResource(R.string.search_section_albums),
                                             ) {
                                                 AlbumsGroup(
                                                     albums = data.albums,
-                                                    onOpenAlbum = onOpenAlbum,
+                                                    images = state.images,
+                                                    onOpenAlbum = { artists, title ->
+                                                        focusManager.clearFocus()
+                                                        keyboard?.hide()
+                                                        onOpenAlbum(artists, title)
+                                                    },
                                                 )
+                                            }
                                             }
                                         }
                                     }
@@ -202,7 +250,6 @@ fun SearchScreen(
                             else -> item(key = "empty_prompt") {
                                 ViewerEmptyState(
                                     title = stringResource(R.string.search_empty_prompt_title),
-                                    message = stringResource(R.string.search_empty_prompt_message),
                                 )
                             }
                         }
@@ -231,18 +278,20 @@ private fun SearchSection(
 @Composable
 private fun ArtistsGroup(
     artists: List<SearchArtist>,
+    images: Map<ImageReference, ImageResolution>,
     onOpenArtist: (String) -> Unit,
 ) {
     val shape = MaterialShapes.Cookie4Sided.toShape()
     val entries = artists.map { artist ->
+        val imageRef = MalojaImages.parseImageReference(artist.image)
         ListGroupEntry(
             icon = null,
             title = artist.artist.ifBlank { "—" },
             onClick = { onOpenArtist(artist.artist) },
             leading = {
                 EntityImageBadge(
-                    resolution = null,
-                    hasImageId = false,
+                    resolution = imageRef?.let { images[it] },
+                    hasImageId = imageRef != null,
                     contentDescription = artist.artist,
                     shape = shape,
                     modifier = Modifier.size(44.dp),
@@ -259,12 +308,14 @@ private fun ArtistsGroup(
 @Composable
 private fun TracksGroup(
     tracks: List<SearchTrack>,
+    images: Map<ImageReference, ImageResolution>,
     onOpenTrack: (List<String>, String) -> Unit,
 ) {
     val shape = MaterialShapes.Cookie9Sided.toShape()
     val entries = tracks.map { result ->
         val track = result.track
         val artists = track.artists.joinToString(", ")
+        val imageRef = MalojaImages.parseImageReference(result.image)
         ListGroupEntry(
             icon = null,
             title = track.title.ifBlank { "—" },
@@ -272,8 +323,8 @@ private fun TracksGroup(
             onClick = { onOpenTrack(track.artists, track.title) },
             leading = {
                 EntityImageBadge(
-                    resolution = null,
-                    hasImageId = false,
+                    resolution = imageRef?.let { images[it] },
+                    hasImageId = imageRef != null,
                     contentDescription = track.title,
                     shape = shape,
                     modifier = Modifier.size(44.dp),
@@ -297,6 +348,7 @@ private fun TracksGroup(
 @Composable
 private fun AlbumsGroup(
     albums: List<SearchAlbum>,
+    images: Map<ImageReference, ImageResolution>,
     onOpenAlbum: (List<String>, String) -> Unit,
 ) {
     val shape = MaterialShapes.Cookie9Sided.toShape()
@@ -304,6 +356,7 @@ private fun AlbumsGroup(
         val album = result.album
         val artists = album.displayArtist?.takeIf { it.isNotBlank() }
             ?: album.artists.joinToString(", ")
+        val imageRef = MalojaImages.parseImageReference(result.image)
         ListGroupEntry(
             icon = null,
             title = album.albumtitle.ifBlank { "—" },
@@ -311,8 +364,8 @@ private fun AlbumsGroup(
             onClick = { onOpenAlbum(album.artists, album.albumtitle) },
             leading = {
                 EntityImageBadge(
-                    resolution = null,
-                    hasImageId = false,
+                    resolution = imageRef?.let { images[it] },
+                    hasImageId = imageRef != null,
                     contentDescription = album.albumtitle,
                     shape = shape,
                     modifier = Modifier.size(44.dp),

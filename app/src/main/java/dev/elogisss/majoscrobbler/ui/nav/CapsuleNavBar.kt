@@ -1,7 +1,10 @@
 package dev.elogisss.majoscrobbler.ui.nav
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -667,6 +670,10 @@ fun CapsuleNavBar(
                             tabVisuals.forEach { visual ->
                                 val itemHeight = CapsulePillHeight +
                                     (CapsuleVerticalLabelGap + labelMetrics.height) * visual.reveal
+                                val tabInteraction = remember(visual.tab.route) {
+                                    MutableInteractionSource()
+                                }
+                                val tabPressed by tabInteraction.collectIsPressedAsState()
                                 Surface(
                                     onClick = { onTabClick(visual.tab.route) },
                                     modifier = Modifier
@@ -676,6 +683,7 @@ fun CapsuleNavBar(
                                     color = Color.Transparent,
                                     contentColor = visual.content,
                                     tonalElevation = 0.dp,
+                                    interactionSource = tabInteraction,
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -689,6 +697,7 @@ fun CapsuleNavBar(
                                             tab = visual.tab,
                                             label = visual.label,
                                             weight = visual.weight,
+                                            pressed = tabPressed,
                                         )
                                         if (visual.reveal > 0f) {
                                             Spacer(
@@ -735,6 +744,10 @@ fun CapsuleNavBar(
                         ) {
                             tabVisuals.forEach { visual ->
                                 if (horizontalLayout == CapsuleHorizontalLayout.ROW) {
+                                    val tabInteraction = remember(visual.tab.route) {
+                                        MutableInteractionSource()
+                                    }
+                                    val tabPressed by tabInteraction.collectIsPressedAsState()
                                     Surface(
                                         onClick = { onTabClick(visual.tab.route) },
                                         modifier = Modifier
@@ -744,6 +757,7 @@ fun CapsuleNavBar(
                                         color = Color.Transparent,
                                         contentColor = visual.content,
                                         tonalElevation = 0.dp,
+                                        interactionSource = tabInteraction,
                                     ) {
                                         Row(
                                             modifier = Modifier
@@ -756,6 +770,7 @@ fun CapsuleNavBar(
                                                 tab = visual.tab,
                                                 label = visual.label,
                                                 weight = visual.weight,
+                                                pressed = tabPressed,
                                             )
                                             Spacer(
                                                 modifier = Modifier.width(
@@ -788,6 +803,10 @@ fun CapsuleNavBar(
                                         }
                                     }
                                 } else {
+                                    val tabInteraction = remember(visual.tab.route) {
+                                        MutableInteractionSource()
+                                    }
+                                    val tabPressed by tabInteraction.collectIsPressedAsState()
                                     Surface(
                                         onClick = { onTabClick(visual.tab.route) },
                                         modifier = Modifier
@@ -797,6 +816,7 @@ fun CapsuleNavBar(
                                         color = Color.Transparent,
                                         contentColor = visual.content,
                                         tonalElevation = 0.dp,
+                                        interactionSource = tabInteraction,
                                     ) {
                                         Column(
                                             modifier = Modifier
@@ -810,6 +830,7 @@ fun CapsuleNavBar(
                                                 tab = visual.tab,
                                                 label = visual.label,
                                                 weight = visual.weight,
+                                                pressed = tabPressed,
                                             )
                                             if (visual.reveal > 0f) {
                                                 Spacer(
@@ -860,11 +881,23 @@ private fun CapsuleTabIcon(
     tab: MainTab,
     label: String,
     weight: Float,
+    pressed: Boolean = false,
 ) {
     // El scale sigue el mismo peso continuo que la píldora; la posición viene del pager en el
     // mismo frame (animado para saltos adyacentes o snap para lejanos), así que no hay otra
-    // animación que pueda desincronizarse.
-    val scale = 1f + 0.12f * weight
+    // animación que pueda desincronizarse. Al mantener pulsada la pestaña de Ajustes, la tuerca
+    // gira y el icono recibe un énfasis sutil.
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 1.16f else 1f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "capsuleTabPressScale",
+    )
+    val gearRotation by animateFloatAsState(
+        targetValue = if (pressed && tab.route == NavRoutes.SETTINGS) 90f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "capsuleTabGearRotation",
+    )
+    val scale = (1f + 0.12f * weight) * pressScale
     Icon(
         imageVector = tab.icon,
         contentDescription = label,
@@ -873,6 +906,7 @@ private fun CapsuleTabIcon(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                rotationZ = gearRotation
             },
     )
 }

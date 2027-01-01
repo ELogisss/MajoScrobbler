@@ -41,6 +41,12 @@ Android 13 (API 33) y superior pinta el icono con los colores del fondo de panta
 - No estirar, girar ni recolorear; sin sombras ni degradados.
 - Espacio libre: el ancho de una barra gruesa. Mínimos: 16 px el símbolo (`symbol-small.svg` por debajo de 32 px), 96 px el logotipo horizontal.
 
+## Logos de servicios externos
+- Los logos de Maloja, Spotify, Last.fm, MusicBrainz y Deezer se usan solo para identificar esos servicios en Ajustes/onboarding y metadatos (`ui/components/BrandLogos.kt`).
+- Todos son vector drawables monocromos (`ic_brand_*.xml`), teñidos con el color dinámico del tema (`MaterialTheme.colorScheme`), nunca con colores de marca fijos.
+- Maloja usa un trazado vectorial derivado del icono oficial del repositorio de Maloja; el resto son SVG de Simple Icons convertidos a vector drawable.
+- No se recolorean con colores fijos, estiran ni usan como logotipo de la app.
+
 ## Pendiente
 - Búsqueda de marcas (no hecha).
 - Probar la silueta monochrome y el corte pequeño en lanzadores reales.

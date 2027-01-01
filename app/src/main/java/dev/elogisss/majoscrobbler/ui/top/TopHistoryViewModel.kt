@@ -11,6 +11,7 @@ import dev.elogisss.majoscrobbler.maloja.TopArtistsPoint
 import dev.elogisss.majoscrobbler.maloja.TopTracksPoint
 import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
+import dev.elogisss.majoscrobbler.ui.viewer.withCached
 import dev.elogisss.majoscrobbler.ui.viewer.withResult
 import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
@@ -197,6 +198,22 @@ class TopHistoryViewModel internal constructor(
         load(forceRefresh = true)
     }
 
+    private fun updateCachedRows(
+        epoch: Long,
+        entity: TopHistoryEntity,
+        params: TopHistoryParams,
+        rows: List<TopHistoryRow>,
+        fetchedAt: Long,
+    ) {
+        val state = _uiState.value
+        if (epoch != profileEpoch || state.entity != entity || state.params != params) return
+        _uiState.update { current ->
+            current.copy(
+                section = current.section.withCached(rows, fetchedAt, loading = true),
+            )
+        }
+    }
+
     private fun load(forceRefresh: Boolean) {
         val generation = ++loadGeneration
         loadJob?.cancel()
@@ -211,16 +228,43 @@ class TopHistoryViewModel internal constructor(
                     TopHistoryEntity.ARTISTS -> repository.topArtists(
                         query = query,
                         forceRefresh = forceRefresh,
+                        onCached = { cached ->
+                            updateCachedRows(
+                                epoch = epoch,
+                                entity = entity,
+                                params = params,
+                                rows = cached.data.list.toRows(),
+                                fetchedAt = cached.fetchedAt,
+                            )
+                        },
                     ).mapRows { response -> response.list.toRows() }
 
                     TopHistoryEntity.TRACKS -> repository.topTracks(
                         query = query,
                         forceRefresh = forceRefresh,
+                        onCached = { cached ->
+                            updateCachedRows(
+                                epoch = epoch,
+                                entity = entity,
+                                params = params,
+                                rows = cached.data.list.toRows(),
+                                fetchedAt = cached.fetchedAt,
+                            )
+                        },
                     ).mapRows { response -> response.list.toRows() }
 
                     TopHistoryEntity.ALBUMS -> repository.topAlbums(
                         query = query,
                         forceRefresh = forceRefresh,
+                        onCached = { cached ->
+                            updateCachedRows(
+                                epoch = epoch,
+                                entity = entity,
+                                params = params,
+                                rows = cached.data.list.toRows(),
+                                fetchedAt = cached.fetchedAt,
+                            )
+                        },
                     ).mapRows { response -> response.list.toRows() }
                 }
                 if (epoch != profileEpoch ||

@@ -12,6 +12,11 @@ interface AdminGateway {
         timestamp: Long,
     ): MalojaResult<AdminActionResponse>
 
+    suspend fun reparseScrobble(
+        sessionToken: String,
+        timestamp: Long,
+    ): MalojaResult<AdminActionResponse> = error("reparseScrobble no implementado")
+
     suspend fun editArtist(
         sessionToken: String,
         id: Long,
@@ -47,6 +52,26 @@ interface AdminGateway {
         targetId: Long,
         sourceIds: List<Long>,
     ): MalojaResult<AdminActionResponse> = error("mergeAlbums no implementado")
+
+    suspend fun associateAlbumsToArtist(
+        sessionToken: String,
+        targetId: Long,
+        sourceIds: List<Long>,
+        remove: Boolean,
+    ): MalojaResult<AdminActionResponse> = error("associateAlbumsToArtist no implementado")
+
+    suspend fun associateTracksToArtist(
+        sessionToken: String,
+        targetId: Long,
+        sourceIds: List<Long>,
+        remove: Boolean,
+    ): MalojaResult<AdminActionResponse> = error("associateTracksToArtist no implementado")
+
+    suspend fun addArtistImage(
+        sessionToken: String,
+        artist: String,
+        b64: String,
+    ): MalojaResult<AdminActionResponse> = error("addArtistImage no implementado")
 }
 
 /** Implementación real sobre [MalojaClient]; nunca envía la API key. */
@@ -56,6 +81,12 @@ class MalojaAdminGateway(private val client: MalojaClient) : AdminGateway {
         timestamp: Long,
     ): MalojaResult<AdminActionResponse> =
         client.deleteScrobble(sessionToken = sessionToken, timestamp = timestamp)
+
+    override suspend fun reparseScrobble(
+        sessionToken: String,
+        timestamp: Long,
+    ): MalojaResult<AdminActionResponse> =
+        client.reparseScrobble(sessionToken = sessionToken, timestamp = timestamp)
 
     override suspend fun editArtist(
         sessionToken: String,
@@ -109,6 +140,43 @@ class MalojaAdminGateway(private val client: MalojaClient) : AdminGateway {
             sessionToken = sessionToken,
             targetId = targetId,
             sourceIds = sourceIds,
+        )
+
+    override suspend fun associateAlbumsToArtist(
+        sessionToken: String,
+        targetId: Long,
+        sourceIds: List<Long>,
+        remove: Boolean,
+    ): MalojaResult<AdminActionResponse> =
+        client.associateAlbumsToArtist(
+            sessionToken = sessionToken,
+            targetId = targetId,
+            sourceIds = sourceIds,
+            remove = remove,
+        )
+
+    override suspend fun associateTracksToArtist(
+        sessionToken: String,
+        targetId: Long,
+        sourceIds: List<Long>,
+        remove: Boolean,
+    ): MalojaResult<AdminActionResponse> =
+        client.associateTracksToArtist(
+            sessionToken = sessionToken,
+            targetId = targetId,
+            sourceIds = sourceIds,
+            remove = remove,
+        )
+
+    override suspend fun addArtistImage(
+        sessionToken: String,
+        artist: String,
+        b64: String,
+    ): MalojaResult<AdminActionResponse> =
+        client.addArtistImage(
+            sessionToken = sessionToken,
+            artist = artist,
+            b64 = b64,
         )
 }
 

@@ -2,6 +2,8 @@ package dev.elogisss.majoscrobbler.ui.nav
 
 import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.ui.detail.DetailRoutes
+import dev.elogisss.majoscrobbler.ui.insights.InsightsRoutes
+import dev.elogisss.majoscrobbler.ui.top.TopHistoryRoutes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -178,6 +180,46 @@ class NavTransitionsTest {
         assertTrue(shouldAnimateFarJumpTransition(distance = 3, animationsEnabled = true))
         assertFalse(shouldAnimateFarJumpTransition(distance = 2, animationsEnabled = false))
         assertFalse(shouldAnimateFarJumpTransition(distance = 3, animationsEnabled = false))
+    }
+
+    @Test
+    fun transparentRoutesNeverDelayEntryToAvoidBlankFrames() {
+        val transparentPairs = listOf(
+            NavRoutes.HOME to DetailRoutes.ARTIST,
+            NavRoutes.SEARCH to DetailRoutes.TRACK,
+            TopHistoryRoutes.ROUTE to DetailRoutes.ALBUM,
+            InsightsRoutes.PULSE to DetailRoutes.ARTIST,
+            NavRoutes.ALBUMLESS_TRACKS to DetailRoutes.TRACK,
+            DetailRoutes.ARTIST to DetailRoutes.TRACK,
+            DetailRoutes.TRACK to DetailRoutes.ALBUM,
+            DetailRoutes.ALBUM to NavRoutes.HOME,
+        )
+        transparentPairs.forEach { (from, to) ->
+            assertEquals(
+                "$from -> $to",
+                0,
+                detailEnterDelayMillis(
+                    fromRoute = from,
+                    toRoute = to,
+                    animationsEnabled = true,
+                ),
+            )
+        }
+        assertEquals(
+            0,
+            detailEnterDelayMillis(
+                fromRoute = NavRoutes.HOME,
+                toRoute = DetailRoutes.ARTIST,
+                animationsEnabled = true,
+                minimalMotion = true,
+            ),
+        )
+        assertTrue(routeHasTransparentBackground(NavRoutes.HOME))
+        assertTrue(routeHasTransparentBackground(NavRoutes.SEARCH))
+        assertTrue(routeHasTransparentBackground(TopHistoryRoutes.ROUTE))
+        assertTrue(routeHasTransparentBackground(InsightsRoutes.PERFORMANCE))
+        assertTrue(routeHasTransparentBackground(NavRoutes.ALBUMLESS_TRACKS))
+        assertTrue(routeHasTransparentBackground(DetailRoutes.ARTIST))
     }
 
     @Test

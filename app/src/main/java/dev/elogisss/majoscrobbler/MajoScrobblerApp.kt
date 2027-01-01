@@ -17,6 +17,9 @@ import dev.elogisss.majoscrobbler.data.PendingScrobbleDao
 import dev.elogisss.majoscrobbler.maloja.MalojaApiError
 import dev.elogisss.majoscrobbler.maloja.MalojaClient
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
+import dev.elogisss.majoscrobbler.metadata.MetadataFallbackConfig
+import dev.elogisss.majoscrobbler.metadata.MetadataProvider
+import dev.elogisss.majoscrobbler.metadata.RemoteMetadataFallbackRepository
 import dev.elogisss.majoscrobbler.network.ExternalImageHttpClient
 import dev.elogisss.majoscrobbler.network.ServerHttpClient
 import dev.elogisss.majoscrobbler.network.ServerImageCallFactory
@@ -202,6 +205,27 @@ class AppContainer(context: Context) {
         gatewayProvider = { viewerGatewayProvider.currentGateway() },
         baseUrlProvider = { settingsRepository.currentServerUrl().trim().trimEnd('/') },
         externalImagesEnabledProvider = { settingsRepository.loadExternalImagesEnabled() },
+        malojaEnabledProvider = { settingsRepository.currentMetadataMalojaEnabled() },
+    )
+    val metadataFallbackRepository = RemoteMetadataFallbackRepository(
+        // Cliente limpio sin cabeceras del servidor, cookies ni redirecciones.
+        client = externalImageHttpClient,
+        configProvider = {
+            val (enabled, sources) = settingsRepository.currentMetadataFallbackSelection()
+            MetadataFallbackConfig(
+                enabled = enabled,
+                sources = sources.map(MetadataProvider::fromStorage),
+                lastfmApiKey = withContext(Dispatchers.IO) {
+                    settingsRepository.loadLastfmApiKey()
+                }.orEmpty(),
+                spotifyClientId = settingsRepository.currentMetadataSpotifyClientId(),
+                spotifyClientSecret = withContext(Dispatchers.IO) {
+                    settingsRepository.loadSpotifyClientSecret()
+                }.orEmpty(),
+                malojaEnabled = settingsRepository.currentMetadataMalojaEnabled(),
+                malojaFirst = settingsRepository.currentMetadataMalojaFirst(),
+            )
+        },
     )
 
     val syncScheduler: SyncScheduler = WorkManagerSyncScheduler(appContext)

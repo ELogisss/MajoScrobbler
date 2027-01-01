@@ -37,6 +37,7 @@ class SettingsRepositoryPreferencesTest {
             repository.setChartPeriod("WEEK")
             repository.setChartEntity("ARTISTS")
             repository.setExternalImagesEnabled(false)
+            ArtistSeparator.entries.forEach { repository.setArtistSeparator(it, true) }
         }
     }
 
@@ -49,9 +50,30 @@ class SettingsRepositoryPreferencesTest {
         assertEquals("WEEK", repository.chartPeriod.first())
         assertEquals("ARTISTS", repository.chartEntity.first())
         assertEquals(false, repository.externalImagesEnabled.first())
+        assertEquals(DEFAULT_DISABLED_METADATA_SOURCES, repository.metadataDisabledSources.first())
+        assertEquals(
+            DEFAULT_DISABLED_METADATA_SOURCES,
+            repository.uiPreferences.first().metadataDisabledSources,
+        )
+        assertEquals(ArtistSeparators(), repository.artistSeparators.first())
+        assertEquals(ArtistSeparators(), repository.uiPreferences.first().artistSeparators)
         val thresholds = repository.scrobbleThresholds()
         assertEquals(30_000L, thresholds.minimumTrackDurationMs)
         assertEquals(0.5, thresholds.fraction, 0.0001)
+    }
+
+    @Test
+    fun artistSeparatorsArePersistedIndividually() = runTest {
+        repository.setArtistSeparator(ArtistSeparator.AMPERSAND, false)
+        repository.setArtistSeparator(ArtistSeparator.CROSS, false)
+
+        val separators = repository.artistSeparators.first()
+        assertEquals(true, separators.comma)
+        assertEquals(false, separators.ampersand)
+        assertEquals(true, separators.feat)
+        assertEquals(false, separators.cross)
+        assertEquals(separators, repository.uiPreferences.first().artistSeparators)
+        assertEquals(separators, repository.currentArtistSeparators())
     }
 
     @Test
@@ -79,6 +101,64 @@ class SettingsRepositoryPreferencesTest {
         assertEquals("WEEK", repository.chartPeriod.first())
         repository.setChartEntity("INVALIDO")
         assertEquals("ARTISTS", repository.chartEntity.first())
+    }
+
+    @Test
+    fun metadataSourcesPersistOrderAndEnabledState() = runTest {
+        repository.setMetadataFallbackEnabled(true)
+        repository.setMetadataSourceOrder(listOf("DEEZER", "SPOTIFY"))
+        repository.setMetadataDisabledSources(setOf("LASTFM", "NOPE"))
+
+        assertEquals(
+            listOf("MALOJA", "DEEZER", "SPOTIFY", "MUSICBRAINZ", "LASTFM"),
+            repository.metadataSourceOrder.first(),
+        )
+        assertEquals(setOf("LASTFM"), repository.metadataDisabledSources.first())
+        val preferences = repository.uiPreferences.first()
+        assertEquals(
+            listOf("MALOJA", "DEEZER", "SPOTIFY", "MUSICBRAINZ", "LASTFM"),
+            preferences.metadataSourceOrder,
+        )
+        assertEquals(setOf("LASTFM"), preferences.metadataDisabledSources)
+        assertEquals(
+            true to listOf("DEEZER", "SPOTIFY", "MUSICBRAINZ"),
+            repository.currentMetadataFallbackSelection(),
+        )
+        assertEquals(true, repository.currentMetadataMalojaEnabled())
+        assertEquals(true, repository.currentMetadataMalojaFirst())
+
+        repository.setMetadataSourceOrder(listOf("DEEZER", "MALOJA", "SPOTIFY"))
+        assertEquals(
+            listOf("DEEZER", "MALOJA", "SPOTIFY", "MUSICBRAINZ", "LASTFM"),
+            repository.metadataSourceOrder.first(),
+        )
+        assertEquals(false, repository.currentMetadataMalojaFirst())
+
+        repository.setMetadataDisabledSources(setOf("MALOJA"))
+        assertEquals(false, repository.currentMetadataMalojaEnabled())
+
+        repository.setMetadataSourceOrder(MetadataSourceNames)
+        repository.setMetadataDisabledSources(emptySet())
+        repository.setMetadataFallbackEnabled(false)
+    }
+
+    @Test
+    fun legacySingleMetadataProviderMigratesToOrderedSources() {
+        assertEquals(
+            listOf("MALOJA", "LASTFM", "SPOTIFY", "MUSICBRAINZ", "DEEZER"),
+            parseMetadataSourceOrder(null, "LASTFM"),
+        )
+        assertEquals(MetadataSourceNames, parseMetadataSourceOrder(null, null))
+        assertEquals(
+            listOf("MALOJA", "DEEZER", "MUSICBRAINZ", "SPOTIFY", "LASTFM"),
+            parseMetadataSourceOrder("DEEZER, MUSICBRAINZ, DEEZER", null),
+        )
+        assertEquals(
+            setOf("SPOTIFY"),
+            parseMetadataDisabledSources(null, "LASTFM,DEEZER,MUSICBRAINZ", null),
+        )
+        assertEquals(emptySet<String>(), parseMetadataDisabledSources(null, null, null))
+        assertEquals(emptySet<String>(), parseMetadataDisabledSources("", "LASTFM", null))
     }
 
     @Test

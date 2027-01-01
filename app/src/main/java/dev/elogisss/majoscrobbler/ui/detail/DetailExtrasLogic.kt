@@ -3,9 +3,11 @@ package dev.elogisss.majoscrobbler.ui.detail
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.maloja.PerformancePoint
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
+import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
 import dev.elogisss.majoscrobbler.ui.insights.InsightsRow
 import dev.elogisss.majoscrobbler.ui.insights.performanceRows
 import dev.elogisss.majoscrobbler.viewer.ChartEntity
+import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import dev.elogisss.majoscrobbler.viewer.ChartQuery
 import dev.elogisss.majoscrobbler.viewer.ChartsFilterRequest
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
@@ -27,6 +29,21 @@ enum class DetailInsightsPeriod(
     WEEK(ReportStep.WEEKLY, R.string.detail_period_week),
     MONTH(ReportStep.MONTHLY, R.string.detail_period_month),
     YEAR(ReportStep.YEARLY, R.string.detail_period_year),
+}
+
+/** Equivalencia con el selector compacto de Pulse de Inicio. */
+fun DetailInsightsPeriod.toHomePulsePeriod(): HomePulsePeriod = when (this) {
+    DetailInsightsPeriod.DAY -> HomePulsePeriod.DAY
+    DetailInsightsPeriod.WEEK -> HomePulsePeriod.WEEK
+    DetailInsightsPeriod.MONTH -> HomePulsePeriod.MONTH
+    DetailInsightsPeriod.YEAR -> HomePulsePeriod.YEAR
+}
+
+fun HomePulsePeriod.toDetailInsightsPeriod(): DetailInsightsPeriod = when (this) {
+    HomePulsePeriod.DAY -> DetailInsightsPeriod.DAY
+    HomePulsePeriod.WEEK -> DetailInsightsPeriod.WEEK
+    HomePulsePeriod.MONTH -> DetailInsightsPeriod.MONTH
+    HomePulsePeriod.YEAR -> DetailInsightsPeriod.YEAR
 }
 
 /** Consultas tipadas de todas las secciones extra de una ficha. */
@@ -96,11 +113,23 @@ fun performanceWidgetRows(points: List<PerformancePoint>): List<InsightsRow> =
 
 /** Petición de Charts filtrado para la lista completa de álbumes de un artista. */
 fun detailAlbumsChartsRequest(filter: EntityFilter): ChartsFilterRequest =
-    ChartsFilterRequest(entity = ChartEntity.ALBUMS, filter = filter)
+    ChartsFilterRequest(
+        entity = ChartEntity.ALBUMS,
+        filter = filter,
+        period = ChartPeriod.ALL,
+    )
 
 /** Petición de Charts filtrado para la lista completa de Top Tracks de artista o álbum. */
 fun detailTopTracksChartsRequest(filter: EntityFilter): ChartsFilterRequest =
-    ChartsFilterRequest(entity = ChartEntity.TRACKS, filter = filter)
+    ChartsFilterRequest(
+        entity = ChartEntity.TRACKS,
+        filter = filter,
+        period = ChartPeriod.ALL,
+    )
+
+/** Petición de Charts de posición/top de una ficha: siempre todo el tiempo. */
+fun detailChartsRequest(entity: ChartEntity): ChartsFilterRequest =
+    ChartsFilterRequest(entity = entity, period = ChartPeriod.ALL)
 
 /**
  * Petición de Historial filtrado para las cifras y scrobbles recientes de una ficha.

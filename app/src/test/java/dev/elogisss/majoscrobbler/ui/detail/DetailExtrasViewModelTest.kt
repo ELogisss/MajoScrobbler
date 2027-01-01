@@ -5,10 +5,19 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.elogisss.majoscrobbler.data.MajoScrobblerDatabase
+import dev.elogisss.majoscrobbler.maloja.AdminActionResponse
 import dev.elogisss.majoscrobbler.maloja.AdminSession
+import dev.elogisss.majoscrobbler.maloja.Album
+import dev.elogisss.majoscrobbler.maloja.AlbumInfo
 import dev.elogisss.majoscrobbler.maloja.ChartsAlbumsResponse
+import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
+import dev.elogisss.majoscrobbler.maloja.Scrobble
+import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
+import dev.elogisss.majoscrobbler.maloja.SearchResponse
+import dev.elogisss.majoscrobbler.maloja.Track
+import dev.elogisss.majoscrobbler.maloja.TrackInfo
 import dev.elogisss.majoscrobbler.security.AdminEntityService
 import dev.elogisss.majoscrobbler.security.AdminSessionManager
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
@@ -23,7 +32,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -157,6 +168,118 @@ class DetailExtrasViewModelTest {
     }
 
     @Test
+    fun trackDetailFallsBackToAlbumCoverWhenTrackImageIsMissing() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        gateway.trackInfoResult = MalojaResult.Success(
+            TrackInfo(
+                id = 3L,
+                track = Track(
+                    artists = listOf("Michael Jackson"),
+                    title = "Chicago",
+                    album = Album(
+                        artists = emptyList(),
+                        albumtitle = "XSCAPE",
+                    ),
+                ),
+            ),
+        )
+        gateway.albumInfoResult = MalojaResult.Success(
+            AlbumInfo(
+                id = 2L,
+                album = Album(artists = listOf("Michael Jackson"), albumtitle = "XSCAPE"),
+            ),
+        )
+        gateway.imageResolver = { type, id ->
+            when (type) {
+                ImageType.TRACK -> ImageResolution.Placeholder
+                ImageType.ALBUM -> ImageResolution.Url(
+                    url = "$TEST_SERVER/cacheimages/album-$id",
+                    fromCache = false,
+                )
+                ImageType.ARTIST -> ImageResolution.Placeholder
+            }
+        }
+        val viewModel = TrackDetailViewModel(
+            application = application,
+            savedStateHandle = SavedStateHandle(
+                mapOf("artists" to "Michael Jackson", "title" to "Chicago"),
+            ),
+            repository = repository,
+            imageRepository = imageRepository,
+            entityAdmin = admin,
+            extrasRepository = extras,
+            today = { fixedToday },
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            DetailImageState.Url("$TEST_SERVER/cacheimages/album-2"),
+            viewModel.uiState.value.image,
+        )
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        val refreshed = viewModel.uiState.value.image
+        assertTrue(refreshed is DetailImageState.Url)
+        assertEquals("$TEST_SERVER/cacheimages/album-2", (refreshed as DetailImageState.Url).url)
+    }
+
+    @Test
+    fun albumDetailFallsBackToMetadataWhenMalojaHasNoCover() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        gateway.albumInfoResult = MalojaResult.Success(
+            AlbumInfo(
+                id = 2L,
+                album = Album(artists = listOf("Michael Jackson"), albumtitle = "XSCAPE"),
+            ),
+        )
+        gateway.imageResolver = { _, _ -> ImageResolution.Placeholder }
+        var metadataCalls = 0
+        val metadata = object : dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository {
+            override suspend fun resolveAlbumImage(
+                artists: List<String>,
+                albumTitle: String,
+                forceRefresh: Boolean,
+            ): ImageResolution.Url? {
+                metadataCalls += 1
+                return ImageResolution.Url(
+                    url = "https://coverartarchive.org/release/demo/front",
+                    fromCache = false,
+                    external = true,
+                )
+            }
+        }
+        val viewModel = AlbumDetailViewModel(
+            application = application,
+            savedStateHandle = SavedStateHandle(
+                mapOf("albumArtists" to "Michael Jackson", "albumTitle" to "XSCAPE"),
+            ),
+            repository = repository,
+            imageRepository = imageRepository,
+            entityAdmin = admin,
+            extrasRepository = extras,
+            metadataFallback = metadata,
+            today = { fixedToday },
+        )
+        advanceUntilIdle()
+
+        val image = viewModel.uiState.value.image
+        assertTrue(image is DetailImageState.Url)
+        assertEquals(
+            "https://coverartarchive.org/release/demo/front",
+            (image as DetailImageState.Url).url,
+        )
+        assertEquals(1, metadataCalls)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.image is DetailImageState.Url)
+        assertEquals(2, metadataCalls)
+    }
+
+    @Test
     fun periodChangeReloadsOnlyInsightsAndIgnoresStaleResponse() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val staleGate = CompletableDeferred<Unit>()
@@ -267,6 +390,248 @@ class DetailExtrasViewModelTest {
         viewModel.retryTrackImage(9L)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.extras.topTrackImages[9L] is ImageResolution.Url)
+    }
+
+    @Test
+    fun recentScrobblesResolveAlbumImageUsingAlbumIdentity() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val track = Track(
+            artists = listOf("Sigur Rós"),
+            title = "Canción",
+            album = Album(artists = listOf("Sigur Rós"), albumtitle = "Álbum"),
+        )
+        extras.scrobblesHandler = {
+            ViewerResult.Success(ScrobblesResponse(list = listOf(Scrobble(time = 1L, track = track))))
+        }
+        gateway.failFirstImage = false
+        val viewModel = artistViewModel()
+
+        advanceUntilIdle()
+
+        val images = viewModel.uiState.value.extras.recentImages
+        assertEquals(
+            ImageResolution.Url("https://maloja.ejemplo.com/cacheimages/album-2", false),
+            images[track],
+        )
+        assertEquals(listOf("Sigur Rós" to "Álbum"), extras.albumDetailQueries)
+        assertTrue(extras.trackDetailQueries.isEmpty())
+    }
+
+    @Test
+    fun recentScrobblesFallBackToTrackImageWithoutAlbum() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val track = Track(artists = listOf("Sigur Rós"), title = "Sin álbum")
+        extras.scrobblesHandler = {
+            ViewerResult.Success(ScrobblesResponse(list = listOf(Scrobble(time = 1L, track = track))))
+        }
+        gateway.failFirstImage = false
+        val viewModel = artistViewModel()
+
+        advanceUntilIdle()
+
+        val images = viewModel.uiState.value.extras.recentImages
+        assertEquals(
+            ImageResolution.Url("https://maloja.ejemplo.com/cacheimages/track-3", false),
+            images[track],
+        )
+        assertTrue(extras.albumDetailQueries.isEmpty())
+        assertEquals(listOf(listOf("Sigur Rós") to "Sin álbum"), extras.trackDetailQueries)
+    }
+
+    @Test
+    fun trackDetailResolvesRelatedArtistAndAlbumImages() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        gateway.albumInfoResult = MalojaResult.Success(
+            AlbumInfo(
+                id = 2L,
+                album = Album(artists = listOf("Sigur Rós"), albumtitle = "Álbum"),
+            ),
+        )
+        gateway.trackInfoResult = MalojaResult.Success(
+            TrackInfo(
+                id = 3L,
+                track = Track(
+                    artists = listOf("Sigur Rós"),
+                    title = "Canción",
+                    album = Album(artists = listOf("Sigur Rós"), albumtitle = "Álbum"),
+                ),
+            ),
+        )
+        gateway.failFirstImage = false
+        val viewModel = TrackDetailViewModel(
+            application = application,
+            savedStateHandle = SavedStateHandle(
+                mapOf("artists" to "Sigur Rós", "title" to "Canción"),
+            ),
+            repository = repository,
+            imageRepository = imageRepository,
+            entityAdmin = admin,
+            extrasRepository = extras,
+            today = { fixedToday },
+        )
+        advanceUntilIdle()
+
+        val extrasState = viewModel.uiState.value.extras
+        assertTrue(extrasState.relatedArtistImages["Sigur Rós"] is ImageResolution.Url)
+        assertTrue(extrasState.relatedAlbumImage is ImageResolution.Url)
+        assertEquals(listOf("Sigur Rós"), extras.artistDetailQueries)
+    }
+
+    @Test
+    fun recentScrobblesFallBackToMetadataCoverWhenMalojaHasNone() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val track = Track(
+            artists = listOf("Sigur Rós"),
+            title = "Canción",
+            album = Album(artists = listOf("Sigur Rós"), albumtitle = "Álbum"),
+        )
+        extras.scrobblesHandler = {
+            ViewerResult.Success(ScrobblesResponse(list = listOf(Scrobble(time = 1L, track = track))))
+        }
+        gateway.imageResolver = { _, _ -> ImageResolution.Placeholder }
+        val metadata = object : dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository {
+            override suspend fun resolveAlbumImage(
+                artists: List<String>,
+                albumTitle: String,
+                forceRefresh: Boolean,
+            ): ImageResolution.Url = ImageResolution.Url(
+                "https://coverartarchive.org/release/demo/front",
+                fromCache = false,
+                external = true,
+            )
+        }
+        val viewModel = ArtistDetailViewModel(
+            application = application,
+            savedStateHandle = SavedStateHandle(mapOf("artist" to "Sigur Rós")),
+            repository = repository,
+            imageRepository = imageRepository,
+            entityAdmin = admin,
+            extrasRepository = extras,
+            metadataFallback = metadata,
+            today = { fixedToday },
+        )
+        advanceUntilIdle()
+
+        val image = viewModel.uiState.value.extras.recentImages[track]
+        assertTrue(image is ImageResolution.Url)
+        assertEquals(
+            "https://coverartarchive.org/release/demo/front",
+            (image as ImageResolution.Url).url,
+        )
+    }
+
+    @Test
+    fun artistAdminSearchesAssociatesAndUploadsImage() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val adminCalls = mutableListOf<String>()
+        val adminGateway = object : dev.elogisss.majoscrobbler.security.AdminGateway {
+            override suspend fun deleteScrobble(
+                sessionToken: String,
+                timestamp: Long,
+            ): MalojaResult<AdminActionResponse> = MalojaResult.Success(AdminActionResponse("success"))
+
+            override suspend fun associateAlbumsToArtist(
+                sessionToken: String,
+                targetId: Long,
+                sourceIds: List<Long>,
+                remove: Boolean,
+            ): MalojaResult<AdminActionResponse> {
+                adminCalls += "album:$sessionToken:$targetId:${sourceIds.joinToString(",")}:$remove"
+                return MalojaResult.Success(AdminActionResponse("success"))
+            }
+
+            override suspend fun associateTracksToArtist(
+                sessionToken: String,
+                targetId: Long,
+                sourceIds: List<Long>,
+                remove: Boolean,
+            ): MalojaResult<AdminActionResponse> {
+                adminCalls += "track:$sessionToken:$targetId:${sourceIds.joinToString(",")}:$remove"
+                return MalojaResult.Success(AdminActionResponse("success"))
+            }
+
+            override suspend fun addArtistImage(
+                sessionToken: String,
+                artist: String,
+                b64: String,
+            ): MalojaResult<AdminActionResponse> {
+                adminCalls += "image:$sessionToken:$artist:$b64"
+                return MalojaResult.Success(AdminActionResponse("success"))
+            }
+        }
+        val adminSession = AdminSessionManager(
+            loadPassword = { null },
+            savePassword = {},
+            clearPassword = {},
+            login = { MalojaResult.Success(AdminSession(token = "token-1")) },
+        )
+        runBlocking {
+            adminSession.login("secreta", remember = false)
+        }
+        val adminService = AdminEntityService(
+            sessionManager = adminSession,
+            gatewayProvider = { adminGateway },
+        )
+        gateway.searchResult = MalojaResult.Success(
+            SearchResponse(
+                albums = listOf(
+                    dev.elogisss.majoscrobbler.maloja.SearchAlbum(
+                        album = Album(artists = listOf("Sigur Rós"), albumtitle = "Álbum"),
+                    ),
+                ),
+                tracks = listOf(
+                    dev.elogisss.majoscrobbler.maloja.SearchTrack(
+                        track = Track(artists = listOf("Sigur Rós"), title = "Canción"),
+                    ),
+                ),
+            ),
+        )
+        gateway.failFirstImage = false
+        val viewModel = ArtistDetailViewModel(
+            application = application,
+            savedStateHandle = SavedStateHandle(mapOf("artist" to "Sigur Rós")),
+            repository = repository,
+            imageRepository = imageRepository,
+            entityAdmin = adminService,
+            extrasRepository = extras,
+            today = { fixedToday },
+            cacheInvalidator = {},
+            invalidateArtistImage = {},
+        )
+        advanceUntilIdle()
+
+        viewModel.onAssociationQueryChange(ArtistAssociationKind.ALBUM, "Álbum")
+        advanceTimeBy(350)
+        advanceUntilIdle()
+        val albumCandidate = viewModel.uiState.value.adminAssocSearch.results.single()
+        assertEquals("Álbum", albumCandidate.title)
+
+        viewModel.associateAlbum(albumCandidate, remove = false)
+        advanceUntilIdle()
+        assertEquals(EntityAdminMessage.AlbumAssociated, viewModel.uiState.value.adminMessage)
+
+        viewModel.onAssociationQueryChange(ArtistAssociationKind.TRACK, "Canción")
+        advanceTimeBy(350)
+        advanceUntilIdle()
+        val trackCandidate = viewModel.uiState.value.adminAssocSearch.results.single()
+        assertEquals("Canción", trackCandidate.title)
+
+        viewModel.associateTrack(trackCandidate, remove = true)
+        advanceUntilIdle()
+        assertEquals(EntityAdminMessage.TrackDissociated, viewModel.uiState.value.adminMessage)
+
+        viewModel.uploadArtistImage(byteArrayOf(1, 2, 3), "image/png")
+        advanceUntilIdle()
+        assertEquals(EntityAdminMessage.ImageUploaded, viewModel.uiState.value.adminMessage)
+
+        assertEquals(
+            listOf(
+                "album:token-1:1:2:false",
+                "track:token-1:1:3:true",
+                "image:token-1:Sigur Rós:data:image/png;base64,AQID",
+            ),
+            adminCalls,
+        )
     }
 
     @Test

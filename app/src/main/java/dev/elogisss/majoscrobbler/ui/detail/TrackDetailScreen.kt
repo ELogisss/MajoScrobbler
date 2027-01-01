@@ -1,10 +1,10 @@
 package dev.elogisss.majoscrobbler.ui.detail
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -13,17 +13,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -34,12 +36,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.AppSnackbarEffect
+import dev.elogisss.majoscrobbler.ui.components.AppSnackbarHost
+import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
+import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 import dev.elogisss.majoscrobbler.ui.insights.InsightsKind
 import dev.elogisss.majoscrobbler.ui.viewer.OfflineBanner
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
@@ -71,7 +78,6 @@ fun TrackDetailScreen(
     onBack: () -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenAlbum: (List<String>, String) -> Unit,
-    onOpenCharts: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
     onOpenTrack: (List<String>, String) -> Unit = { _, _ -> },
     onOpenChartsFiltered: (ChartsFilterRequest) -> Unit = {},
@@ -83,9 +89,21 @@ fun TrackDetailScreen(
     val section = state.section
     val data = section.data
     val bottomInset = LocalBottomBarInset.current
-    val avatarShape = MaterialShapes.Cookie4Sided.toShape()
-    val albumBadgeShape = badgeShapeFor(2)
+    val coverShape = MaterialShapes.Cookie9Sided.toShape()
     val emptyValue = stringResource(R.string.detail_position_none)
+    val refreshController = rememberUserRefreshController(isRefreshing = section.loading)
+    val startRefresh: (Boolean) -> Unit = { pull ->
+        refreshController.start(pull)
+        viewModel.refresh()
+    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val adminMessage = state.adminMessage
+    val adminMessageText = if (adminMessage == null) null else adminMessage.toText()
+    AppSnackbarEffect(
+        message = adminMessageText,
+        hostState = snackbarHostState,
+        onShown = viewModel::clearAdminMessage,
+    )
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
     }
@@ -94,7 +112,13 @@ fun TrackDetailScreen(
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
+        Box(modifier = Modifier.fillMaxSize()) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
+        PathPullToRefreshBox(
+            isRefreshing = section.loading && refreshController.fromPull,
+            onRefresh = { startRefresh(true) },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -110,16 +134,16 @@ fun TrackDetailScreen(
             DetailHeader(
                 title = stringResource(R.string.detail_track_title),
                 onBack = onBack,
-                onRefresh = viewModel::refresh,
-                refreshing = section.loading && section.data != null,
+                onRefresh = { startRefresh(false) },
+                refreshing = section.loading && refreshController.headerRefreshing,
                 refreshEnabled = !section.loading,
             )
 
             if (section.offline) {
-                OfflineBanner(onRetry = viewModel::refresh)
+                OfflineBanner(onRetry = { startRefresh(false) })
             } else if (data != null && section.error != null) {
                 OfflineBanner(
-                    onRetry = viewModel::refresh,
+                    onRetry = { startRefresh(false) },
                     notice = stringResource(R.string.state_error_cached_notice),
                 )
             }
@@ -130,7 +154,7 @@ fun TrackDetailScreen(
                 section.error != null && data == null -> TonalCard {
                     ViewerErrorState(
                         error = section.error ?: ViewerError.Network,
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
                         onOpenSettings = onOpenSettings,
                     )
                 }
@@ -160,16 +184,11 @@ fun TrackDetailScreen(
                     )
                     if (data.track.artists.isNotEmpty()) {
                         SectionLabel(stringResource(R.string.detail_track_artists))
-                        ListGroup(
-                            entries = data.track.artists.mapIndexed { index, artist ->
-                                ListGroupEntry(
-                                    icon = Icons.Filled.Person,
-                                    title = artist,
-                                    onClick = { onOpenArtist(artist) },
-                                    badgeShape = avatarShape,
-                                    tone = badgeToneFor(index),
-                                )
-                            },
+                        ArtistLinksSection(
+                            artists = data.track.artists,
+                            images = state.extras.relatedArtistImages,
+                            onOpenArtist = onOpenArtist,
+                            onRetryImage = viewModel::retryRelatedArtistImage,
                         )
                     }
                     data.track.album?.takeIf { it.albumtitle.isNotBlank() }?.let { album ->
@@ -177,12 +196,30 @@ fun TrackDetailScreen(
                         ListGroup(
                             entries = listOf(
                                 ListGroupEntry(
-                                    icon = Icons.Filled.Star,
+                                    icon = null,
                                     title = album.albumtitle,
                                     summary = stringResource(R.string.detail_open_album),
                                     onClick = { onOpenAlbum(album.artists, album.albumtitle) },
-                                    badgeShape = albumBadgeShape,
+                                    badgeShape = coverShape,
                                     tone = badgeToneFor(2),
+                                    leading = {
+                                        EntityImageBadge(
+                                            resolution = state.extras.relatedAlbumImage,
+                                            hasImageId = true,
+                                            contentDescription = album.albumtitle,
+                                            shape = coverShape,
+                                            modifier = Modifier.size(48.dp),
+                                            placeholder = {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Star,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.size(24.dp),
+                                                )
+                                            },
+                                            onRetry = viewModel::retryRelatedAlbumImage,
+                                        )
+                                    },
                                 ),
                             ),
                         )
@@ -196,7 +233,7 @@ fun TrackDetailScreen(
                             onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
                         onPositionClick = {
-                            onOpenChartsFiltered(ChartsFilterRequest(entity = ChartEntity.TRACKS))
+                            onOpenChartsFiltered(detailChartsRequest(ChartEntity.TRACKS))
                         },
                         onTopWeeksClick = {
                             onOpenInsights(InsightsKind.PERFORMANCE, filter, ReportStep.WEEKLY)
@@ -221,29 +258,22 @@ fun TrackDetailScreen(
                                 state.extras.insightsPeriod.step,
                             )
                         },
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
+                        onOpenPulseRange = { range ->
+                            onOpenHistoryFiltered(
+                                HistoryFilterRequest(range = range, filter = filter),
+                            )
+                        },
                     )
                     RecentScrobblesSection(
                         section = state.extras.lastScrobbles,
+                        images = state.extras.recentImages,
                         onOpenTrack = onOpenTrack,
                         onOpenHistory = {
                             onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
-                        onRetry = viewModel::refresh,
+                        onRetry = { startRefresh(false) },
                     )
-                    Button(
-                        onClick = onOpenCharts,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(ButtonDefaults.LargeContainerHeight),
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.LargeContainerHeight),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.detail_view_charts),
-                            style = ButtonDefaults.textStyleFor(ButtonDefaults.LargeContainerHeight),
-                        )
-                    }
                     EntityAdminControls(
                         currentName = data.track.title,
                         renameLabel = stringResource(R.string.detail_admin_rename_label),
@@ -260,7 +290,6 @@ fun TrackDetailScreen(
                         ),
                         adminAvailable = state.adminAvailable,
                         busy = state.adminBusy,
-                        message = state.adminMessage,
                         onRename = viewModel::renameEntity,
                         onMerge = { values ->
                             viewModel.mergeEntity(
@@ -270,7 +299,6 @@ fun TrackDetailScreen(
                                 targetTitle = values.getOrElse(1) { "" },
                             )
                         },
-                        onDismissMessage = viewModel::clearAdminMessage,
                         onOpenSettings = onOpenSettings,
                     )
                 }
@@ -278,6 +306,12 @@ fun TrackDetailScreen(
                 section.loading -> TonalCard { ViewerLoading() }
             }
         }
-    
-        }}
+        }
+        }
+        AppSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+        }
+        }
 }

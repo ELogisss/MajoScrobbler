@@ -12,9 +12,10 @@ import dev.elogisss.majoscrobbler.ui.viewer.withResult
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerResult
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -56,18 +57,17 @@ data class ManualScrobbleUiState(
 
 internal const val MANUAL_SEARCH_MAX = 5
 
-private val customTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-
 internal suspend fun searchManualTracks(
     repository: ViewerRepository,
     query: String,
 ): ViewerResult<SearchResponse> = repository.search(query = query, max = MANUAL_SEARCH_MAX)
 
-private fun formatCustomTime(dateTime: LocalDateTime): String = customTimeFormatter.format(dateTime)
+private fun formatCustomTime(dateTime: LocalDateTime): String =
+    formatManualDateTime(dateTime)
 
 private fun formatEpochTime(epochSeconds: Long): String = runCatching {
-    customTimeFormatter.format(
-        Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()),
+    formatManualDateTime(
+        Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()).toLocalDateTime(),
     )
 }.getOrDefault("")
 
@@ -196,6 +196,26 @@ class ManualScrobbleViewModel internal constructor(
 
     fun onCustomDateTimeChange(value: String) {
         _uiState.update { it.copy(customDateTime = value) }
+    }
+
+    fun setCustomDate(date: LocalDate) {
+        _uiState.update { state ->
+            val current = parseManualDateTime(state.customDateTime)
+            val time = current?.toLocalTime() ?: LocalTime.now()
+            state.copy(customDateTime = formatCustomTime(LocalDateTime.of(date, time)))
+        }
+    }
+
+    fun setCustomTime(time: LocalTime) {
+        _uiState.update { state ->
+            val current = parseManualDateTime(state.customDateTime)
+            val date = current?.toLocalDate() ?: LocalDate.now()
+            state.copy(customDateTime = formatCustomTime(LocalDateTime.of(date, time)))
+        }
+    }
+
+    fun clearMessage() {
+        _uiState.update { it.copy(message = null) }
     }
 
     fun setUseTrackArtistsFallback(value: Boolean) {

@@ -106,6 +106,10 @@ class RulesViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(editor = null) }
     }
 
+    fun clearSavedNotice() {
+        _uiState.update { it.copy(savedNotice = false) }
+    }
+
     fun onDraftChange(draft: RuleDraft) {
         _uiState.update { state ->
             val editor = state.editor ?: return@update state

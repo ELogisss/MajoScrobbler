@@ -1,14 +1,32 @@
 package dev.elogisss.majoscrobbler.appearance
 
-/** Modo de color: dinámico del sistema (Android 12+) o esquema propio. */
+/** Modo de color: dinámico del sistema, esquema propio o color personalizado. */
 enum class ColorMode(val yamlName: String) {
     DYNAMIC("dynamic"),
-    OWN("own");
+    OWN("own"),
+    CUSTOM("custom");
 
     companion object {
         fun fromYaml(value: String?): ColorMode? =
             entries.firstOrNull { it.yamlName.equals(value, ignoreCase = true) }
     }
+}
+
+/** Color base por defecto para el modo personalizado (teal de marca). */
+const val DEFAULT_CUSTOM_COLOR_ARGB: Int = 0xFF1C6A64.toInt()
+
+/** Modo de color efectivo según la API: en Android 8-11 DYNAMIC se muestra como OWN. */
+fun effectiveColorMode(colorMode: ColorMode, sdkInt: Int): ColorMode =
+    if (colorMode == ColorMode.DYNAMIC && !customSystemColorsAvailable(sdkInt)) {
+        ColorMode.OWN
+    } else {
+        colorMode
+    }
+
+/** Asegura un color personalizado opaco y válido. */
+fun sanitizeCustomColorArgb(value: Int): Int {
+    val opaque = value or 0xFF000000.toInt()
+    return if (opaque == 0xFF000000.toInt()) DEFAULT_CUSTOM_COLOR_ARGB else opaque
 }
 
 /** Tema claro, oscuro o siguiendo al sistema. */
@@ -254,6 +272,14 @@ fun sanitizeAmbientFps(value: Int): Int =
 /** Opciones de apariencia que alimentan `MaterialExpressiveTheme`. */
 data class AppearanceOptions(
     val colorMode: ColorMode = ColorMode.DYNAMIC,
+    val customColorArgb: Int = DEFAULT_CUSTOM_COLOR_ARGB,
+    val customPaletteStyle: CustomPaletteStyle = CustomPaletteStyle.TONAL_SPOT,
+    val customContrast: CustomContrast = CustomContrast.MEDIUM,
+    val savedCustomColorArgb: Int = DEFAULT_CUSTOM_COLOR_ARGB,
+    val savedCustomPaletteStyle: CustomPaletteStyle = CustomPaletteStyle.TONAL_SPOT,
+    val savedCustomContrast: CustomContrast = CustomContrast.MEDIUM,
+    val selectedPaletteSeed: Int? = null,
+    val randomPreview: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val shapeIntensity: ShapeIntensity = ShapeIntensity.BALANCED,
     val densityScale: Float = DEFAULT_DENSITY_SCALE,

@@ -21,4 +21,15 @@ class OptionGroupTest {
         // Número impar de elementos busca divisores para no dejar una fila huérfana.
         assertEquals(3, optionGroupColumns(3, 90f, available, spacing))
     }
+
+    @Test
+    fun historyFivePeriodsFitInOneRowCompactAt360WithLargeFont() {
+        // 360dp - 2*24dp de pantalla - 2*16dp de TonalCard = 280dp; labelSmall compact a 130%.
+        assertEquals(5, optionGroupColumns(5, 50f, 280f, 2f))
+    }
+
+    @Test
+    fun detailInsightsFourPeriodsFitInOneRowCompactAt360WithLargeFont() {
+        assertEquals(4, optionGroupColumns(4, 58f, 280f, 2f))
+    }
 }

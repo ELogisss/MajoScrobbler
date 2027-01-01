@@ -2,9 +2,12 @@ package dev.elogisss.majoscrobbler.ui.insights
 
 import dev.elogisss.majoscrobbler.maloja.PerformancePoint
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
+import dev.elogisss.majoscrobbler.maloja.RangeInfo
+import dev.elogisss.majoscrobbler.ui.home.formatPulseRangeLabel
 import dev.elogisss.majoscrobbler.viewer.ChartPeriod
 import dev.elogisss.majoscrobbler.viewer.ReportMode
 import dev.elogisss.majoscrobbler.viewer.ReportStep
+import java.util.Locale
 
 /** Pantalla de Insights: serie de scrobbles (Pulse) o ranking por periodo (Performance). */
 enum class InsightsKind { PULSE, PERFORMANCE }
@@ -30,8 +33,17 @@ data class InsightsParams(
     val separate: Boolean = false,
 )
 
+/** Etiqueta del rango del informe en el idioma de la app (sin «until» en inglés). */
+internal fun formatInsightsRangeLabel(
+    range: RangeInfo,
+    locale: Locale = Locale.forLanguageTag("es"),
+): String = formatPulseRangeLabel(range, locale)
+
 /** Convierte los puntos de `/pulse` en filas proporcionales al máximo de scrobbles. */
-fun pulseRows(points: List<PulsePoint>): List<InsightsRow> {
+fun pulseRows(
+    points: List<PulsePoint>,
+    locale: Locale = Locale.forLanguageTag("es"),
+): List<InsightsRow> {
     val maxScrobbles = points.maxOfOrNull { it.scrobbles } ?: 0
     return points.map { point ->
         val fraction = if (maxScrobbles > 0) {
@@ -40,7 +52,7 @@ fun pulseRows(points: List<PulsePoint>): List<InsightsRow> {
             0f
         }
         InsightsRow(
-            label = point.range.description,
+            label = formatInsightsRangeLabel(point.range, locale),
             count = point.scrobbles,
             barFraction = fraction,
         )
@@ -48,7 +60,10 @@ fun pulseRows(points: List<PulsePoint>): List<InsightsRow> {
 }
 
 /** Convierte los puntos de `/performance` en filas con la fórmula y tiers de Maloja web. */
-fun performanceRows(points: List<PerformancePoint>): List<InsightsRow> {
+fun performanceRows(
+    points: List<PerformancePoint>,
+    locale: Locale = Locale.forLanguageTag("es"),
+): List<InsightsRow> {
     val maxRank = points.mapNotNull { it.rank }.maxOrNull()
     val minRank = maxRank?.let { maxOf(it + 20, 80) } ?: 80
     return points.map { point ->
@@ -65,7 +80,7 @@ fun performanceRows(points: List<PerformancePoint>): List<InsightsRow> {
             else -> RankTier.OTHER
         }
         InsightsRow(
-            label = point.range.description,
+            label = formatInsightsRangeLabel(point.range, locale),
             count = 0,
             rank = rank,
             barFraction = fraction,

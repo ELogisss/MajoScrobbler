@@ -1,8 +1,9 @@
 package dev.elogisss.majoscrobbler.ui.theme
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.database.ContentObserver
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -18,12 +19,11 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,8 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
-import dev.elogisss.majoscrobbler.appearance.ColorMode
 import dev.elogisss.majoscrobbler.appearance.DEFAULT_SPRING_INTENSITY
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
@@ -96,15 +96,16 @@ fun MajoScrobblerTheme(
         ThemeMode.DARK -> true
         ThemeMode.SYSTEM -> systemDark
     }
-
-    val colorScheme = when {
-        options.colorMode == ColorMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val view = LocalView.current
+    SideEffect {
+        val window = view.context.findActivity()?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !darkTheme
+            isAppearanceLightNavigationBars = !darkTheme
         }
-
-        darkTheme -> brandDarkColorScheme()
-        else -> brandLightColorScheme()
     }
+
+    val colorScheme = rememberResolvedColorScheme(options, darkTheme)
 
     val shapes = remember(options.shapeIntensity) {
         expressiveShapes(options.shapeIntensity)
@@ -134,7 +135,6 @@ fun MajoScrobblerTheme(
         LocalDensity provides density,
         LocalMinimumInteractiveComponentSize provides minimumInteractiveSize,
     ) {
-        val view = LocalView.current
         val appHaptics = remember(options.hapticStrength, view) {
             AppHaptics(options.hapticStrength) { constant ->
                 view.performHapticFeedback(constant)
@@ -158,6 +158,12 @@ fun MajoScrobblerTheme(
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** Escala los radios del tema según la intensidad de formas elegida. */
@@ -185,6 +191,9 @@ private fun expressiveShapes(intensity: ShapeIntensity): Shapes {
  * color dinámico). Generados con el algoritmo tonal de Material (TonalSpot, contraste estándar)
  * para mantener los contrastes de M3. Los HEX de marca viven solo aquí y en `brand_colors.xml`.
  */
+internal fun brandColorScheme(isDark: Boolean): ColorScheme =
+    if (isDark) brandDarkColorScheme() else brandLightColorScheme()
+
 private fun brandLightColorScheme(): ColorScheme = lightColorScheme(
     primary = Color(0xFF1C6A64),
     onPrimary = Color(0xFFE1FFFB),
