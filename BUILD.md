@@ -186,3 +186,9 @@ git push origin v0.2.0
 
 GPL-3.0-or-later. Ver [`LICENSE`](LICENSE). Identidad visual y reglas de marca en
 [`branding/README.md`](branding/README.md).
+
+## App de prueba
+
+`./gradlew :app:assemblePreview` genera «MajoScrobbler Test» (`.prueba`), que se instala junto a la
+normal. El workflow `APK de prueba` la publica como artefacto en cada PR. No envía scrobbles y, desde
+Ajustes › Datos, puede copiar la configuración del perfil activo de la app normal.

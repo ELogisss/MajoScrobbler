@@ -60,6 +60,16 @@ android {
                 "proguard-rules.pro",
             )
         }
+        // App de prueba que convive con la normal (otro applicationId, datos propios).
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".prueba"
+            versionNameSuffix = "-prueba"
+            matchingFallbacks += "release"
+            if (!hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
+        }
     }
 
     compileOptions {
