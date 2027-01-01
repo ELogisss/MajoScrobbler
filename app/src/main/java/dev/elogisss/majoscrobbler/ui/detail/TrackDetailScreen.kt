@@ -66,10 +66,8 @@ import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
  *   y botón con ButtonDefaults.shapes().
  * - Movimiento: fade de imagen con defaultEffectsSpec, LoadingIndicator y barras onduladas
  *   animadas (quietas si el sistema quita animaciones).
- * - Componentes: PageHeader, SectionLabel, TonalCard, ListGroup/ListRow, InsightsPair con
- *   OptionToggleGroup, RecentScrobblesSection y estados del viewer.
- * - Énfasis: título displaySmall, cifras headlineLarge y widgets de 12 periodos con
- *   conteos/rankings teñidos por rol.
+ * - Componentes: PageHeader, SectionLabel, TonalCard, ListGroup/ListRow, bloque Pulse con PeriodDropdown integrado, RecentScrobblesSection y estados del viewer.
+ * - Énfasis: título displaySmall, cifras headlineLarge y widget Pulse de 12 periodos teñidos por rol.
  * - Ajustes: tokens del tema, fondo transparente, LocalBottomBarInset y caché/offline.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -239,21 +237,13 @@ fun TrackDetailScreen(
                             onOpenInsights(InsightsKind.PERFORMANCE, filter, ReportStep.WEEKLY)
                         },
                     )
-                    InsightsPair(
+                    DetailPulseSection(
                         pulseSection = state.extras.pulse,
-                        performanceSection = state.extras.performance,
                         period = state.extras.insightsPeriod,
                         onSelectPeriod = viewModel::selectInsightsPeriod,
                         onOpenPulse = {
                             onOpenInsights(
                                 InsightsKind.PULSE,
-                                filter,
-                                state.extras.insightsPeriod.step,
-                            )
-                        },
-                        onOpenPerformance = {
-                            onOpenInsights(
-                                InsightsKind.PERFORMANCE,
                                 filter,
                                 state.extras.insightsPeriod.step,
                             )

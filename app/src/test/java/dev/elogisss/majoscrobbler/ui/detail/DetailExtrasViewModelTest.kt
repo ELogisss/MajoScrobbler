@@ -9,6 +9,7 @@ import dev.elogisss.majoscrobbler.maloja.AdminActionResponse
 import dev.elogisss.majoscrobbler.maloja.AdminSession
 import dev.elogisss.majoscrobbler.maloja.Album
 import dev.elogisss.majoscrobbler.maloja.AlbumInfo
+import dev.elogisss.majoscrobbler.maloja.ChartAlbum
 import dev.elogisss.majoscrobbler.maloja.ChartsAlbumsResponse
 import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
@@ -330,6 +331,41 @@ class DetailExtrasViewModelTest {
             "Pulse fresh month",
             viewModel.uiState.value.extras.pulse.data?.list?.single()?.range?.description,
         )
+    }
+
+    @Test
+    fun artistAlbumsCollapseRepeatedTitleVariants() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        extras.albumsHandler = {
+            ViewerResult.Success(
+                ChartsAlbumsResponse(
+                    list = listOf(
+                        ChartAlbum(
+                            scrobbles = 20,
+                            album = Album(artists = listOf("Estelle"), albumtitle = "Shine"),
+                            albumId = 10L,
+                            rank = 1,
+                        ),
+                        ChartAlbum(
+                            scrobbles = 11,
+                            album = Album(
+                                artists = listOf("Kanye West", "Estelle"),
+                                albumtitle = "Shine",
+                            ),
+                            albumId = 11L,
+                            rank = 2,
+                        ),
+                    ),
+                ),
+            )
+        }
+        val viewModel = artistViewModel("Estelle")
+
+        advanceUntilIdle()
+
+        val albums = viewModel.uiState.value.extras.albums.data?.list.orEmpty()
+        assertEquals(1, albums.size)
+        assertEquals(10L, albums.single().albumId)
     }
 
     @Test

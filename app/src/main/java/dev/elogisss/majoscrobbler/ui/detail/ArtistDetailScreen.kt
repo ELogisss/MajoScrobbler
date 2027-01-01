@@ -64,7 +64,7 @@ import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
  * - Movimiento: fade de la imagen con defaultEffectsSpec, LoadingIndicator en carga y barras
  *   onduladas animadas (quietas si el sistema quita animaciones).
  * - Componentes: PageHeader, SectionLabel, TonalCard, ListGroup/ListRow, AlbumShowcaseRow,
- *   TopTracksRows, InsightsPair con OptionToggleGroup, RecentScrobblesSection y estados del viewer.
+ *   TopTracksRows, bloque Pulse con PeriodDropdown integrado, RecentScrobblesSection y estados del viewer.
  * - Énfasis: nombre en displaySmall y cifras en headlineLarge sobre tarjetas tonales; Insights
  *   enseña 12 periodos con conteos/rankings teñidos por rol.
  * - Ajustes: roles del tema, fondo transparente, LocalBottomBarInset y offline con caché.
@@ -248,21 +248,13 @@ fun ArtistDetailScreen(
                             primaryArtist = data.artist,
                         )
                     }
-                    InsightsPair(
+                    DetailPulseSection(
                         pulseSection = state.extras.pulse,
-                        performanceSection = state.extras.performance,
                         period = state.extras.insightsPeriod,
                         onSelectPeriod = viewModel::selectInsightsPeriod,
                         onOpenPulse = {
                             onOpenInsights(
                                 InsightsKind.PULSE,
-                                filter,
-                                state.extras.insightsPeriod.step,
-                            )
-                        },
-                        onOpenPerformance = {
-                            onOpenInsights(
-                                InsightsKind.PERFORMANCE,
                                 filter,
                                 state.extras.insightsPeriod.step,
                             )
@@ -299,8 +291,14 @@ fun ArtistDetailScreen(
                             viewModel.mergeEntity(values.firstOrNull().orEmpty())
                         },
                         onOpenSettings = onOpenSettings,
-                        extraContent = {
-                            ArtistAdminActions(state = state, viewModel = viewModel)
+                        extraRowCount = 3,
+                        extraContent = { startIndex, totalCount ->
+                            ArtistAdminActions(
+                                state = state,
+                                viewModel = viewModel,
+                                startIndex = startIndex,
+                                totalCount = totalCount,
+                            )
                         },
                     )
                 }

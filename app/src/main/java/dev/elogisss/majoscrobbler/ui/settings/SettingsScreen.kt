@@ -71,12 +71,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -85,6 +87,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalResources
@@ -161,6 +164,7 @@ import dev.elogisss.majoscrobbler.ui.status.ScrobblerStatusContent
 import dev.elogisss.majoscrobbler.ui.status.ScrobblerStatusViewModel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -340,8 +344,10 @@ fun SettingsScreen(
         Animatable(if (section != SettingsSection.MAIN) 1f else 0f)
     }
     var overlaySection by remember { mutableStateOf<SettingsSection?>(null) }
+    var overlayReadyFor by remember { mutableStateOf<SettingsSection?>(null) }
     val childOverlayProgress = remember { Animatable(0f) }
     var childOverlaySection by remember { mutableStateOf<SettingsSection?>(null) }
+    var childOverlayReadyFor by remember { mutableStateOf<SettingsSection?>(null) }
     val overlayStateHolder = rememberSaveableStateHolder()
 
     val connectionProfileOpen =
@@ -410,10 +416,27 @@ fun SettingsScreen(
     LaunchedEffect(section) {
         val child = nestedChild
         if (section != SettingsSection.MAIN) {
-            overlaySection = if (child != null) settingsBackTarget(child) else section
-            if (!animationsEnabled) {
-                overlayProgress.snapTo(1f)
-            } else if (overlayProgress.value < 1f) {
+            val targetParent = if (child != null) settingsBackTarget(child) else section
+            val previousParent = overlaySection
+            if (previousParent == null || previousParent != targetParent) {
+                if (previousParent != null && animationsEnabled) {
+                    overlayProgress.snapTo(0f)
+                }
+                overlaySection = targetParent
+                overlayReadyFor = null
+                if (!animationsEnabled) {
+                    overlayProgress.snapTo(1f)
+                } else if (previousParent != null || overlayProgress.value < 1f) {
+                    // Espera a que la pantalla nueva esté compuesta y medida: así la animación
+                    // arranca desde arriba y no se salta fotogramas mientras se carga el contenido.
+                    snapshotFlow { overlayReadyFor }.first { it == targetParent }
+                    overlayProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = settingsOverlayMotionSpec(),
+                    )
+                }
+            } else if (animationsEnabled && overlayProgress.value < 1f) {
+                snapshotFlow { overlayReadyFor }.first { it == targetParent }
                 overlayProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = settingsOverlayMotionSpec(),
@@ -428,22 +451,25 @@ fun SettingsScreen(
                     animationSpec = settingsOverlayMotionSpec(),
                 )
             }
-            if (section == SettingsSection.MAIN) overlaySection = null
+            overlaySection = null
         }
         if (child != null) {
-            if (childOverlaySection == null) {
+            if (childOverlaySection != child) {
+                val previousChild = childOverlaySection
+                if (previousChild != null && animationsEnabled) {
+                    childOverlayProgress.snapTo(0f)
+                }
                 childOverlaySection = child
+                childOverlayReadyFor = null
                 if (!animationsEnabled) {
                     childOverlayProgress.snapTo(1f)
-                } else {
-                    childOverlayProgress.snapTo(0f)
+                } else if (previousChild != null || childOverlayProgress.value < 1f) {
+                    snapshotFlow { childOverlayReadyFor }.first { it == child }
                     childOverlayProgress.animateTo(
                         targetValue = 1f,
                         animationSpec = settingsOverlayMotionSpec(),
                     )
                 }
-            } else if (childOverlaySection != child) {
-                childOverlaySection = child
             }
         } else if (childOverlaySection != null) {
             if (!animationsEnabled) {
@@ -900,9 +926,15 @@ fun SettingsScreen(
                     }
 
                     if (parentOverlay != null) {
+                        key(parentOverlay) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .onGloballyPositioned {
+                                    if (overlayReadyFor != parentOverlay) {
+                                        overlayReadyFor = parentOverlay
+                                    }
+                                }
                                 .then(
                                     if (isExpressiveMotion && childOverlay != null) {
                                         Modifier.drawWithContent {
@@ -955,12 +987,19 @@ fun SettingsScreen(
                         ) {
                             renderOverlayContent(parentOverlay)
                         }
+                        }
                     }
 
                     if (childOverlay != null) {
+                        key(childOverlay) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .onGloballyPositioned {
+                                    if (childOverlayReadyFor != childOverlay) {
+                                        childOverlayReadyFor = childOverlay
+                                    }
+                                }
                                 .graphicsLayer {
                                     translationY = if (isExpressiveMotion) {
                                         settingsOverlayOffsetY(
@@ -978,6 +1017,7 @@ fun SettingsScreen(
                                 },
                         ) {
                             renderOverlayContent(childOverlay)
+                        }
                         }
                     }
                 }
@@ -1250,7 +1290,7 @@ private fun SettingsMainContent(
         ListGroup(entries = toolsEntries, firstTone = 5)
     }
 
-    SectionLabel(stringResource(R.string.settings_group_appearance))
+    SectionLabel(stringResource(R.string.settings_group_personalization))
     ListGroup(
         entries = listOf(
             select(
@@ -1262,13 +1302,6 @@ private fun SettingsMainContent(
                 ),
                 SettingsSection.APPEARANCE,
             ),
-        ),
-        firstTone = 7,
-    )
-
-    SectionLabel(stringResource(R.string.settings_group_screens))
-    ListGroup(
-        entries = listOf(
             select(
                 ListGroupEntry(
                     icon = Icons.Filled.DateRange,
@@ -1279,12 +1312,12 @@ private fun SettingsMainContent(
                 SettingsSection.SCREENS,
             ),
         ),
-        firstTone = 10,
+        firstTone = 7,
     )
 
-    SectionLabel(stringResource(R.string.settings_group_data))
-    ListGroup(
-        entries = listOf(
+    SectionLabel(stringResource(R.string.settings_group_system_data))
+    val systemEntries = buildList {
+        add(
             select(
                 ListGroupEntry(
                     icon = Icons.Filled.Delete,
@@ -1294,12 +1327,7 @@ private fun SettingsMainContent(
                 ),
                 SettingsSection.DATA,
             ),
-        ),
-        firstTone = 11,
-    )
-
-    SectionLabel(stringResource(R.string.settings_group_about))
-    val systemEntries = buildList {
+        )
         add(
             select(
                 ListGroupEntry(
@@ -1322,7 +1350,7 @@ private fun SettingsMainContent(
             )
         }
     }
-    ListGroup(entries = systemEntries, firstTone = 12)
+    ListGroup(entries = systemEntries, firstTone = 9)
 }
 
 @Composable

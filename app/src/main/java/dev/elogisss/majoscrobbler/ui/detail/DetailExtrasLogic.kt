@@ -1,6 +1,7 @@
 package dev.elogisss.majoscrobbler.ui.detail
 
 import dev.elogisss.majoscrobbler.R
+import dev.elogisss.majoscrobbler.maloja.ChartAlbum
 import dev.elogisss.majoscrobbler.maloja.PerformancePoint
 import dev.elogisss.majoscrobbler.maloja.PulsePoint
 import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
@@ -101,6 +102,28 @@ fun detailExtrasQueries(
         ),
         lastScrobbles = ScrobblesQuery(page = 0, perpage = 16, filter = filter),
     )
+}
+
+private val albumTitleWhitespace = Regex("\\s+")
+
+/**
+ * Colapsa álbumes repetidos del chart de un artista (Maloja devuelve una entrada por variante
+ * de artistas, p. ej. «Shine» de Estelle y «Shine» de Kanye West, Estelle). Conserva la primera
+ * aparición (la de más scrobbles) y no toca títulos distintos.
+ */
+internal fun distinctArtistAlbums(albums: List<ChartAlbum>): List<ChartAlbum> {
+    val seenTitles = HashSet<String>()
+    val seenIds = HashSet<Long>()
+    return albums.filter { row ->
+        val normalizedTitle = row.album.albumtitle
+            .trim()
+            .replace(albumTitleWhitespace, " ")
+            .lowercase()
+        val id = row.albumId?.takeIf { it > 0L }
+        val duplicateTitle = normalizedTitle.isNotEmpty() && !seenTitles.add(normalizedTitle)
+        val duplicateId = id != null && !seenIds.add(id)
+        !duplicateTitle && !duplicateId
+    }
 }
 
 /** Últimos [limit] puntos de Pulse en su orden original para el widget de la ficha. */

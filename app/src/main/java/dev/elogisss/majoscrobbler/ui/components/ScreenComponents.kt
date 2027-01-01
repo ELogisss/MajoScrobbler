@@ -36,12 +36,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -70,21 +73,6 @@ internal fun Modifier.badgeShapePressRotation(): Modifier {
         label = "badgeShapePressRotation",
     )
     return graphicsLayer { rotationZ = rotation }
-}
-
-/** Pequeño énfasis del icono interior al mantener pulsada la insignia (sin rotarlo). */
-@Composable
-internal fun Modifier.badgeIconPressScale(): Modifier {
-    val pressed = LocalBadgePressed.current
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 1.14f else 1f,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "badgeIconPressScale",
-    )
-    return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-    }
 }
 
 /** Lista ordenada y estable de formas Expressive para insignias (nunca círculos). */
@@ -306,9 +294,7 @@ fun ShapedIconBadge(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = content,
-            modifier = Modifier
-                .size(24.dp)
-                .badgeIconPressScale(),
+            modifier = Modifier.size(24.dp),
         )
     }
 }
@@ -455,11 +441,13 @@ fun OptionCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val effectiveInteraction = interactionSource ?: remember { MutableInteractionSource() }
-    val pressed = if (onClick != null || interactionSource != null) {
+    val interactionPressed = if (onClick != null || interactionSource != null) {
         effectiveInteraction.collectIsPressedAsState().value
     } else {
         false
     }
+    val cardPressed = remember { mutableStateOf(false) }
+    val pressed = interactionPressed || cardPressed.value
     val body: @Composable () -> Unit = {
         CompositionLocalProvider(LocalBadgePressed provides pressed) {
         Column(
@@ -497,6 +485,15 @@ fun OptionCard(
         .then(modifier)
         .fillMaxWidth()
         .expressiveContentSize()
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val isDown = event.changes.any { it.pressed }
+                    if (cardPressed.value != isDown) cardPressed.value = isDown
+                }
+            }
+        }
         .then(
             if (onClick != null) {
                 Modifier.expressivePressScale(effectiveInteraction)

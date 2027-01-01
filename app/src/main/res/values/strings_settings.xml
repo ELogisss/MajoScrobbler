@@ -11,6 +11,8 @@
     <string name="settings_group_screens">Pantallas</string>
     <string name="settings_group_data">Datos</string>
     <string name="settings_group_about">Sistema</string>
+    <string name="settings_group_personalization">Personalización</string>
+    <string name="settings_group_system_data">Sistema y datos</string>
 
     <string name="settings_row_scrobble_thresholds">Umbrales de scrobble</string>
     <string name="settings_row_scrobble_thresholds_summary">Fracción reproducida y duración mínima de pista</string>

@@ -9,20 +9,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,8 +42,12 @@ import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.maloja.ArtistInfo
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
+import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.SearchField
+import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
+import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +65,8 @@ private const val MAX_ARTIST_IMAGE_BYTES = 8 * 1024 * 1024
 internal fun ArtistAdminActions(
     state: DetailUiState<ArtistInfo>,
     viewModel: ArtistDetailViewModel,
+    startIndex: Int,
+    totalCount: Int,
 ) {
     var associationKindName by rememberSaveable { mutableStateOf<String?>(null) }
     val associationKind = associationKindName?.let {
@@ -86,69 +90,46 @@ internal fun ArtistAdminActions(
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FilledTonalButton(
-            onClick = {
-                removeMode = false
-                viewModel.clearAssociationSearch()
-                associationKindName = ArtistAssociationKind.ALBUM.name
-            },
-            modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MinHeight),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Album,
-                contentDescription = null,
-                modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MinHeight)),
+    ListRow(
+        icon = Icons.Filled.Album,
+        title = stringResource(R.string.detail_admin_album_action),
+        summary = null,
+        shape = listGroupShape(startIndex, totalCount),
+        badgeShape = badgeShapeFor(startIndex),
+        tone = badgeToneFor(startIndex),
+        onClick = {
+            removeMode = false
+            viewModel.clearAssociationSearch()
+            associationKindName = ArtistAssociationKind.ALBUM.name
+        },
+    )
+    ListRow(
+        icon = Icons.Filled.MusicNote,
+        title = stringResource(R.string.detail_admin_track_action),
+        summary = null,
+        shape = listGroupShape(startIndex + 1, totalCount),
+        badgeShape = badgeShapeFor(startIndex + 1),
+        tone = badgeToneFor(startIndex + 1),
+        onClick = {
+            removeMode = false
+            viewModel.clearAssociationSearch()
+            associationKindName = ArtistAssociationKind.TRACK.name
+        },
+    )
+    ListRow(
+        icon = Icons.Filled.AddPhotoAlternate,
+        title = stringResource(R.string.detail_admin_image_action),
+        summary = null,
+        shape = listGroupShape(startIndex + 2, totalCount),
+        badgeShape = badgeShapeFor(startIndex + 2),
+        tone = badgeToneFor(startIndex + 2),
+        enabled = !state.adminBusy,
+        onClick = {
+            picker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
             )
-            Text(
-                text = stringResource(R.string.detail_admin_album_action),
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
-        FilledTonalButton(
-            onClick = {
-                removeMode = false
-                viewModel.clearAssociationSearch()
-                associationKindName = ArtistAssociationKind.TRACK.name
-            },
-            modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MinHeight),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.MusicNote,
-                contentDescription = null,
-                modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MinHeight)),
-            )
-            Text(
-                text = stringResource(R.string.detail_admin_track_action),
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
-        FilledTonalButton(
-            onClick = {
-                picker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                )
-            },
-            enabled = !state.adminBusy,
-            modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MinHeight),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-        ) {
-            Text(
-                text = stringResource(R.string.detail_admin_image_action),
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-            )
-        }
-    }
+        },
+    )
 
     if (associationKind != null) {
         ArtistAssociationDialog(
