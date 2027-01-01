@@ -1,22 +1,31 @@
 package dev.elogisss.majoscrobbler.ui.settings
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -29,11 +38,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +53,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,24 +68,25 @@ import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.metadata.MetadataProvider
 import dev.elogisss.majoscrobbler.settings.ArtistSeparator
+import dev.elogisss.majoscrobbler.settings.ArtistSeparators
 import dev.elogisss.majoscrobbler.settings.METADATA_SOURCE_MALOJA
 import dev.elogisss.majoscrobbler.settings.isEnabled
+import dev.elogisss.majoscrobbler.settings.splitArtists
 import dev.elogisss.majoscrobbler.ui.components.BrandLogo
 import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
 import dev.elogisss.majoscrobbler.ui.components.BrandSectionLabel
 import dev.elogisss.majoscrobbler.ui.components.ExpressiveAnimatedVisibility
-import dev.elogisss.majoscrobbler.ui.components.ListGroup
-import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.brandLogo
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.components.expressiveItemModifier
+import dev.elogisss.majoscrobbler.ui.components.expressivePressScale
 import dev.elogisss.majoscrobbler.ui.components.expressiveSpatialSpec
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.haptics.rememberAppHaptics
-import androidx.compose.foundation.gestures.detectDragGestures
 
 internal fun metadataProviderRequiresConfig(provider: MetadataProvider): Boolean =
     provider == MetadataProvider.LASTFM || provider == MetadataProvider.SPOTIFY
@@ -91,20 +110,6 @@ internal fun metadataProviderLabel(provider: MetadataProvider): String = stringR
 )
 
 @Composable
-internal fun metadataSourceStatus(
-    provider: MetadataProvider,
-    state: SettingsUiState,
-): String = stringResource(
-    when {
-        provider == MetadataProvider.LASTFM && !state.hasSavedLastfmApiKey ->
-            R.string.settings_metadata_source_lastfm_missing
-        provider == MetadataProvider.SPOTIFY && !state.hasSavedSpotifyCredentials ->
-            R.string.settings_metadata_source_spotify_missing
-        else -> R.string.settings_metadata_source_ready
-    },
-)
-
-@Composable
 internal fun metadataFallbackSummary(state: SettingsUiState): String {
     if (!state.metadataFallbackEnabled) return stringResource(R.string.settings_metadata_status_off)
     val enabled = state.metadataSourceOrder.filterNot { it in state.metadataDisabledSources }
@@ -123,11 +128,6 @@ internal fun metadataFallbackSummary(state: SettingsUiState): String {
     )
 }
 
-private fun metadataRowHeight(provider: MetadataProvider?, fontScale: Float): Dp {
-    val base = if (provider != null && metadataProviderRequiresConfig(provider)) 100.dp else 84.dp
-    return base * fontScale.coerceAtLeast(1f)
-}
-
 private fun metadataProviderForStorage(storage: String): MetadataProvider? =
     if (storage == METADATA_SOURCE_MALOJA) null else MetadataProvider.fromStorage(storage)
 
@@ -137,42 +137,287 @@ internal fun MetadataSettingsContent(
     viewModel: SettingsViewModel,
     onOpenConfig: (MetadataProvider) -> Unit,
 ) {
-    SectionLabel(stringResource(R.string.settings_metadata_sources_section))
+    val sources = metadataSourcesLayout(
+        order = state.metadataSourceOrder,
+        disabled = state.metadataDisabledSources,
+        externalEnabled = state.metadataFallbackEnabled,
+        hasLastfmKey = state.hasSavedLastfmApiKey,
+        hasSpotifyCredentials = state.hasSavedSpotifyCredentials,
+    )
+    SectionLabel(stringResource(R.string.settings_metadata_covers_section))
+    ExternalCoversCard(
+        checked = state.metadataFallbackEnabled,
+        malojaEnabled = METADATA_SOURCE_MALOJA !in state.metadataDisabledSources,
+        onCheckedChange = viewModel::setMetadataFallbackEnabled,
+    )
     DraggableMetadataSourcesList(
-        state = state,
+        rows = sources.rows,
+        fullOrder = state.metadataSourceOrder,
         viewModel = viewModel,
         onOpenConfig = onOpenConfig,
     )
-    ListGroup(
-        entries = listOf(
-            ListGroupEntry(
-                icon = Icons.Filled.Settings,
-                title = stringResource(R.string.settings_metadata_enable_title),
-                summary = stringResource(R.string.settings_metadata_enable_summary),
-                badgeShape = badgeShapeFor(0),
-                tone = badgeToneFor(0),
-                switchChecked = state.metadataFallbackEnabled,
-                onSwitchChange = viewModel::setMetadataFallbackEnabled,
-            ),
-        ),
-        firstTone = 1,
-    )
+    ExpressiveAnimatedVisibility(visible = sources.missing.isNotEmpty()) {
+        MissingSources(providers = sources.missing, onOpenConfig = onOpenConfig)
+    }
     SectionLabel(stringResource(R.string.settings_artist_separators_section))
-    ListGroup(
-        entries = ArtistSeparator.entries.mapIndexed { index, separator ->
-            ListGroupEntry(
-                icon = Icons.Filled.Person,
-                title = stringResource(artistSeparatorTitle(separator)),
-                summary = stringResource(artistSeparatorSummary(separator)),
-                badgeShape = badgeShapeFor(index + 2),
-                tone = badgeToneFor(index + 2),
-                switchChecked = state.artistSeparators.isEnabled(separator),
-                onSwitchChange = { enabled ->
-                    viewModel.setArtistSeparator(separator, enabled)
-                },
-            )
-        },
+    ArtistSplitPreview(state.artistSeparators)
+    ArtistSeparatorGrid(
+        separators = state.artistSeparators,
+        onChange = viewModel::setArtistSeparator,
     )
+}
+
+/** Interruptor maestro de los servicios de terceros; Maloja se controla en su propia fila. */
+@Composable
+private fun ExternalCoversCard(
+    checked: Boolean,
+    malojaEnabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val shape = MaterialTheme.shapes.extraLarge
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .expressivePressScale(interaction)
+            .clip(shape)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onValueChange = onCheckedChange,
+            ),
+        shape = shape,
+        color = if (checked) scheme.primaryContainer else scheme.surfaceContainer,
+        contentColor = if (checked) scheme.onPrimaryContainer else scheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp).expressiveContentSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_metadata_external_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = stringResource(
+                        when {
+                            checked -> R.string.settings_metadata_external_on
+                            malojaEnabled -> R.string.settings_metadata_external_off
+                            else -> R.string.settings_metadata_external_off_no_images
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Switch(checked = checked, onCheckedChange = null)
+        }
+    }
+}
+
+/** Fuentes sin credenciales: accesos para añadirlas en lugar de filas desactivadas. */
+@Composable
+private fun MissingSources(
+    providers: List<MetadataProvider>,
+    onOpenConfig: (MetadataProvider) -> Unit,
+) {
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 300.dp * fontScale) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            providers.chunked(columns).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    row.forEach { provider ->
+                        MissingSourceCard(
+                            provider = provider,
+                            onClick = { onOpenConfig(provider) },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MissingSourceCard(
+    provider: MetadataProvider,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        modifier = modifier.expressivePressScale(interaction),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        interactionSource = interaction,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BrandLogoBadge(
+                logo = provider.brandLogo(),
+                shape = badgeShapeFor(provider.ordinal),
+                tone = badgeToneFor(provider.ordinal),
+            )
+            Column {
+                Text(
+                    text = metadataProviderLabel(provider),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = stringResource(
+                        if (provider == MetadataProvider.SPOTIFY) {
+                            R.string.settings_metadata_add_credentials
+                        } else {
+                            R.string.settings_metadata_add_api_key
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+/** Ejemplo en vivo, dividido con la misma función que usa el resto de la app. */
+@Composable
+private fun ArtistSplitPreview(separators: ArtistSeparators) {
+    val sample = stringResource(R.string.settings_artist_separators_sample)
+    val artists = splitArtists(sample, separators)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp).expressiveContentSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(text = sample, style = MaterialTheme.typography.titleMedium)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                artists.forEach { artist ->
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
+                        Text(
+                            text = artist,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = pluralStringResource(
+                    R.plurals.settings_artist_separators_result,
+                    artists.size,
+                    artists.size,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArtistSeparatorGrid(
+    separators: ArtistSeparators,
+    onChange: (ArtistSeparator, Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ArtistSeparator.entries.chunked(2).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { separator ->
+                    ArtistSeparatorTile(
+                        separator = separator,
+                        checked = separators.isEnabled(separator),
+                        onCheckedChange = { onChange(separator, it) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ArtistSeparatorTile(
+    separator: ArtistSeparator,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val base = MaterialTheme.shapes.large
+    val accent = MaterialTheme.shapes.extraLarge
+    // Cada botón activo agranda su esquina exterior dentro de la cuadrícula.
+    val checkedShape = when (separator) {
+        ArtistSeparator.COMMA -> base.copy(topStart = accent.topStart)
+        ArtistSeparator.AMPERSAND -> base.copy(topEnd = accent.topEnd)
+        ArtistSeparator.FEAT -> base.copy(bottomStart = accent.bottomStart)
+        ArtistSeparator.CROSS -> base.copy(bottomEnd = accent.bottomEnd)
+    }
+    val stateText = stringResource(
+        if (checked) R.string.settings_artist_separator_on else R.string.settings_artist_separator_off,
+    )
+    ToggleButton(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier
+            .heightIn(min = 112.dp)
+            .semantics {
+                role = Role.Switch
+                stateDescription = stateText
+            },
+        shapes = ToggleButtonDefaults.shapes(
+            shape = base,
+            pressedShape = MaterialTheme.shapes.small,
+            checkedShape = checkedShape,
+        ),
+        colors = ToggleButtonDefaults.toggleButtonColors(
+            containerColor = scheme.surfaceContainer,
+            contentColor = scheme.onSurfaceVariant,
+            checkedContainerColor = scheme.tertiaryContainer,
+            checkedContentColor = scheme.onTertiaryContainer,
+        ),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(artistSeparatorGlyph(separator)),
+                style = MaterialTheme.typography.displaySmall,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+            Text(
+                text = stringResource(
+                    R.string.settings_artist_separator_label,
+                    stringResource(artistSeparatorTitle(separator)),
+                    stateText,
+                ),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
 }
 
 private fun artistSeparatorTitle(separator: ArtistSeparator): Int = when (separator) {
@@ -182,30 +427,30 @@ private fun artistSeparatorTitle(separator: ArtistSeparator): Int = when (separa
     ArtistSeparator.CROSS -> R.string.settings_artist_separator_cross_title
 }
 
-private fun artistSeparatorSummary(separator: ArtistSeparator): Int = when (separator) {
-    ArtistSeparator.COMMA -> R.string.settings_artist_separator_comma_summary
-    ArtistSeparator.AMPERSAND -> R.string.settings_artist_separator_ampersand_summary
-    ArtistSeparator.FEAT -> R.string.settings_artist_separator_feat_summary
-    ArtistSeparator.CROSS -> R.string.settings_artist_separator_cross_summary
+private fun artistSeparatorGlyph(separator: ArtistSeparator): Int = when (separator) {
+    ArtistSeparator.COMMA -> R.string.settings_artist_separator_comma_glyph
+    ArtistSeparator.AMPERSAND -> R.string.settings_artist_separator_ampersand_glyph
+    ArtistSeparator.FEAT -> R.string.settings_artist_separator_feat_glyph
+    ArtistSeparator.CROSS -> R.string.settings_artist_separator_cross_glyph
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DraggableMetadataSourcesList(
-    state: SettingsUiState,
+    rows: List<MetadataSourceRowState>,
+    fullOrder: List<String>,
     viewModel: SettingsViewModel,
     onOpenConfig: (MetadataProvider) -> Unit,
 ) {
     val density = LocalDensity.current
-    val fontScale = density.fontScale
-    val rowHeights = state.metadataSourceOrder.map { storage ->
-        metadataRowHeight(metadataProviderForStorage(storage), fontScale)
-    }
+    val rowHeight = 88.dp * density.fontScale.coerceAtLeast(1f)
+    val rowHeightPx = with(density) { rowHeight.toPx() }
     val spacing = 2.dp
-    val totalRows = rowHeights.size
-    val listHeight = rowHeights.fold(0.dp) { total, height -> total + height } +
-        spacing * (totalRows - 1).coerceAtLeast(0)
+    val listHeight = rowHeight * rows.size + spacing * (rows.size - 1).coerceAtLeast(0)
     var draggingStorage by remember { mutableStateOf<String?>(null) }
+    // El gesto de arrastre sobrevive a la recomposición: necesita las listas actuales.
+    val currentRows by rememberUpdatedState(rows)
+    val currentOrder by rememberUpdatedState(fullOrder)
 
     LazyColumn(
         modifier = Modifier
@@ -215,25 +460,17 @@ private fun DraggableMetadataSourcesList(
         userScrollEnabled = false,
     ) {
         itemsIndexed(
-            items = state.metadataSourceOrder,
-            key = { _, storage -> storage },
-        ) { index, storage ->
+            items = rows,
+            key = { _, row -> row.storage },
+        ) { index, row ->
+            val storage = row.storage
             val provider = metadataProviderForStorage(storage)
-            val rowHeight = rowHeights[index]
-            val rowHeightPx = with(density) { rowHeight.toPx() }
-            val enabled = storage !in state.metadataDisabledSources
-            val status = if (provider == null) {
-                stringResource(R.string.settings_metadata_source_ready)
-            } else {
-                metadataSourceStatus(provider, state)
-            }
             MetadataSourceRow(
-                storage = storage,
                 provider = provider,
+                storage = storage,
                 index = index,
-                count = totalRows,
-                enabled = enabled,
-                status = status,
+                count = rows.size,
+                row = row,
                 rowHeight = rowHeight,
                 rowHeightPx = rowHeightPx,
                 dragging = draggingStorage == storage,
@@ -248,7 +485,10 @@ private fun DraggableMetadataSourcesList(
                 } else {
                     null
                 },
-                onMove = { offset -> viewModel.moveMetadataSource(storage, offset) },
+                onMove = { offset ->
+                    val full = metadataMoveOffset(currentOrder, currentRows, storage, offset)
+                    viewModel.moveMetadataSource(storage, full)
+                },
                 modifier = Modifier.then(expressiveItemModifier()),
             )
         }
@@ -262,8 +502,7 @@ private fun MetadataSourceRow(
     provider: MetadataProvider?,
     index: Int,
     count: Int,
-    enabled: Boolean,
-    status: String,
+    row: MetadataSourceRowState,
     rowHeight: Dp,
     rowHeightPx: Float,
     dragging: Boolean,
@@ -274,6 +513,15 @@ private fun MetadataSourceRow(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val enabled = row.enabled
+    val status = stringResource(
+        when (row.role) {
+            MetadataSourceRole.FIRST -> R.string.settings_metadata_role_first
+            MetadataSourceRole.FALLBACK -> R.string.settings_metadata_role_fallback
+            MetadataSourceRole.PAUSED -> R.string.settings_metadata_role_paused
+            MetadataSourceRole.DISABLED -> R.string.settings_metadata_source_disabled_summary
+        },
+    )
     val shape = listGroupShape(index = index, count = count)
     val container = if (enabled) scheme.surfaceContainer else scheme.surfaceContainerLow
     val content = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.58f)
@@ -311,12 +559,28 @@ private fun MetadataSourceRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            BrandLogoBadge(
-                logo = provider?.brandLogo() ?: BrandLogo.MALOJA,
-                shape = badgeShapeFor(index),
-                tone = badgeToneFor(index),
-                enabled = enabled,
-            )
+            Box {
+                BrandLogoBadge(
+                    logo = provider?.brandLogo() ?: BrandLogo.MALOJA,
+                    shape = badgeShapeFor(index),
+                    tone = badgeToneFor(index),
+                    enabled = row.position != null,
+                )
+                row.position?.let { position ->
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                        shape = CircleShape,
+                        color = scheme.primary,
+                        contentColor = scheme.onPrimary,
+                    ) {
+                        Text(
+                            text = position.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
