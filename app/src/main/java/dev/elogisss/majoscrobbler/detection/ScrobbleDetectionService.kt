@@ -83,6 +83,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        ListenerRebinder.connected = true
         val manager = getSystemService(MediaSessionManager::class.java) ?: return
         sessionManager = manager
         val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
@@ -99,6 +100,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        ListenerRebinder.connected = false
         clearControllers()
         activeListener?.let { sessionManager?.removeOnActiveSessionsChangedListener(it) }
         activeListener = null
@@ -106,6 +108,7 @@ class ScrobbleDetectionService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        ListenerRebinder.connected = false
         clearControllers()
         scope.cancel()
         dispatcher.close()
