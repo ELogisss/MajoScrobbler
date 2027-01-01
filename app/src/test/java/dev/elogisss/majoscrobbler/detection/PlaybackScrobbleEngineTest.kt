@@ -3,6 +3,7 @@ package dev.elogisss.majoscrobbler.detection
 import dev.elogisss.majoscrobbler.data.ScrobbleStatus
 import dev.elogisss.majoscrobbler.rules.ScrobbleRule
 import dev.elogisss.majoscrobbler.rules.ScrobbleRulesConfig
+import dev.elogisss.majoscrobbler.settings.ArtistSeparators
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -88,6 +89,24 @@ class PlaybackScrobbleEngineTest {
         assertEquals(emptyList<String>(), metadataTextList(null))
         assertEquals(emptyList<String>(), metadataTextList("   "))
         assertEquals(listOf("Artista del álbum"), metadataTextList(" Artista del álbum "))
+    }
+
+    @Test
+    fun metadataTextListSplitsConfiguredArtistSeparators() {
+        assertEquals(
+            listOf("A", "B", "C", "D"),
+            metadataTextList(
+                "A, B & C feat. D",
+                ArtistSeparators(comma = true, ampersand = true, feat = true, cross = false),
+            ),
+        )
+        assertEquals(
+            listOf("A & B", "C"),
+            metadataTextList(
+                "A & B, C",
+                ArtistSeparators(comma = true, ampersand = false, feat = false, cross = false),
+            ),
+        )
     }
 
     @Test

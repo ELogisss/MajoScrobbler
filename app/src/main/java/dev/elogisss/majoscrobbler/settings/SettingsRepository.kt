@@ -1,6 +1,7 @@
 package dev.elogisss.majoscrobbler.settings
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -133,6 +134,7 @@ data class SettingsPreferences(
     val scrobbleFraction: Double = DEFAULT_SCROBBLE_FRACTION,
     val minTrackDurationSeconds: Int = DEFAULT_MIN_TRACK_DURATION_SECONDS,
     val ignoreRemotePlayback: Boolean = DEFAULT_IGNORE_REMOTE_PLAYBACK,
+    val artistSeparators: ArtistSeparators = ArtistSeparators(),
 )
 
 /** Ajustes de servidor, scrobbling, pantallas y secretos cifrados (DataStore + Keystore). */
@@ -266,6 +268,11 @@ class SettingsRepository(
         prefs[KEY_IGNORE_REMOTE_PLAYBACK] ?: DEFAULT_IGNORE_REMOTE_PLAYBACK
     }
 
+    /** Separadores usados al dividir artistas múltiples en la captura. */
+    val artistSeparators: Flow<ArtistSeparators> = appContext.settingsDataStore.data.map { prefs ->
+        prefs.readArtistSeparators()
+    }
+
     /**
      * Todas las preferencias que muestra Ajustes en una sola suscripción a DataStore y una sola
      * emisión por cambio, para evitar varias recomposiciones encadenadas al entrar en la pantalla.
@@ -303,10 +310,25 @@ class SettingsRepository(
             ),
             ignoreRemotePlayback = prefs[KEY_IGNORE_REMOTE_PLAYBACK]
                 ?: DEFAULT_IGNORE_REMOTE_PLAYBACK,
+            artistSeparators = prefs.readArtistSeparators(),
         )
     }
 
     suspend fun loadIgnoreRemotePlayback(): Boolean = ignoreRemotePlayback.first()
+
+    suspend fun currentArtistSeparators(): ArtistSeparators = artistSeparators.first()
+
+    suspend fun setArtistSeparator(separator: ArtistSeparator, enabled: Boolean) {
+        val key = when (separator) {
+            ArtistSeparator.COMMA -> KEY_ARTIST_SEPARATOR_COMMA
+            ArtistSeparator.AMPERSAND -> KEY_ARTIST_SEPARATOR_AMPERSAND
+            ArtistSeparator.FEAT -> KEY_ARTIST_SEPARATOR_FEAT
+            ArtistSeparator.CROSS -> KEY_ARTIST_SEPARATOR_CROSS
+        }
+        appContext.settingsDataStore.edit { prefs ->
+            prefs[key] = enabled
+        }
+    }
 
     suspend fun loadExternalImagesEnabled(): Boolean =
         externalImagesEnabled.first()
@@ -631,6 +653,13 @@ class SettingsRepository(
         }
     }
 
+    private fun Preferences.readArtistSeparators(): ArtistSeparators = ArtistSeparators(
+        comma = this[KEY_ARTIST_SEPARATOR_COMMA] ?: true,
+        ampersand = this[KEY_ARTIST_SEPARATOR_AMPERSAND] ?: true,
+        feat = this[KEY_ARTIST_SEPARATOR_FEAT] ?: true,
+        cross = this[KEY_ARTIST_SEPARATOR_CROSS] ?: true,
+    )
+
     private companion object {
         val KEY_SERVER_URL = stringPreferencesKey("server_url")
         val KEY_SERVER_PROFILES = stringPreferencesKey("server_profiles")
@@ -651,5 +680,17 @@ class SettingsRepository(
         val KEY_METADATA_SPOTIFY_CLIENT_ID = stringPreferencesKey("metadata_spotify_client_id")
         val KEY_STATUS_NOTIFICATION = booleanPreferencesKey("status_notification")
         val KEY_IGNORE_REMOTE_PLAYBACK = booleanPreferencesKey("ignore_remote_playback")
+        val KEY_ARTIST_SEPARATOR_COMMA = booleanPreferencesKey("artist_separator_comma")
+        val KEY_ARTIST_SEPARATOR_AMPERSAND = booleanPreferencesKey("artist_separator_ampersand")
+        val KEY_ARTIST_SEPARATOR_FEAT = booleanPreferencesKey("artist_separator_feat")
+        val KEY_ARTIST_SEPARATOR_CROSS = booleanPreferencesKey("artist_separator_cross")
     }
+}
+
+/** Separador configurable individualmente en Ajustes. */
+enum class ArtistSeparator {
+    COMMA,
+    AMPERSAND,
+    FEAT,
+    CROSS,
 }

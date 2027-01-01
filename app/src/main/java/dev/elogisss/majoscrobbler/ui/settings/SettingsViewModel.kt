@@ -15,6 +15,8 @@ import dev.elogisss.majoscrobbler.network.ServerOrigin
 import dev.elogisss.majoscrobbler.rules.AppFilterConfig
 import dev.elogisss.majoscrobbler.security.AdminLoginResult
 import dev.elogisss.majoscrobbler.security.LoadedCustomHeaders
+import dev.elogisss.majoscrobbler.settings.ArtistSeparators
+import dev.elogisss.majoscrobbler.settings.with
 import dev.elogisss.majoscrobbler.settings.DEFAULT_DISABLED_METADATA_SOURCES
 import dev.elogisss.majoscrobbler.settings.METADATA_SOURCE_MALOJA
 import dev.elogisss.majoscrobbler.settings.MetadataProviderNames
@@ -94,6 +96,7 @@ data class SettingsUiState(
     val scrobbleFraction: Double = 0.5,
     val minTrackDurationSeconds: Int = 30,
     val ignoreRemotePlayback: Boolean = true,
+    val artistSeparators: ArtistSeparators = ArtistSeparators(),
     val allowedApps: Set<String> = emptySet(),
     val blockedApps: Set<String> = emptySet(),
     val appsSavedNotice: Boolean = false,
@@ -137,6 +140,7 @@ internal fun SettingsUiState.withPreferences(
     scrobbleFraction = preferences.scrobbleFraction,
     minTrackDurationSeconds = preferences.minTrackDurationSeconds,
     ignoreRemotePlayback = preferences.ignoreRemotePlayback,
+    artistSeparators = preferences.artistSeparators,
     queueCount = queueCount,
 )
 
@@ -427,6 +431,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setIgnoreRemotePlayback(enabled: Boolean) {
         viewModelScope.launch { container.settingsRepository.setIgnoreRemotePlayback(enabled) }
+    }
+
+    fun setArtistSeparator(separator: dev.elogisss.majoscrobbler.settings.ArtistSeparator, enabled: Boolean) {
+        _uiState.update {
+            it.copy(artistSeparators = it.artistSeparators.with(separator, enabled))
+        }
+        viewModelScope.launch {
+            container.settingsRepository.setArtistSeparator(separator, enabled)
+        }
     }
 
     fun onAllowedAppsChange(value: Set<String>) {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -48,7 +49,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.metadata.MetadataProvider
+import dev.elogisss.majoscrobbler.settings.ArtistSeparator
 import dev.elogisss.majoscrobbler.settings.METADATA_SOURCE_MALOJA
+import dev.elogisss.majoscrobbler.settings.isEnabled
 import dev.elogisss.majoscrobbler.ui.components.BrandLogo
 import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
 import dev.elogisss.majoscrobbler.ui.components.BrandSectionLabel
@@ -154,6 +157,36 @@ internal fun MetadataSettingsContent(
         ),
         firstTone = 1,
     )
+    SectionLabel(stringResource(R.string.settings_artist_separators_section))
+    ListGroup(
+        entries = ArtistSeparator.entries.mapIndexed { index, separator ->
+            ListGroupEntry(
+                icon = Icons.Filled.Person,
+                title = stringResource(artistSeparatorTitle(separator)),
+                summary = stringResource(artistSeparatorSummary(separator)),
+                badgeShape = badgeShapeFor(index + 2),
+                tone = badgeToneFor(index + 2),
+                switchChecked = state.artistSeparators.isEnabled(separator),
+                onSwitchChange = { enabled ->
+                    viewModel.setArtistSeparator(separator, enabled)
+                },
+            )
+        },
+    )
+}
+
+private fun artistSeparatorTitle(separator: ArtistSeparator): Int = when (separator) {
+    ArtistSeparator.COMMA -> R.string.settings_artist_separator_comma_title
+    ArtistSeparator.AMPERSAND -> R.string.settings_artist_separator_ampersand_title
+    ArtistSeparator.FEAT -> R.string.settings_artist_separator_feat_title
+    ArtistSeparator.CROSS -> R.string.settings_artist_separator_cross_title
+}
+
+private fun artistSeparatorSummary(separator: ArtistSeparator): Int = when (separator) {
+    ArtistSeparator.COMMA -> R.string.settings_artist_separator_comma_summary
+    ArtistSeparator.AMPERSAND -> R.string.settings_artist_separator_ampersand_summary
+    ArtistSeparator.FEAT -> R.string.settings_artist_separator_feat_summary
+    ArtistSeparator.CROSS -> R.string.settings_artist_separator_cross_summary
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

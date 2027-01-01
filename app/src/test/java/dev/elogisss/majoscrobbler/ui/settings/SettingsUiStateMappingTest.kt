@@ -36,6 +36,12 @@ class SettingsUiStateMappingTest {
             scrobbleFraction = 0.8,
             minTrackDurationSeconds = 45,
             ignoreRemotePlayback = false,
+            artistSeparators = dev.elogisss.majoscrobbler.settings.ArtistSeparators(
+                comma = true,
+                ampersand = false,
+                feat = false,
+                cross = true,
+            ),
         )
 
         val mapped = original.withPreferences(preferences, queueCount = 7)
@@ -53,6 +59,15 @@ class SettingsUiStateMappingTest {
         assertEquals(0.8, mapped.scrobbleFraction, 0.0001)
         assertEquals(45, mapped.minTrackDurationSeconds)
         assertEquals(false, mapped.ignoreRemotePlayback)
+        assertEquals(
+            dev.elogisss.majoscrobbler.settings.ArtistSeparators(
+                comma = true,
+                ampersand = false,
+                feat = false,
+                cross = true,
+            ),
+            mapped.artistSeparators,
+        )
         assertEquals(7, mapped.queueCount)
         assertEquals(
             original.copy(
@@ -66,6 +81,12 @@ class SettingsUiStateMappingTest {
                 scrobbleFraction = 0.8,
                 minTrackDurationSeconds = 45,
                 ignoreRemotePlayback = false,
+                artistSeparators = dev.elogisss.majoscrobbler.settings.ArtistSeparators(
+                    comma = true,
+                    ampersand = false,
+                    feat = false,
+                    cross = true,
+                ),
                 queueCount = 7,
             ),
             mapped,

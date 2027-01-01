@@ -22,6 +22,8 @@ import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.maloja.TrackInfo
 import dev.elogisss.majoscrobbler.metadata.MetadataFallbackRepository
 import dev.elogisss.majoscrobbler.security.AdminEntityService
+import dev.elogisss.majoscrobbler.settings.ArtistSeparators
+import dev.elogisss.majoscrobbler.settings.splitArtists
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.withCached
 import dev.elogisss.majoscrobbler.ui.viewer.withResult
@@ -850,6 +852,25 @@ private fun ImageResolution.toImageState(cacheTag: Int = 0): DetailImageState = 
 
 private fun AdminEntityService.available(): Boolean = isAvailable()
 
+internal fun TrackInfo.normalizedArtistSeparators(separators: ArtistSeparators): TrackInfo = copy(
+    track = track.copy(
+        artists = splitArtists(track.artists, separators),
+        album = track.album?.let { album ->
+            album.copy(artists = splitArtists(album.artists, separators))
+        },
+    ),
+)
+
+internal fun AlbumInfo.normalizedArtistSeparators(separators: ArtistSeparators): AlbumInfo = copy(
+    album = album.copy(
+        artists = splitArtists(album.artists, separators),
+    ),
+)
+
+internal fun ArtistInfo.normalizedArtistSeparators(separators: ArtistSeparators): ArtistInfo = copy(
+    associated = splitArtists(associated, separators),
+)
+
 class ArtistDetailViewModel internal constructor(
     application: Application,
     savedStateHandle: SavedStateHandle,
@@ -863,6 +884,7 @@ class ArtistDetailViewModel internal constructor(
         (application as MajoScrobblerApp).container.viewerCache.invalidateData()
     },
     private val invalidateArtistImage: suspend (Long) -> Unit = {},
+    private val artistSeparators: suspend () -> ArtistSeparators = { ArtistSeparators() },
 ) : AndroidViewModel(application) {
     constructor(app: Application, savedStateHandle: SavedStateHandle) : this(
         application = app,
@@ -872,6 +894,7 @@ class ArtistDetailViewModel internal constructor(
         entityAdmin = (app as MajoScrobblerApp).container.adminEntityService,
         metadataFallback = (app as MajoScrobblerApp).container.metadataFallbackRepository,
         invalidateArtistImage = { id -> invalidateArtistImageCaches(app, id) },
+        artistSeparators = { (app as MajoScrobblerApp).container.settingsRepository.currentArtistSeparators() },
     )
 
     private var artist: String = savedStateHandle.get<String>("artist").orEmpty()
@@ -1235,22 +1258,32 @@ class ArtistDetailViewModel internal constructor(
         extrasLoader.prepareRefresh()
         viewModelScope.launch {
             _uiState.update { it.copy(section = it.section.copy(loading = true, error = null)) }
+            val separators = runCatching { artistSeparators() }.getOrDefault(ArtistSeparators())
             val result = repository.artistDetail(
                 artist = artist,
                 forceRefresh = forceRefresh,
                 onCached = { cached ->
+                    val normalized = cached.data.normalizedArtistSeparators(separators)
                     _uiState.update {
                         it.copy(
-                            section = it.section.withCached(cached.data, cached.fetchedAt, loading = true),
+                            section = it.section.withCached(normalized, cached.fetchedAt, loading = true),
                         )
                     }
-                    resolveImage(cached.data.id)
+                    resolveImage(normalized.id)
                 },
             )
-            _uiState.update { it.copy(section = it.section.withResult(result)) }
-            val data = when (result) {
-                is ViewerResult.Success -> result.data
-                is ViewerResult.Failure -> result.cachedData ?: _uiState.value.section.data
+            val normalizedResult = when (result) {
+                is ViewerResult.Success -> result.copy(
+                    data = result.data.normalizedArtistSeparators(separators),
+                )
+                is ViewerResult.Failure -> result.copy(
+                    cachedData = result.cachedData?.normalizedArtistSeparators(separators),
+                )
+            }
+            _uiState.update { it.copy(section = it.section.withResult(normalizedResult)) }
+            val data = when (normalizedResult) {
+                is ViewerResult.Success -> normalizedResult.data
+                is ViewerResult.Failure -> normalizedResult.cachedData ?: _uiState.value.section.data
             }
             if (data != null) {
                 resolveImage(data.id)
@@ -1298,6 +1331,7 @@ class TrackDetailViewModel internal constructor(
     private val cacheInvalidator: suspend () -> Unit = {
         (application as MajoScrobblerApp).container.viewerCache.invalidateData()
     },
+    private val artistSeparators: suspend () -> ArtistSeparators = { ArtistSeparators() },
 ) : AndroidViewModel(application) {
     constructor(application: Application, savedStateHandle: SavedStateHandle) : this(
         application = application,
@@ -1306,6 +1340,7 @@ class TrackDetailViewModel internal constructor(
         imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
         entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
         metadataFallback = (application as MajoScrobblerApp).container.metadataFallbackRepository,
+        artistSeparators = { (application as MajoScrobblerApp).container.settingsRepository.currentArtistSeparators() },
     )
 
     private var artists: List<String> =
@@ -1452,23 +1487,33 @@ class TrackDetailViewModel internal constructor(
         extrasLoader.prepareRefresh()
         viewModelScope.launch {
             _uiState.update { it.copy(section = it.section.copy(loading = true, error = null)) }
+            val separators = runCatching { artistSeparators() }.getOrDefault(ArtistSeparators())
             val result = repository.trackDetail(
                 artists = artists,
                 title = title,
                 forceRefresh = forceRefresh,
                 onCached = { cached ->
+                    val normalized = cached.data.normalizedArtistSeparators(separators)
                     _uiState.update {
                         it.copy(
-                            section = it.section.withCached(cached.data, cached.fetchedAt, loading = true),
+                            section = it.section.withCached(normalized, cached.fetchedAt, loading = true),
                         )
                     }
-                    resolveImage(cached.data.id, forceMetadataRefresh = forceRefresh)
+                    resolveImage(normalized.id, forceMetadataRefresh = forceRefresh)
                 },
             )
-            _uiState.update { it.copy(section = it.section.withResult(result)) }
-            val data = when (result) {
-                is ViewerResult.Success -> result.data
-                is ViewerResult.Failure -> result.cachedData ?: _uiState.value.section.data
+            val normalizedResult = when (result) {
+                is ViewerResult.Success -> result.copy(
+                    data = result.data.normalizedArtistSeparators(separators),
+                )
+                is ViewerResult.Failure -> result.copy(
+                    cachedData = result.cachedData?.normalizedArtistSeparators(separators),
+                )
+            }
+            _uiState.update { it.copy(section = it.section.withResult(normalizedResult)) }
+            val data = when (normalizedResult) {
+                is ViewerResult.Success -> normalizedResult.data
+                is ViewerResult.Failure -> normalizedResult.cachedData ?: _uiState.value.section.data
             }
             if (data != null) {
                 resolveImage(data.id, forceMetadataRefresh = forceRefresh)
@@ -1523,6 +1568,7 @@ class AlbumDetailViewModel internal constructor(
     private val cacheInvalidator: suspend () -> Unit = {
         (application as MajoScrobblerApp).container.viewerCache.invalidateData()
     },
+    private val artistSeparators: suspend () -> ArtistSeparators = { ArtistSeparators() },
 ) : AndroidViewModel(application) {
     constructor(application: Application, savedStateHandle: SavedStateHandle) : this(
         application = application,
@@ -1531,6 +1577,7 @@ class AlbumDetailViewModel internal constructor(
         imageRepository = (application as MajoScrobblerApp).container.viewerImageRepository,
         entityAdmin = (application as MajoScrobblerApp).container.adminEntityService,
         metadataFallback = (application as MajoScrobblerApp).container.metadataFallbackRepository,
+        artistSeparators = { (application as MajoScrobblerApp).container.settingsRepository.currentArtistSeparators() },
     )
 
     private var albumArtists: List<String> =
@@ -1677,23 +1724,33 @@ class AlbumDetailViewModel internal constructor(
         extrasLoader.prepareRefresh()
         viewModelScope.launch {
             _uiState.update { it.copy(section = it.section.copy(loading = true, error = null)) }
+            val separators = runCatching { artistSeparators() }.getOrDefault(ArtistSeparators())
             val result = repository.albumDetail(
                 artists = albumArtists,
                 title = albumTitle,
                 forceRefresh = forceRefresh,
                 onCached = { cached ->
+                    val normalized = cached.data.normalizedArtistSeparators(separators)
                     _uiState.update {
                         it.copy(
-                            section = it.section.withCached(cached.data, cached.fetchedAt, loading = true),
+                            section = it.section.withCached(normalized, cached.fetchedAt, loading = true),
                         )
                     }
-                    resolveImage(cached.data.id, forceMetadataRefresh = forceRefresh)
+                    resolveImage(normalized.id, forceMetadataRefresh = forceRefresh)
                 },
             )
-            _uiState.update { it.copy(section = it.section.withResult(result)) }
-            val data = when (result) {
-                is ViewerResult.Success -> result.data
-                is ViewerResult.Failure -> result.cachedData ?: _uiState.value.section.data
+            val normalizedResult = when (result) {
+                is ViewerResult.Success -> result.copy(
+                    data = result.data.normalizedArtistSeparators(separators),
+                )
+                is ViewerResult.Failure -> result.copy(
+                    cachedData = result.cachedData?.normalizedArtistSeparators(separators),
+                )
+            }
+            _uiState.update { it.copy(section = it.section.withResult(normalizedResult)) }
+            val data = when (normalizedResult) {
+                is ViewerResult.Success -> normalizedResult.data
+                is ViewerResult.Failure -> normalizedResult.cachedData ?: _uiState.value.section.data
             }
             if (data != null) {
                 resolveImage(data.id, forceMetadataRefresh = forceRefresh)

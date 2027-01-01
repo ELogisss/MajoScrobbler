@@ -86,7 +86,6 @@ fun ArtistDetailScreen(
     val section = state.section
     val data = section.data
     val bottomInset = LocalBottomBarInset.current
-    val avatarShape = MaterialShapes.Cookie4Sided.toShape()
     val refreshController = rememberUserRefreshController(isRefreshing = section.loading)
     val startRefresh: (Boolean) -> Unit = { pull ->
         refreshController.start(pull)
@@ -199,36 +198,11 @@ fun ArtistDetailScreen(
                     )
                     if (data.associated.isNotEmpty()) {
                         SectionLabel(stringResource(R.string.detail_associated_artists))
-                        ListGroup(
-                            entries = data.associated.mapIndexed { index, associated ->
-                                ListGroupEntry(
-                                    icon = null,
-                                    title = associated,
-                                    onClick = { onOpenArtist(associated) },
-                                    badgeShape = avatarShape,
-                                    tone = badgeToneFor(index),
-                                    leading = {
-                                        EntityImageBadge(
-                                            resolution = state.extras.relatedArtistImages[associated],
-                                            hasImageId = true,
-                                            contentDescription = associated,
-                                            shape = avatarShape,
-                                            modifier = Modifier.size(48.dp),
-                                            placeholder = {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Person,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    modifier = Modifier.size(24.dp),
-                                                )
-                                            },
-                                            onRetry = {
-                                                viewModel.retryRelatedArtistImage(associated)
-                                            },
-                                        )
-                                    },
-                                )
-                            },
+                        ArtistLinksSection(
+                            artists = data.associated,
+                            images = state.extras.relatedArtistImages,
+                            onOpenArtist = onOpenArtist,
+                            onRetryImage = viewModel::retryRelatedArtistImage,
                         )
                     }
                     DetailSectionHeader(
