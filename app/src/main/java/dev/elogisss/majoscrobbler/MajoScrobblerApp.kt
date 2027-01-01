@@ -228,7 +228,14 @@ class AppContainer(context: Context) {
         },
     )
 
-    val syncScheduler: SyncScheduler = WorkManagerSyncScheduler(appContext)
+    /** En la app de prueba la cola no se envía, para no duplicar scrobbles con la normal. */
+    val syncScheduler: SyncScheduler = if (isTestBuild(appContext.packageName)) {
+        object : SyncScheduler {
+            override fun enqueueSync() = Unit
+        }
+    } else {
+        WorkManagerSyncScheduler(appContext)
+    }
 
     private val profileMalojaClientProvider = ProfileMalojaClientProvider(settingsRepository)
     val scrobbleSender = ScrobbleSender(

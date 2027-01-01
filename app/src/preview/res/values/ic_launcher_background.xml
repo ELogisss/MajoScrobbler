@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fondo naranja para distinguirla de la app normal. -->
+    <color name="ic_launcher_background">#FFB74D</color>
+</resources>

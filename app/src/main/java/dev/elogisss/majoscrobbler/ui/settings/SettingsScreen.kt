@@ -98,6 +98,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.random.Random
+import dev.elogisss.majoscrobbler.backup.readMainAppConfig
+import dev.elogisss.majoscrobbler.isTestBuild
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
@@ -2441,12 +2443,53 @@ private fun chartEntityLabelRes(entity: ChartEntity): Int = when (entity) {
     ChartEntity.TRACKS -> R.string.charts_entity_tracks
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CopyFromMainAppCard(viewModel: SettingsViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var result by remember { mutableStateOf<Boolean?>(null) }
+    var copying by remember { mutableStateOf(false) }
+    SectionLabel(stringResource(R.string.settings_test_section))
+    TonalCard {
+        Text(
+            text = stringResource(R.string.settings_test_summary),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Button(
+            onClick = {
+                copying = true
+                scope.launch {
+                    val yaml = withContext(Dispatchers.IO) { readMainAppConfig(context) }
+                    result = yaml != null &&
+                        viewModel.importYaml(yaml, ImportMode.REPLACE) is ImportOutcome.Success
+                    copying = false
+                }
+            },
+            enabled = !copying,
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.settings_test_copy))
+        }
+        result?.let { copied ->
+            ResultText(
+                stringResource(if (copied) R.string.settings_test_ok else R.string.settings_test_error),
+                isError = !copied,
+            )
+        }
+    }
+}
+
 @Composable
 private fun DataSettingsContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
     onRequestClearQueue: () -> Unit,
 ) {
+    if (isTestBuild(LocalContext.current.packageName)) {
+        CopyFromMainAppCard(viewModel)
+    }
     SectionLabel(stringResource(R.string.settings_data_section))
     OptionCardGroup {
     OptionCard(

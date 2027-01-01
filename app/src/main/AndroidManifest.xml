@@ -8,6 +8,8 @@
 
     <!-- Visibilidad mínima para listar launcher y reproductores de audio. -->
     <queries>
+        <!-- La app de prueba copia la configuración de la normal. -->
+        <package android:name="dev.elogisss.majoscrobbler" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -70,6 +72,12 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Solo responde a apps firmadas con la misma clave; ver ConfigShareProvider. -->
+        <provider
+            android:name=".backup.ConfigShareProvider"
+            android:authorities="${applicationId}.config"
+            android:exported="true" />
     </application>
 
 </manifest>
