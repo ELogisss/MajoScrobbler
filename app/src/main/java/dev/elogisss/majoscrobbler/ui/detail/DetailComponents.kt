@@ -2,11 +2,13 @@ package dev.elogisss.majoscrobbler.ui.detail
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -34,6 +37,7 @@ import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -69,6 +73,7 @@ import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.expressivePressScale
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
 import dev.elogisss.majoscrobbler.ui.components.rememberMotionCrossfadeMillis
 import dev.elogisss.majoscrobbler.ui.home.pulsePointHistoryRange
@@ -628,6 +633,142 @@ fun TopTracksRows(
                         waveSpeed = waveSpeed,
                     )
                 },
+            )
+        }
+    }
+}
+
+/** Bloque de artistas de una ficha: lista vertical en móvil y rejilla en pantallas anchas. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ArtistLinksSection(
+    artists: List<String>,
+    images: Map<String, ImageResolution>,
+    onOpenArtist: (String) -> Unit,
+    onRetryImage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (artists.isEmpty()) return
+    val avatarShape = MaterialShapes.Cookie4Sided.toShape()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 600.dp
+        if (!wide) {
+            ListGroup(
+                entries = artists.mapIndexed { index, artist ->
+                    ListGroupEntry(
+                        icon = null,
+                        title = artist,
+                        onClick = { onOpenArtist(artist) },
+                        badgeShape = avatarShape,
+                        tone = badgeToneFor(index),
+                        leading = {
+                            ArtistAvatarBadge(
+                                artist = artist,
+                                resolution = images[artist],
+                                shape = avatarShape,
+                                onRetry = { onRetryImage(artist) },
+                            )
+                        },
+                    )
+                },
+            )
+        } else {
+            val columns = if (maxWidth >= 760.dp) 3 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                artists.chunked(columns).forEachIndexed { rowIndex, rowArtists ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        rowArtists.forEach { artist ->
+                            ArtistGridTile(
+                                artist = artist,
+                                resolution = images[artist],
+                                shape = MaterialTheme.shapes.large,
+                                badgeShape = avatarShape,
+                                onClick = { onOpenArtist(artist) },
+                                onRetry = { onRetryImage(artist) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(columns - rowArtists.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistAvatarBadge(
+    artist: String,
+    resolution: ImageResolution?,
+    shape: androidx.compose.ui.graphics.Shape,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EntityImageBadge(
+        resolution = resolution,
+        hasImageId = true,
+        contentDescription = artist,
+        shape = shape,
+        modifier = modifier.size(48.dp),
+        placeholder = {
+            Icon(
+                imageVector = Icons.Filled.Person,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(24.dp),
+            )
+        },
+        onRetry = onRetry,
+    )
+}
+
+@Composable
+private fun ArtistGridTile(
+    artist: String,
+    resolution: ImageResolution?,
+    shape: androidx.compose.ui.graphics.Shape,
+    badgeShape: androidx.compose.ui.graphics.Shape,
+    onClick: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .heightIn(min = 72.dp)
+            .expressivePressScale(interactionSource),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        interactionSource = interactionSource,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ArtistAvatarBadge(
+                artist = artist,
+                resolution = resolution,
+                shape = badgeShape,
+                onRetry = onRetry,
+            )
+            Text(
+                text = artist,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
         }
     }

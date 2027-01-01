@@ -12,8 +12,11 @@ import android.service.notification.NotificationListenerService
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
 import dev.elogisss.majoscrobbler.data.DEFAULT_SERVER_PROFILE_ID
 import dev.elogisss.majoscrobbler.scrobble.ScrobbleThresholds
+import dev.elogisss.majoscrobbler.settings.ArtistSeparators
+import dev.elogisss.majoscrobbler.settings.splitArtists
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -44,8 +47,10 @@ internal fun extrapolatedPositionMs(
     return if (durationMs > 0L) wholeMs.coerceAtMost(durationMs) else wholeMs
 }
 
-internal fun metadataTextList(value: String?): List<String> =
-    value?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(it) }.orEmpty()
+internal fun metadataTextList(
+    value: String?,
+    separators: ArtistSeparators = ArtistSeparators(),
+): List<String> = splitArtists(value, separators)
 
 /**
  * Detecta reproducción por callbacks de MediaSession (sin polling). Todos los eventos se
@@ -73,6 +78,9 @@ class ScrobbleDetectionService : NotificationListenerService() {
     private var nextSessionId = 1L
     private val lastSnapshots = mutableMapOf<MediaController, PlaybackSnapshot>()
     private val scheduledChecks = mutableMapOf<String, Runnable>()
+    @Volatile
+    private var artistSeparators = ArtistSeparators()
+    private var artistSeparatorsJob: Job? = null
 
     private var sessionManager: MediaSessionManager? = null
     private var activeListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
@@ -83,6 +91,13 @@ class ScrobbleDetectionService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        val container = (application as MajoScrobblerApp).container
+        artistSeparatorsJob?.cancel()
+        artistSeparatorsJob = scope.launch {
+            container.settingsRepository.artistSeparators.collect { separators ->
+                artistSeparators = separators
+            }
+        }
         val manager = getSystemService(MediaSessionManager::class.java) ?: return
         sessionManager = manager
         val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
@@ -248,8 +263,14 @@ class ScrobbleDetectionService : NotificationListenerService() {
             submitSnapshot(controller, stoppedSnapshot, token, sessionId)
             return
         }
-        val artists = listOfNotNull(metadata.getString(MediaMetadata.METADATA_KEY_ARTIST))
-        val albumArtists = metadataTextList(metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))
+        val artists = metadataTextList(
+            metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
+            artistSeparators,
+        )
+        val albumArtists = metadataTextList(
+            metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
+            artistSeparators,
+        )
         val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM)
         val durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)
 

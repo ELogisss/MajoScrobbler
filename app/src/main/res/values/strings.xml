@@ -347,6 +347,15 @@
     <string name="settings_metadata_source_spotify_missing">faltan credenciales de Spotify</string>
     <string name="settings_metadata_move_up">Subir prioridad</string>
     <string name="settings_metadata_move_down">Bajar prioridad</string>
+    <string name="settings_artist_separators_section">Separación de artistas</string>
+    <string name="settings_artist_separator_comma_title">Coma (,)</string>
+    <string name="settings_artist_separator_comma_summary">Separa artistas escritos como «A, B».</string>
+    <string name="settings_artist_separator_ampersand_title">Ampersand (&amp;)</string>
+    <string name="settings_artist_separator_ampersand_summary">Separa colaboraciones escritas como «A &amp; B».</string>
+    <string name="settings_artist_separator_feat_title">Feat. (feat.)</string>
+    <string name="settings_artist_separator_feat_summary">Separa «A feat. B» y variantes feat., ft. o featuring.</string>
+    <string name="settings_artist_separator_cross_title">Cruz (×)</string>
+    <string name="settings_artist_separator_cross_summary">Separa colaboraciones escritas como «A × B».</string>
     <string name="settings_label_backup_export">Exportar</string>
     <string name="settings_label_backup_import">Importar</string>
     <string name="settings_pending_jsonl_title">Cola pendiente (JSONL)</string>

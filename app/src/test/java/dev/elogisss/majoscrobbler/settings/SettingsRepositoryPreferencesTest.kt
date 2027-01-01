@@ -37,6 +37,7 @@ class SettingsRepositoryPreferencesTest {
             repository.setChartPeriod("WEEK")
             repository.setChartEntity("ARTISTS")
             repository.setExternalImagesEnabled(false)
+            ArtistSeparator.entries.forEach { repository.setArtistSeparator(it, true) }
         }
     }
 
@@ -54,9 +55,25 @@ class SettingsRepositoryPreferencesTest {
             DEFAULT_DISABLED_METADATA_SOURCES,
             repository.uiPreferences.first().metadataDisabledSources,
         )
+        assertEquals(ArtistSeparators(), repository.artistSeparators.first())
+        assertEquals(ArtistSeparators(), repository.uiPreferences.first().artistSeparators)
         val thresholds = repository.scrobbleThresholds()
         assertEquals(30_000L, thresholds.minimumTrackDurationMs)
         assertEquals(0.5, thresholds.fraction, 0.0001)
+    }
+
+    @Test
+    fun artistSeparatorsArePersistedIndividually() = runTest {
+        repository.setArtistSeparator(ArtistSeparator.AMPERSAND, false)
+        repository.setArtistSeparator(ArtistSeparator.CROSS, false)
+
+        val separators = repository.artistSeparators.first()
+        assertEquals(true, separators.comma)
+        assertEquals(false, separators.ampersand)
+        assertEquals(true, separators.feat)
+        assertEquals(false, separators.cross)
+        assertEquals(separators, repository.uiPreferences.first().artistSeparators)
+        assertEquals(separators, repository.currentArtistSeparators())
     }
 
     @Test
