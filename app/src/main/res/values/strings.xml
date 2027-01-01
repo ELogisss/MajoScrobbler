@@ -57,6 +57,13 @@
     <string name="settings_profiles_delete_title">Eliminar servidor</string>
     <string name="settings_profiles_delete_message">Se eliminarán el perfil «%1$s» y sus secretos guardados. Los scrobbles pendientes de ese servidor se marcarán como fallidos. Esta acción no se puede deshacer.</string>
     <string name="settings_profiles_delete_confirm">Eliminar</string>
+    <string name="settings_profiles_others">Otros servidores</string>
+    <string name="settings_profiles_no_url">Sin URL configurada</string>
+    <string name="settings_profiles_configure">Configurar</string>
+    <string name="settings_profiles_admin_pill">Administrador</string>
+    <string name="settings_testing">Probando conexión…</string>
+    <string name="settings_basic_title">Autenticación básica</string>
+    <string name="settings_header_new">Cabecera nueva</string>
     <string name="settings_profiles_switched">Servidor activo cambiado.</string>
 
     <string name="settings_headers_title">Cabeceras personalizadas</string>
