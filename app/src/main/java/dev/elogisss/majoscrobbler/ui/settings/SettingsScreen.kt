@@ -1945,71 +1945,100 @@ private fun DataSettingsContent(
     if (isTestBuild(LocalContext.current.packageName)) {
         CopyFromMainAppCard(viewModel)
     }
-    SectionLabel(stringResource(R.string.settings_data_section))
-    OptionCardGroup {
-    OptionCard(
-        icon = Icons.Filled.Delete,
-        title = stringResource(R.string.settings_data_cache_label),
-        summary = stringResource(
-            R.string.settings_data_cache_summary,
-            state.cacheEntries,
-            cacheSizeText(state.cacheBytes),
-        ),
-        shape = optionCardShape(0, 2),
-        badgeShape = badgeShapeFor(0),
-        tone = badgeToneFor(0),
+    AppearanceColumns(
+        first = {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile(
+                    value = cacheSizeText(state.cacheBytes),
+                    label = stringResource(R.string.storage_stat_cache, state.cacheEntries),
+                    tone = BadgeTone.PRIMARY,
+                    modifier = Modifier.weight(1f),
+                )
+                StatTile(
+                    value = state.queueCount.toString(),
+                    label = stringResource(R.string.storage_stat_queue),
+                    tone = BadgeTone.TERTIARY,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        },
+        second = {
+            SectionLabel(stringResource(R.string.settings_data_section))
+            OptionCardGroup {
+                OptionCard(
+                    icon = Icons.Filled.Delete,
+                    title = stringResource(R.string.settings_data_cache_label),
+                    summary = stringResource(R.string.storage_cache_summary),
+                    shape = optionCardShape(0, 2),
+                    badgeShape = badgeShapeFor(0),
+                    tone = badgeToneFor(0),
+                ) {
+                    FilledTonalButton(
+                        onClick = viewModel::clearViewerCache,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(ButtonDefaults.MinHeight),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(stringResource(R.string.settings_data_cache_clear))
+                    }
+                    if (state.cacheClearedNotice) {
+                        ResultText(stringResource(R.string.settings_data_cache_cleared))
+                    }
+                }
+                OptionCard(
+                    icon = Icons.AutoMirrored.Filled.List,
+                    title = stringResource(R.string.settings_data_queue_label),
+                    summary = stringResource(R.string.settings_data_queue_summary, state.queueCount),
+                    shape = optionCardShape(1, 2),
+                    badgeShape = badgeShapeFor(1),
+                    tone = badgeToneFor(1),
+                ) {
+                    FilledTonalButton(
+                        onClick = onRequestClearQueue,
+                        enabled = state.queueCount > 0,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(ButtonDefaults.MinHeight),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(stringResource(R.string.settings_data_queue_clear))
+                    }
+                    if (state.queueClearedNotice) {
+                        ResultText(stringResource(R.string.settings_data_queue_cleared))
+                    }
+                }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StatTile(
+    value: String,
+    label: String,
+    tone: BadgeTone,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = tone.containerColor(),
+        contentColor = tone.contentColor(),
     ) {
-        Button(
-            onClick = viewModel::clearViewerCache,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ButtonDefaults.MinHeight),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-        ) {
+        Column(modifier = Modifier.padding(20.dp)) {
             Text(
-                text = stringResource(R.string.settings_data_cache_clear),
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
+                text = value,
+                style = MaterialTheme.typography.headlineMediumEmphasized,
+                maxLines = 1,
             )
+            Text(text = label, style = MaterialTheme.typography.bodyMedium, minLines = 2)
         }
-        if (state.cacheClearedNotice) {
-            Text(
-                text = stringResource(R.string.settings_data_cache_cleared),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-    OptionCard(
-        icon = Icons.AutoMirrored.Filled.List,
-        title = stringResource(R.string.settings_data_queue_label),
-        summary = stringResource(R.string.settings_data_queue_summary, state.queueCount),
-        shape = optionCardShape(1, 2),
-        badgeShape = badgeShapeFor(1),
-        tone = badgeToneFor(1),
-    ) {
-        FilledTonalButton(
-            onClick = onRequestClearQueue,
-            enabled = state.queueCount > 0,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ButtonDefaults.MinHeight),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_data_queue_clear),
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-            )
-        }
-        if (state.queueClearedNotice) {
-            Text(
-                text = stringResource(R.string.settings_data_queue_cleared),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
     }
 }
 
@@ -2085,117 +2114,138 @@ private fun BackupSettingsContent(viewModel: SettingsViewModel) {
         }
     }
 
-    SectionLabel(stringResource(R.string.settings_label_backup_export))
-    ListGroup(
-        entries = listOf(
-            ListGroupEntry(
-                icon = Icons.Filled.Check,
-                title = stringResource(R.string.settings_export_include_key),
-                badgeShape = badgeShapeFor(0),
-                tone = badgeToneFor(0),
-                switchChecked = includeApiKey,
-                onSwitchChange = { includeApiKey = it },
-            ),
-        ),
-    )
-    TonalCard {
-        FilledTonalButton(
-            onClick = {
-                exportNotice = false
-                exportError = null
-                scope.launch {
-                    pendingYaml = viewModel.exportYaml(includeApiKey)
-                    exportLauncher.launch("majoscrobbler-backup.yaml")
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ButtonDefaults.MinHeight),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_export),
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-            )
-        }
-        if (exportNotice) {
-            ResultText(stringResource(R.string.settings_export_saved))
-        }
-        exportError?.let { ResultText(it, isError = true) }
-    }
-    SectionLabel(stringResource(R.string.settings_label_backup_import))
-    TonalCard {
-        FilledTonalButton(
-            onClick = { showImport = !showImport },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(ButtonDefaults.MinHeight),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_import),
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-            )
-        }
-        if (showImport) {
-            OutlinedTextField(
-                value = importText,
-                onValueChange = { importText = it; importError = null; importMessage = null },
-                label = { Text(stringResource(R.string.settings_import_text)) },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 4,
-            )
-            OptionToggleGroup(
-                labels = listOf(
-                    stringResource(R.string.settings_import_replace),
-                    stringResource(R.string.settings_import_merge),
+    AppearanceColumns(
+        first = {
+            SectionLabel(stringResource(R.string.settings_label_backup_export))
+            ListGroup(
+                entries = listOf(
+                    ListGroupEntry(
+                        icon = Icons.Filled.Check,
+                        title = stringResource(R.string.storage_secrets_title),
+                        summary = stringResource(R.string.storage_secrets_summary),
+                        badgeShape = badgeShapeFor(0),
+                        tone = badgeToneFor(0),
+                        switchChecked = includeApiKey,
+                        onSwitchChange = { includeApiKey = it },
+                    ),
                 ),
-                selectedIndex = if (importMode == ImportMode.REPLACE) 0 else 1,
-                onSelect = { index ->
-                    importModeName = if (index == 0) {
-                        ImportMode.REPLACE.name
-                    } else {
-                        ImportMode.MERGE.name
-                    }
-                },
             )
-            CompactButtonRow(
-                firstLabel = stringResource(R.string.settings_import_from_file),
-                secondLabel = stringResource(R.string.settings_import_confirm),
-                onFirst = { importFileLauncher.launch(arrayOf("*/*")) },
-                onSecond = {
-                    scope.launch {
-                        when (val outcome = viewModel.importYaml(importText, importMode)) {
-                            is ImportOutcome.Success -> {
-                                importMessage = resources.getString(
-                                    R.string.settings_import_success,
-                                    outcome.ruleCount,
-                                )
-                                importError = null
-                                importText = ""
-                            }
-
-                            is ImportOutcome.Error -> {
-                                importError = outcome.message
-                                importMessage = null
-                            }
+            ExpressiveAnimatedVisibility(visible = includeApiKey) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ) {
+                    Text(
+                        text = stringResource(R.string.storage_secrets_warning),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+            TonalCard {
+                Button(
+                    onClick = {
+                        exportNotice = false
+                        exportError = null
+                        scope.launch {
+                            pendingYaml = viewModel.exportYaml(includeApiKey)
+                            exportLauncher.launch("majoscrobbler-backup.yaml")
                         }
-                    }
-                },
-            )
-            importMessage?.let { ResultText(it) }
-            importError?.let { ResultText(it, isError = true) }
-        }
-    }
-    SectionLabel(stringResource(R.string.settings_pending_jsonl_title))
-    TonalCard {
-        PendingQueueTransfer(
-            exportJsonl = viewModel::exportPendingJsonl,
-            importJsonl = viewModel::importPendingJsonl,
-        )
-    }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(ButtonDefaults.MinHeight),
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_export),
+                        style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
+                    )
+                }
+                if (exportNotice) {
+                    ResultText(stringResource(R.string.settings_export_saved))
+                }
+                exportError?.let { ResultText(it, isError = true) }
+            }
+        },
+        second = {
+            SectionLabel(stringResource(R.string.settings_label_backup_import))
+            TonalCard {
+                FilledTonalButton(
+                    onClick = { showImport = !showImport },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(ButtonDefaults.MinHeight),
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_import),
+                        style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
+                    )
+                }
+                if (showImport) {
+                    OutlinedTextField(
+                        value = importText,
+                        onValueChange = { importText = it; importError = null; importMessage = null },
+                        label = { Text(stringResource(R.string.settings_import_text)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 4,
+                    )
+                    OptionToggleGroup(
+                        labels = listOf(
+                            stringResource(R.string.settings_import_replace),
+                            stringResource(R.string.settings_import_merge),
+                        ),
+                        selectedIndex = if (importMode == ImportMode.REPLACE) 0 else 1,
+                        onSelect = { index ->
+                            importModeName = if (index == 0) {
+                                ImportMode.REPLACE.name
+                            } else {
+                                ImportMode.MERGE.name
+                            }
+                        },
+                    )
+                    CompactButtonRow(
+                        firstLabel = stringResource(R.string.settings_import_from_file),
+                        secondLabel = stringResource(R.string.settings_import_confirm),
+                        onFirst = { importFileLauncher.launch(arrayOf("*/*")) },
+                        onSecond = {
+                            scope.launch {
+                                when (val outcome = viewModel.importYaml(importText, importMode)) {
+                                    is ImportOutcome.Success -> {
+                                        importMessage = resources.getString(
+                                            R.string.settings_import_success,
+                                            outcome.ruleCount,
+                                        )
+                                        importError = null
+                                        importText = ""
+                                    }
+
+                                    is ImportOutcome.Error -> {
+                                        importError = outcome.message
+                                        importMessage = null
+                                    }
+                                }
+                            }
+                        },
+                    )
+                    importMessage?.let { ResultText(it) }
+                    importError?.let { ResultText(it, isError = true) }
+                }
+            }
+            SectionLabel(stringResource(R.string.settings_pending_jsonl_title))
+            TonalCard {
+                PendingQueueTransfer(
+                    exportJsonl = viewModel::exportPendingJsonl,
+                    importJsonl = viewModel::importPendingJsonl,
+                )
+            }
+        },
+    )
 }
 
 private fun packageVersionName(context: Context): String = runCatching {
