@@ -120,8 +120,6 @@ import dev.elogisss.majoscrobbler.ui.appearance.AppearanceViewModel
 import dev.elogisss.majoscrobbler.ui.appearance.ColorThemeScreen
 import dev.elogisss.majoscrobbler.ui.appearance.rememberThemeIsDark
 import dev.elogisss.majoscrobbler.ui.appearance.OptionSelectorContent
-import dev.elogisss.majoscrobbler.ui.apps.AppSelector
-import dev.elogisss.majoscrobbler.ui.apps.rememberInstalledApps
 import dev.elogisss.majoscrobbler.ui.components.BrandLogo
 import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
 import dev.elogisss.majoscrobbler.ui.components.CompactButtonRow
@@ -263,7 +261,7 @@ private enum class DataTab(val labelRes: Int) {
     BACKUP(R.string.settings_tab_backup),
 }
 
-private enum class AppsFilterTab(val labelRes: Int) {
+internal enum class AppsFilterTab(val labelRes: Int) {
     ALLOWED(R.string.settings_apps_tab_allowed),
     BLOCKED(R.string.settings_apps_tab_blocked),
 }
@@ -1576,58 +1574,6 @@ private fun ConnectionProfileDialogs(
             icon = Icons.Filled.Delete,
             destructive = true,
         )
-    }
-}
-
-@Composable
-private fun AppsSettingsContent(
-    state: SettingsUiState,
-    viewModel: SettingsViewModel,
-) {
-    val appsHandle = rememberInstalledApps()
-    val tabs = AppsFilterTab.entries
-    var selectedTabName by rememberSaveable { mutableStateOf(AppsFilterTab.ALLOWED.name) }
-    val selectedTab = runCatching { AppsFilterTab.valueOf(selectedTabName) }
-        .getOrDefault(AppsFilterTab.ALLOWED)
-    SectionLabel(stringResource(R.string.settings_apps_section))
-    TonalCard {
-        OptionToggleGroup(
-            labels = tabs.map { tab -> stringResource(tab.labelRes) },
-            selectedIndex = selectedTab.ordinal,
-            onSelect = { index -> selectedTabName = tabs[index].name },
-        )
-        when (selectedTab) {
-            AppsFilterTab.ALLOWED -> AppSelector(
-                selected = state.allowedApps,
-                onSelectionChange = viewModel::onAllowedAppsChange,
-                appsState = appsHandle.state,
-                onReload = appsHandle.reload,
-                multiple = true,
-                limitToPlayerPreview = true,
-            )
-
-            AppsFilterTab.BLOCKED -> AppSelector(
-                selected = state.blockedApps,
-                onSelectionChange = viewModel::onBlockedAppsChange,
-                appsState = appsHandle.state,
-                onReload = appsHandle.reload,
-                multiple = true,
-                limitToPlayerPreview = true,
-            )
-        }
-    }
-    TonalCard {
-        Button(
-            onClick = viewModel::saveApps,
-            modifier = Modifier.fillMaxWidth(),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-        ) {
-            Text(stringResource(R.string.rules_apps_save))
-        }
-    }
-    if (state.appsSavedNotice) {
-        SettingsInfoCard(text = stringResource(R.string.settings_saved))
     }
 }
 

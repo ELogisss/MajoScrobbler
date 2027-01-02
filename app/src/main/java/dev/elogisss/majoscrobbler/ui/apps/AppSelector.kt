@@ -32,10 +32,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -70,7 +72,7 @@ import kotlinx.coroutines.withContext
  * - Formas: icono de cada app en una insignia con forma de MaterialShapes (`badgeShapeFor`);
  *   lista en ListGroup/ListRow tonal; botones con ButtonDefaults.shapes().
  * - Movimiento: escala de la insignia seleccionada con defaultSpatialSpec de motionScheme.
- * - Componentes: OutlinedTextField con búsqueda, ListGroup/ListRow, Switch, TextButton
+ * - Componentes: TextField relleno con búsqueda, ListGroup/ListRow, Switch, TextButton
  *   para quitar selección, LoadingIndicator y tarjetas tonales para vacío/permiso/error.
  * - Énfasis: nombre de app titleMedium, contador de seleccionadas en primary y estados claros.
  * - Ajustes: solo tokens del tema; <queries> en el manifest (nunca QUERY_ALL_PACKAGES).
@@ -277,12 +279,19 @@ fun AppSelector(
             )
         }
 
-        OutlinedTextField(
+        TextField(
             value = query,
             onValueChange = { query = it },
-            label = { Text(stringResource(R.string.apps_search)) },
+            placeholder = { Text(stringResource(R.string.apps_search)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = {}),
             modifier = Modifier.fillMaxWidth(),
@@ -343,6 +352,7 @@ fun AppSelector(
                                     icon = null,
                                     title = app.label,
                                     summary = app.packageName,
+                                    summaryMaxLines = 1,
                                     onClick = {
                                         onSelectionChange(
                                             toggleAppSelection(selected, app.packageName, multiple),
