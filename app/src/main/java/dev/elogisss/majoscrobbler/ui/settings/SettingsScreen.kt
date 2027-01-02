@@ -166,7 +166,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.math.roundToInt
 
 internal enum class SettingsSection(val titleRes: Int) {
     MAIN(R.string.settings_title),
@@ -1578,69 +1577,6 @@ private fun ConnectionProfileDialogs(
             destructive = true,
         )
     }
-}
-
-@Composable
-private fun ScrobblingSettingsContent(
-    state: SettingsUiState,
-    viewModel: SettingsViewModel,
-) {
-    SectionLabel(stringResource(R.string.settings_scrobble_section))
-    TonalCard {
-        val fractionOptions = listOf(0.25, 0.5, 0.75, 0.9).map { value ->
-            value to stringResource(R.string.settings_percent, (value * 100).roundToInt())
-        }
-        val linkedFraction = fractionOptions
-            .minByOrNull { kotlin.math.abs(it.first - state.scrobbleFraction) }
-            ?.first ?: state.scrobbleFraction
-        Text(
-            text = stringResource(R.string.settings_scrobble_fraction_label),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        OptionToggleGroup(
-            labels = fractionOptions.map { it.second },
-            selectedIndex = fractionOptions.indexOfFirst { it.first == linkedFraction }
-                .coerceAtLeast(0),
-            onSelect = { index ->
-                viewModel.setScrobbleFraction(fractionOptions[index].first)
-            },
-        )
-    }
-    TonalCard {
-        val durationOptions = listOf(15, 30, 45, 60).map { seconds ->
-            seconds to stringResource(R.string.settings_seconds_short, seconds)
-        }
-        val linkedDuration = durationOptions
-            .minByOrNull { kotlin.math.abs(it.first - state.minTrackDurationSeconds) }
-            ?.first ?: state.minTrackDurationSeconds
-        Text(
-            text = stringResource(R.string.settings_scrobble_duration_label),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        OptionToggleGroup(
-            labels = durationOptions.map { it.second },
-            selectedIndex = durationOptions.indexOfFirst { it.first == linkedDuration }
-                .coerceAtLeast(0),
-            onSelect = { index ->
-                viewModel.setMinTrackDurationSeconds(durationOptions[index].first)
-            },
-        )
-    }
-    ListGroup(
-        entries = listOf(
-            ListGroupEntry(
-                icon = Icons.Filled.PlayArrow,
-                title = stringResource(R.string.settings_ignore_remote_title),
-                summary = stringResource(R.string.settings_ignore_remote_summary),
-                badgeShape = badgeShapeFor(1),
-                tone = badgeToneFor(1),
-                switchChecked = state.ignoreRemotePlayback,
-                onSwitchChange = viewModel::setIgnoreRemotePlayback,
-            ),
-        ),
-    )
 }
 
 @Composable
