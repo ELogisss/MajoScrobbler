@@ -1,6 +1,17 @@
 <resources>
     <string name="settings_scrobble_section">Regla de scrobble</string>
-    <string name="settings_apps_section">Filtro de apps</string>
+    <string name="settings_apps_section">Lista de apps</string>
+    <string name="settings_apps_all">Se escuchan todas las apps</string>
+    <string name="settings_apps_save_hint">Guarda para aplicar los cambios.</string>
+    <plurals name="settings_apps_only">
+        <item quantity="one">Solo se escucha %1$d app</item>
+        <item quantity="other">Solo se escuchan %1$d apps</item>
+    </plurals>
+    <plurals name="settings_apps_except">
+        <item quantity="one">Todas las apps menos %1$d</item>
+        <item quantity="other">Todas las apps menos %1$d</item>
+    </plurals>
+    <string name="settings_apps_tab_count">%1$s · %2$d</string>
     <string name="settings_nav_labels_section">Etiquetas</string>
     <string name="settings_nav_preview_section">Vista previa</string>
     <string name="settings_screens_section">Inicio y Charts</string>
@@ -16,7 +27,7 @@
 
     <string name="settings_row_scrobble_thresholds">Umbrales de scrobble</string>
     <string name="settings_row_scrobble_thresholds_summary">Fracción reproducida y duración mínima de pista</string>
-    <string name="settings_row_apps">Apps permitidas y bloqueadas</string>
+    <string name="settings_row_apps">Filtro de apps</string>
     <string name="settings_row_apps_summary">Elige qué apps pueden crear scrobbles</string>
     <string name="settings_row_screens">Pantallas</string>
     <string name="settings_row_screens_summary">Periodo de Inicio y valores por defecto de Charts</string>
@@ -40,7 +51,7 @@
     <string name="settings_percent">%1$d %%</string>
     <string name="settings_seconds_short">%1$d s</string>
 
-    <string name="settings_apps_title">Apps permitidas y bloqueadas</string>
+    <string name="settings_apps_title">Filtro de apps</string>
 
     <string name="settings_nav_bar_section">Barra</string>
     <string name="settings_nav_scroll_section">Desplazamiento</string>
