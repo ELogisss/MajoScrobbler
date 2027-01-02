@@ -1,15 +1,18 @@
-# MajoScrobbler v0.3.0-beta.13
+# MajoScrobbler v0.3.0-beta.14
 
-Decimotercera beta de la serie 0.3: mejoras en Artista, Álbum y Ajustes, «Acerca de» como funda de disco, app de prueba y estabilidad de estado y pestañas.
+Decimocuarta beta de la serie 0.3: nueva identidad «Onda enviada», rediseños de Ajustes, Reglas, Cola y estado del scrobbler, y mejoras en Inicio, fichas, Historial, Charts y Canciones sin álbum.
 
 ## Cambios
 
-- **Artista y Álbum:** medallas con icono; tarjetas de álbum con altura uniforme de dos líneas; Pulse integrado en su propia tarjeta; se elimina el bloque Rendimiento; acciones de Administrar como filas tonales con iconos; los álbumes repetidos de un artista se agrupan y los títulos no cambian la altura.
-- **Ajustes:** menú reagrupado en Servidor y conexión, Scrobbling, Herramientas, Personalización y Sistema y datos; entrada de submenús y cambio entre secciones sin saltos; las figuras Material de las tarjetas giran al pulsar sin alterar el icono.
-- **Acerca de:** rediseñado como la funda de un disco, con vinilo giratorio a 33⅓ rpm (pausa y arrastre), manifiesto, créditos, enlaces, dependencias y contraportada.
-- **App de prueba:** variante `preview` («MajoScrobbler Test», icono naranja) que convive con la app normal, no envía scrobbles y puede copiar la configuración del perfil activo; incluye workflow que publica su APK en cada PR.
-- **Scrobbler:** estado de conexión con comprobación inicial para evitar avisos falsos y pantalla de carga mientras se obtiene el estado.
-- **Pestañas:** el alpha de las páginas de PagedTabs se mantiene estable al volver a una pestaña tras hacer scroll en otra.
+- **Marca:** nuevo logo «Onda enviada» en recursos Android (icono adaptativo con capa monochrome, símbolo y notificación) y kit de marca en `branding/`.
+- **Inicio:** la frase del encabezado reserva siempre dos líneas; el contenido inferior ya no se desplaza al alternar frases de una y dos líneas.
+- **Fichas:** mini Charts y mini Historial acotados a la ficha, sin búsqueda global, filtros bloqueados ni gesto horizontal hacia otras secciones; se retira la sección de medallas.
+- **Historial:** las sugerencias de filtro muestran la imagen de artista, canción o álbum en lugar del icono genérico.
+- **Ajustes:** rediseño de Conexión (servidores y detalle por pestañas), Umbrales de scrobble con vista previa en vivo, Filtro de apps con resumen y pestañas, y fuentes de portadas/separación de artistas con tarjetas y vista previa.
+- **Scrobbler:** rediseño del estado del scrobbler y de su aviso global, con permisos claros y acciones directas.
+- **Reglas:** presets agrupados con iconos y barra ondulada, estado vacío con acceso a presets, probador y editor reorganizados.
+- **Cola:** resumen con pendientes y fallidos, reintentar, deshacer descartados, actualizar desde cabecera o pull-to-refresh y borrado con icono de papelera.
+- **Administración:** Scrobble manual con más margen interior en los campos; Canciones sin álbum con selección múltiple por pulsación larga, fusión con destino y borrado secuencial de scrobbles con progreso y reintento de fallidas.
 
 ## Problemas conocidos
 
