@@ -10,19 +10,32 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
@@ -31,11 +44,16 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -52,14 +71,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.detection.ListenerRebinder
 import dev.elogisss.majoscrobbler.detection.ScrobblerProblem
-import dev.elogisss.majoscrobbler.ui.components.BadgeTone
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.MaxContentWidth
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
-import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
-import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
-import androidx.compose.foundation.layout.widthIn
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
+
+/** Permisos que se comprueban: notificaciones y batería. */
+private const val PERMISSION_COUNT = 2
+
+/** A partir de este ancho el aviso pone la acción en la misma fila. */
+private val WideMinWidth = 600.dp
 
 private fun problemText(problem: ScrobblerProblem): Int = when (problem) {
     ScrobblerProblem.NO_ACCESS -> R.string.status_problem_no_access
@@ -95,52 +117,179 @@ fun ScrobblerWarningBanner(
                     .widthIn(max = MaxContentWidth)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                shape = MaterialTheme.shapes.large,
+                shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
             ) {
-                Column(
-                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                BoxWithConstraints {
+                    val wide = maxWidth >= WideMinWidth
+                    Column(
+                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ShapedIconBadge(
-                            icon = Icons.Filled.Warning,
-                            shape = badgeShapeFor(4),
-                            tone = BadgeTone.TERTIARY,
-                        )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.status_inactive),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                text = stringResource(problemText(shownProblem)),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ErrorBadge()
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.status_inactive),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = stringResource(problemText(shownProblem)),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                            if (wide) FixButton(onFix)
+                            IconButton(
+                                onClick = viewModel::dismiss,
+                                modifier = Modifier.size(48.dp),
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.status_ignore),
+                                )
+                            }
                         }
-                    }
-                    Row(
-                        modifier = Modifier.align(Alignment.End),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextButton(onClick = viewModel::dismiss, shapes = ButtonDefaults.shapes()) {
-                            Text(
-                                text = stringResource(R.string.status_ignore),
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        }
-                        Button(onClick = onFix, shapes = ButtonDefaults.shapes()) {
-                            Text(stringResource(R.string.status_fix))
-                        }
+                        if (!wide) FixButton(onFix, Modifier.fillMaxWidth())
                     }
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ErrorBadge() {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .background(MaterialTheme.colorScheme.error, MaterialShapes.SoftBurst.toShape()),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Warning,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onError,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FixButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        shapes = ButtonDefaults.shapes(),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.error,
+            contentColor = MaterialTheme.colorScheme.onError,
+        ),
+    ) {
+        Text(stringResource(R.string.status_fix))
+    }
+}
+
+/** Estado principal: figura que cambia con el estado, titular grande y acción directa. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StatusHero(
+    problem: ScrobblerProblem?,
+    readyCount: Int,
+    onFix: (() -> Unit)?,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    val active = problem == null
+    val container by animateColorAsState(
+        targetValue = if (active) scheme.primaryContainer else scheme.errorContainer,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "statusContainer",
+    )
+    val content = if (active) scheme.onPrimaryContainer else scheme.onErrorContainer
+    val accent = if (active) scheme.primary else scheme.error
+    val onAccent = if (active) scheme.onPrimary else scheme.onError
+    val progress by animateFloatAsState(
+        targetValue = readyCount / PERMISSION_COUNT.toFloat(),
+        animationSpec = motion.slowSpatialSpec(),
+        label = "statusReady",
+    )
+    val scaleSpec = motion.defaultSpatialSpec<Float>()
+    val fadeSpec = motion.defaultEffectsSpec<Float>()
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().expressiveContentSize(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = container,
+        contentColor = content,
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AnimatedContent(
+                targetState = active,
+                transitionSpec = {
+                    (scaleIn(scaleSpec) + fadeIn(fadeSpec)) togetherWith
+                        (scaleOut(scaleSpec) + fadeOut(fadeSpec))
+                },
+                label = "statusShape",
+            ) { isActive ->
+                val shape = if (isActive) MaterialShapes.Cookie12Sided else MaterialShapes.SoftBurst
+                Box(
+                    modifier = Modifier.size(112.dp).background(accent, shape.toShape()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isActive) Icons.Filled.Check else Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = onAccent,
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(
+                    if (active) R.string.status_active else R.string.status_inactive,
+                ),
+                style = MaterialTheme.typography.headlineMedium,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(problem?.let(::problemText) ?: R.string.status_active_summary),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+            )
+            LinearWavyProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+                color = accent,
+                trackColor = scheme.surfaceContainerHighest,
+            )
+            Text(
+                text = stringResource(R.string.status_ready_count, readyCount, PERMISSION_COUNT),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            if (onFix != null) FixButton(onFix, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun CheckMark(ready: Boolean) {
+    Icon(
+        imageVector = if (ready) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+        contentDescription = null,
+        tint = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+        modifier = Modifier.size(24.dp),
+    )
 }
 
 /** Submenú de Ajustes: estado, permisos y notificación fija. */
@@ -173,37 +322,17 @@ fun ScrobblerStatusContent(
     }
     val problem = state.problem
 
-    ListGroup(
-        entries = listOf(
-            ListGroupEntry(
-                icon = if (problem == null) Icons.Filled.Check else Icons.Filled.Warning,
-                title = stringResource(
-                    if (problem == null) R.string.status_active else R.string.status_inactive,
-                ),
-                summary = stringResource(
-                    problem?.let(::problemText) ?: R.string.status_active_summary,
-                ),
-                summaryMaxLines = 4,
-                containerColor = if (problem == null) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.errorContainer
-                },
-                contentColor = if (problem == null) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onErrorContainer
-                },
-                onClick = when (problem) {
-                    ScrobblerProblem.NO_ACCESS -> { { openNotificationAccess(context) } }
-                    ScrobblerProblem.DISCONNECTED -> {
-                        { ListenerRebinder.from(context).ensureConnected() }
-                    }
-                    ScrobblerProblem.NO_SERVER -> onOpenConnection
-                    null -> null
-                },
-            ),
-        ),
+    StatusHero(
+        problem = problem,
+        readyCount = listOf(state.accessGranted, state.batteryUnrestricted).count { it },
+        onFix = when (problem) {
+            ScrobblerProblem.NO_ACCESS -> { { openNotificationAccess(context) } }
+            ScrobblerProblem.DISCONNECTED -> {
+                { ListenerRebinder.from(context).ensureConnected() }
+            }
+            ScrobblerProblem.NO_SERVER -> onOpenConnection
+            null -> null
+        },
     )
 
     SectionLabel(stringResource(R.string.status_permissions_section))
@@ -220,6 +349,8 @@ fun ScrobblerStatusContent(
                     },
                 ),
                 onClick = { openNotificationAccess(context) },
+                trailing = { CheckMark(state.accessGranted) },
+                summaryMaxLines = 4,
             ),
             ListGroupEntry(
                 icon = Icons.Filled.SettingsIcon,
@@ -233,13 +364,21 @@ fun ScrobblerStatusContent(
                 ),
                 summaryMaxLines = 3,
                 onClick = { openBattery(context, state.batteryUnrestricted) },
+                trailing = { CheckMark(state.batteryUnrestricted) },
             ),
             ListGroupEntry(
                 icon = Icons.Filled.Info,
                 title = stringResource(R.string.status_dkma_title),
                 summary = stringResource(R.string.status_dkma_summary),
-                summaryMaxLines = 3,
+                summaryMaxLines = 4,
                 onClick = { openDontKillMyApp(context) },
+                trailing = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
             ),
         ),
         firstTone = 1,

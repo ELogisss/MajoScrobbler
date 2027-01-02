@@ -7,6 +7,7 @@
     <string name="status_problem_no_access">Falta el acceso a notificaciones.</string>
     <string name="status_problem_disconnected">Android desconectó el servicio. Toca para reconectar o desactiva y activa el acceso a notificaciones.</string>
     <string name="status_problem_no_server">No hay ningún servidor configurado.</string>
+    <string name="status_ready_count">%1$d de %2$d permisos listos</string>
     <string name="status_ignore">Ignorar</string>
     <string name="status_fix">Revisar</string>
     <string name="status_permissions_section">Permisos y segundo plano</string>
