@@ -1,11 +1,14 @@
 package dev.elogisss.majoscrobbler.ui.admin
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMerge
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -32,19 +37,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +69,7 @@ import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
+import dev.elogisss.majoscrobbler.ui.components.SearchField
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
@@ -79,7 +89,7 @@ import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
  *   aparición de barra de selección/mensajes con expressiveItemModifier y TonalCard animada.
  * - Componentes: PageHeader, ListRow con pulsación larga, TonalCard, ButtonGroup conectado,
  *   ConfirmDialog para borrar y fusionar, Checkbox de selección y banners del viewer.
- * - Énfasis: contador N canciones en titleLarge primary, selección en título medio y acciones
+ * - Énfasis: resumen con Cookie12Sided, filtro, dos columnas desde 600 dp, selección en título medio y acciones
  *   destructivas con colores de error del tema.
  * - Ajustes: tokens del tema, fondo transparente, LocalBottomBarInset, strings.xml y sin
  *   animaciones fijas.
@@ -100,6 +110,15 @@ fun AlbumlessTracksScreen(
     val selectionMode = state.selectedKeys.isNotEmpty()
     var pendingDelete by rememberSaveable { mutableStateOf(false) }
     var showMerge by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val visible = remember(tracks, query) {
+        val needle = query.trim()
+        tracks.orEmpty().filter { chart ->
+            needle.isEmpty() ||
+                chart.track.title.contains(needle, ignoreCase = true) ||
+                chart.track.artists.any { it.contains(needle, ignoreCase = true) }
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshAdminAvailability()
     }
@@ -120,6 +139,9 @@ fun AlbumlessTracksScreen(
                 onRefresh = { startRefresh(true) },
                 modifier = Modifier.fillMaxSize(),
             ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val columns = if (maxWidth >= 600.dp) 2 else 1
+                val rows = visible.chunked(columns)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
@@ -140,13 +162,19 @@ fun AlbumlessTracksScreen(
                         )
                     }
 
-                    if (tracks != null) {
-                        item(key = "count") {
-                            Text(
-                                text = pluralCount(state.count),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                    if (!tracks.isNullOrEmpty()) {
+                        item(key = "summary") {
+                            AlbumlessSummary(
+                                count = state.count,
+                                scrobbles = tracks.sumOf { it.scrobbles.toLong() },
+                            )
+                        }
+                        item(key = "filter") {
+                            SearchField(
+                                query = query,
+                                onQueryChange = { query = it },
+                                placeholder = stringResource(R.string.albumless_redesign_filter),
+                                modifier = Modifier.padding(vertical = 8.dp),
                             )
                         }
                     }
@@ -225,38 +253,56 @@ fun AlbumlessTracksScreen(
                             )
                         }
 
-                        tracks != null -> itemsIndexed(
-                            items = tracks,
-                            key = { index, track ->
-                                "${albumlessTrackKey(track)}|$index"
-                            },
-                        ) { index, track ->
-                            val selected = albumlessTrackKey(track) in state.selectedKeys
-                            AlbumlessTrackRow(
-                                track = track,
-                                index = index,
-                                count = tracks.size,
-                                selectionMode = selectionMode,
-                                selected = selected,
-                                enabled = !state.busy,
-                                onClick = {
-                                    if (selectionMode) {
-                                        viewModel.toggleSelection(track)
-                                    } else if (!state.busy) {
-                                        onOpenTrack(track.track.artists, track.track.title)
-                                    }
-                                },
-                                onLongClick = {
-                                    if (!state.busy) viewModel.toggleSelection(track)
-                                },
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                                    placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                                    fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                                ),
+                        tracks != null && visible.isEmpty() -> item(key = "no_match") {
+                            ViewerEmptyState(
+                                title = stringResource(R.string.search_empty_title),
+                                message = stringResource(R.string.manual_scrobble_search_empty),
                             )
                         }
+
+                        tracks != null -> itemsIndexed(
+                            items = rows,
+                            key = { index, row -> "${albumlessTrackKey(row.first())}|$index" },
+                        ) { rowIndex, row ->
+                            Row(
+                                modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                        placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                        fadeOutSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                                    )
+                                    .fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                row.forEachIndexed { column, track ->
+                                    AlbumlessTrackRow(
+                                        track = track,
+                                        index = rowIndex * columns + column,
+                                        row = rowIndex,
+                                        rowCount = rows.size,
+                                        selectionMode = selectionMode,
+                                        selected = albumlessTrackKey(track) in state.selectedKeys,
+                                        enabled = !state.busy,
+                                        onClick = {
+                                            if (selectionMode) {
+                                                viewModel.toggleSelection(track)
+                                            } else if (!state.busy) {
+                                                onOpenTrack(track.track.artists, track.track.title)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (!state.busy) viewModel.toggleSelection(track)
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(columns - row.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
+                }
                 }
             }
         }
@@ -297,13 +343,49 @@ fun AlbumlessTracksScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun pluralCount(count: Int): String =
-    androidx.compose.ui.res.pluralStringResource(
-        R.plurals.albumless_tracks_count,
-        count,
-        count,
-    )
+private fun AlbumlessSummary(count: Int, scrobbles: Long) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.tertiary,
+                        shape = MaterialShapes.Cookie12Sided.toShape(),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Album,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiary,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = pluralStringResource(R.plurals.albumless_tracks_count, count, count),
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                )
+                Text(
+                    text = stringResource(R.string.albumless_redesign_total, scrobbles),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -669,7 +751,8 @@ private fun MergeTracksDialog(
 private fun AlbumlessTrackRow(
     track: ChartTrack,
     index: Int,
-    count: Int,
+    row: Int,
+    rowCount: Int,
     selectionMode: Boolean,
     selected: Boolean,
     enabled: Boolean,
@@ -682,7 +765,7 @@ private fun AlbumlessTrackRow(
         icon = Icons.Filled.MusicNote,
         title = track.track.title.ifBlank { "—" },
         summary = artists,
-        shape = listGroupShape(index = index, count = count),
+        shape = listGroupShape(index = row, count = rowCount),
         badgeShape = badgeShapeFor(index),
         tone = badgeToneFor(index),
         onClick = onClick,
@@ -702,12 +785,18 @@ private fun AlbumlessTrackRow(
                     enabled = enabled,
                 )
             } else {
-                Text(
-                    text = track.scrobbles.toString(),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        text = track.scrobbles.toString(),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
             }
         },
     )

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="manual_redesign_album_section">Álbum (opcional)</string>
+    <string name="manual_redesign_when_section">Cuándo</string>
+    <string name="manual_redesign_when_now">Ahora</string>
+    <string name="manual_redesign_when_custom">Otra hora</string>
+    <string name="manual_redesign_preview_title">Sin título</string>
+    <string name="manual_redesign_preview_artist">Sin artista</string>
+    <string name="albumless_redesign_filter">Filtrar por canción o artista</string>
+    <string name="albumless_redesign_total">Scrobbles en total: %1$d</string>
+</resources>

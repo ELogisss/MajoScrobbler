@@ -1,8 +1,10 @@
 package dev.elogisss.majoscrobbler.ui.admin
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,19 +21,21 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,17 +46,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -73,6 +81,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -82,12 +91,15 @@ import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.components.AppSnackbarEffect
 import dev.elogisss.majoscrobbler.ui.components.AppSnackbarHost
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
+import dev.elogisss.majoscrobbler.ui.components.ExpressiveAnimatedVisibility
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
+import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.SearchField
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerEmptyState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerErrorState
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerLoading
@@ -102,16 +114,10 @@ import java.util.Locale
 
 /**
  * Expressive plan (Scrobble manual):
- * - Formas: TonalCard para bloques de formulario, InputChip para artistas, ListGroup con filas
- *   tonal y Switch para opciones, ButtonGroup conectado para Scrobble/Repetir y
- *   FilledTonalIconButton de 48dp en resultados.
- * - Movimiento: LoadingIndicator dentro del botón de envío y Snackbar para el resultado; sin
- *   tarjetas que empujen el contenido; resto con motionScheme del tema.
- * - Componentes: PageHeader, SectionLabel, TonalCard, OutlinedTextField, InputChip, ListGroup,
- *   Switch, ButtonGroup, DatePickerDialog, TimePicker, SnackbarHost, ListGroup y estados viewer.
- * - Énfasis: título headlineMedium, etiquetas de sección en primary y resultado en Snackbar.
- * - Ajustes: solo tokens del tema, fondo transparente, imePadding y LocalBottomBarInset; todos
- *   los textos en strings.xml.
+ * - Formas: vista previa con Cookie9Sided, campos rellenos redondeados, InputChip y ListGroup.
+ * - Movimiento: expressiveContentSize, ExpressiveAnimatedVisibility y LoadingIndicator.
+ * - Componentes: PageHeader, SectionLabel, TonalCard, TextField, OptionToggleGroup, Button.
+ * - Responsivo: dos columnas desde 600 dp.
  */
 @OptIn(
     ExperimentalMaterial3ExpressiveApi::class,
@@ -125,7 +131,6 @@ fun ManualScrobbleScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val bottomInset = LocalBottomBarInset.current
-    val buttonHeight = ButtonDefaults.MinHeight
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val configuration = LocalConfiguration.current
@@ -137,6 +142,10 @@ fun ManualScrobbleScreen(
     val dateTime = remember(state.customDateTime) {
         parseManualDateTime(state.customDateTime) ?: LocalDateTime.now()
     }
+    val dateLabel = dateTime.toLocalDate().format(
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale),
+    )
+    val timeLabel = dateTime.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -155,7 +164,7 @@ fun ManualScrobbleScreen(
     val searchHasOutcome = state.searchSection?.let { it.data != null || it.error != null } == true
     LaunchedEffect(searchHasOutcome) {
         if (searchHasOutcome) {
-            listState.animateScrollToItem(5)
+            listState.animateScrollToItem(SearchSectionIndex)
         }
     }
 
@@ -185,251 +194,178 @@ fun ManualScrobbleScreen(
                         )
                     }
 
-                    item(key = "form") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SectionLabel(stringResource(R.string.manual_scrobble_section_track))
-                            TonalCard {
-                                ChipField(
-                                    label = stringResource(R.string.manual_scrobble_artists),
-                                    chips = state.artists,
-                                    input = state.artistInput,
-                                    onInputChange = viewModel::onArtistInputChange,
-                                    onAdd = viewModel::addArtist,
-                                    onRemove = viewModel::removeArtistAt,
-                                )
-                                OutlinedTextField(
-                                    value = state.title,
-                                    onValueChange = viewModel::onTitleChange,
-                                    label = {
-                                        Text(stringResource(R.string.manual_scrobble_title_label))
-                                    },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                ChipField(
-                                    label = stringResource(R.string.manual_scrobble_album_artists),
-                                    chips = state.albumArtists,
-                                    input = state.albumArtistInput,
-                                    onInputChange = viewModel::onAlbumArtistInputChange,
-                                    onAdd = viewModel::addAlbumArtist,
-                                    onRemove = viewModel::removeAlbumArtistAt,
-                                )
-                                OutlinedTextField(
-                                    value = state.album,
-                                    onValueChange = viewModel::onAlbumChange,
-                                    label = {
-                                        Text(stringResource(R.string.manual_scrobble_album))
-                                    },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
+                    item(key = "preview") {
+                        ScrobblePreview(
+                            title = state.title.trim(),
+                            artists = addChip(state.artists, state.artistInput),
+                            album = state.album.trim(),
+                            time = if (state.useCustomTime) "$dateLabel · $timeLabel" else null,
+                        )
                     }
 
-                    item(key = "options") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ListGroup(
-                                entries = listOf(
-                                    ListGroupEntry(
-                                        icon = Icons.Filled.Schedule,
-                                        title = stringResource(
-                                            R.string.manual_scrobble_custom_time,
-                                        ),
-                                        titleMaxLines = 3,
-                                        switchChecked = state.useCustomTime,
-                                        onSwitchChange = viewModel::setUseCustomTime,
-                                    ),
-                                    ListGroupEntry(
-                                        icon = Icons.Filled.Album,
-                                        title = stringResource(
-                                            R.string.manual_scrobble_album_artists_fallback,
-                                        ),
-                                        titleMaxLines = 3,
-                                        switchChecked = state.useTrackArtistsFallback,
-                                        onSwitchChange = viewModel::setUseTrackArtistsFallback,
-                                    ),
-                                ),
-                                firstTone = 3,
-                            )
-                            if (state.useCustomTime) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    FilledTonalButton(
-                                        onClick = { showDatePicker = true },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(buttonHeight),
-                                        shapes = ButtonDefaults.shapes(),
-                                        contentPadding = ButtonDefaults.contentPaddingFor(
-                                            ButtonDefaults.ExtraSmallContainerHeight,
-                                        ),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.CalendarMonth,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(
-                                                ButtonDefaults.iconSizeFor(buttonHeight),
+                    item(key = "form") {
+                        BoxWithConstraints {
+                            val song: @Composable () -> Unit = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SectionLabel(
+                                        stringResource(R.string.manual_scrobble_section_track),
+                                    )
+                                    TonalCard {
+                                        FormField(
+                                            value = state.title,
+                                            onValueChange = viewModel::onTitleChange,
+                                            label = stringResource(
+                                                R.string.manual_scrobble_title_label,
                                             ),
+                                            icon = Icons.Filled.MusicNote,
                                         )
-                                        Text(
-                                            text = dateTime.toLocalDate().format(
-                                                DateTimeFormatter.ofLocalizedDate(
-                                                    FormatStyle.MEDIUM,
-                                                ).withLocale(locale),
-                                            ),
-                                            style = ButtonDefaults.textStyleFor(buttonHeight),
-                                            modifier = Modifier.padding(
-                                                start = ButtonDefaults.iconSpacingFor(
-                                                    buttonHeight,
-                                                ),
-                                            ),
-                                            maxLines = 1,
+                                        ChipField(
+                                            label = stringResource(R.string.manual_scrobble_artists),
+                                            icon = Icons.Filled.Person,
+                                            chips = state.artists,
+                                            input = state.artistInput,
+                                            onInputChange = viewModel::onArtistInputChange,
+                                            onAdd = viewModel::addArtist,
+                                            onRemove = viewModel::removeArtistAt,
                                         )
                                     }
-                                    FilledTonalButton(
-                                        onClick = { showTimePicker = true },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(buttonHeight),
-                                        shapes = ButtonDefaults.shapes(),
-                                        contentPadding = ButtonDefaults.contentPaddingFor(
-                                            ButtonDefaults.ExtraSmallContainerHeight,
-                                        ),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AccessTime,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(
-                                                ButtonDefaults.iconSizeFor(buttonHeight),
-                                            ),
+                                    SectionLabel(
+                                        stringResource(R.string.manual_redesign_album_section),
+                                        modifier = Modifier.padding(top = 8.dp),
+                                    )
+                                    TonalCard {
+                                        FormField(
+                                            value = state.album,
+                                            onValueChange = viewModel::onAlbumChange,
+                                            label = stringResource(R.string.manual_scrobble_album),
+                                            icon = Icons.Filled.Album,
                                         )
-                                        Text(
-                                            text = dateTime.toLocalTime().format(
-                                                DateTimeFormatter.ofPattern("HH:mm"),
+                                        ChipField(
+                                            label = stringResource(
+                                                R.string.manual_scrobble_album_artists,
                                             ),
-                                            style = ButtonDefaults.textStyleFor(buttonHeight),
-                                            modifier = Modifier.padding(
-                                                start = ButtonDefaults.iconSpacingFor(
-                                                    buttonHeight,
-                                                ),
-                                            ),
-                                            maxLines = 1,
+                                            icon = Icons.Filled.Group,
+                                            chips = state.albumArtists,
+                                            input = state.albumArtistInput,
+                                            onInputChange = viewModel::onAlbumArtistInputChange,
+                                            onAdd = viewModel::addAlbumArtist,
+                                            onRemove = viewModel::removeAlbumArtistAt,
                                         )
                                     }
+                                    ListGroup(
+                                        entries = listOf(
+                                            ListGroupEntry(
+                                                icon = Icons.Filled.Group,
+                                                title = stringResource(
+                                                    R.string.manual_scrobble_album_artists_fallback,
+                                                ),
+                                                titleMaxLines = 3,
+                                                switchChecked = state.useTrackArtistsFallback,
+                                                onSwitchChange =
+                                                    viewModel::setUseTrackArtistsFallback,
+                                            ),
+                                        ),
+                                        firstTone = 3,
+                                    )
                                 }
                             }
-                        }
-                    }
-
-                    item(key = "actions") {
-                        ButtonGroup(
-                            modifier = Modifier.fillMaxWidth(),
-                            overflowIndicator = { menuState ->
-                                ButtonGroupDefaults.OverflowIndicator(menuState)
-                            },
-                            horizontalArrangement = Arrangement.spacedBy(
-                                ButtonGroupDefaults.ConnectedSpaceBetween,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val groupScope = this
-                            customItem(
-                                buttonGroupContent = {
+                            val send: @Composable () -> Unit = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SectionLabel(
+                                        stringResource(R.string.manual_redesign_when_section),
+                                    )
+                                    OptionToggleGroup(
+                                        labels = listOf(
+                                            stringResource(R.string.manual_redesign_when_now),
+                                            stringResource(R.string.manual_redesign_when_custom),
+                                        ),
+                                        selectedIndex = if (state.useCustomTime) 1 else 0,
+                                        onSelect = { viewModel.setUseCustomTime(it == 1) },
+                                        icons = listOf(Icons.Filled.Bolt, Icons.Filled.Schedule),
+                                    )
+                                    ExpressiveAnimatedVisibility(visible = state.useCustomTime) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            PickerButton(
+                                                icon = Icons.Filled.CalendarMonth,
+                                                text = dateLabel,
+                                                onClick = { showDatePicker = true },
+                                                modifier = Modifier.weight(1.4f),
+                                            )
+                                            PickerButton(
+                                                icon = Icons.Filled.AccessTime,
+                                                text = timeLabel,
+                                                onClick = { showTimePicker = true },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
                                     Button(
-                                        onClick = viewModel::scrobble,
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            keyboard?.hide()
+                                            viewModel.scrobble()
+                                        },
                                         enabled = !state.busy,
                                         shapes = ButtonDefaults.shapes(),
-                                        modifier = with(groupScope) {
-                                            Modifier.weight(1f)
-                                        }.height(buttonHeight),
-                                        contentPadding = ButtonDefaults.contentPaddingFor(
-                                            buttonHeight,
-                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 8.dp)
+                                            .height(ButtonDefaults.MediumContainerHeight),
                                     ) {
                                         if (state.busy) {
                                             LoadingIndicator(
-                                                modifier = Modifier.size(
-                                                    ButtonDefaults.iconSizeFor(buttonHeight),
-                                                ),
-                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(32.dp),
+                                                color = MaterialTheme.colorScheme.primary,
                                             )
                                         } else {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(24.dp),
+                                            )
                                             Text(
                                                 text = stringResource(
                                                     R.string.manual_scrobble_submit,
                                                 ),
-                                                style = ButtonDefaults.textStyleFor(buttonHeight),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                modifier = Modifier.padding(start = 8.dp),
                                             )
                                         }
                                     }
-                                },
-                                menuContent = { menuState ->
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(R.string.manual_scrobble_submit),
-                                            )
-                                        },
-                                        enabled = !state.busy,
-                                        onClick = {
-                                            viewModel.scrobble()
-                                            menuState.dismiss()
-                                        },
-                                    )
-                                },
-                            )
-                            customItem(
-                                buttonGroupContent = {
                                     FilledTonalButton(
                                         onClick = viewModel::repeatLast,
                                         enabled = state.lastDraft != null && !state.busy,
                                         shapes = ButtonDefaults.shapes(),
-                                        modifier = with(groupScope) {
-                                            Modifier.weight(1f)
-                                        }.height(buttonHeight),
-                                        contentPadding = ButtonDefaults.contentPaddingFor(
-                                            buttonHeight,
-                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Refresh,
                                             contentDescription = null,
-                                            modifier = Modifier.size(
-                                                ButtonDefaults.iconSizeFor(buttonHeight),
-                                            ),
+                                            modifier = Modifier.size(ButtonDefaults.IconSize),
                                         )
                                         Text(
-                                            text = stringResource(
-                                                R.string.manual_scrobble_repeat,
-                                            ),
-                                            style = ButtonDefaults.textStyleFor(buttonHeight),
+                                            text = stringResource(R.string.manual_scrobble_repeat),
                                             modifier = Modifier.padding(
-                                                start = ButtonDefaults.iconSpacingFor(
-                                                    buttonHeight,
-                                                ),
+                                                start = ButtonDefaults.IconSpacing,
                                             ),
                                         )
                                     }
-                                },
-                                menuContent = { menuState ->
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(R.string.manual_scrobble_repeat),
-                                            )
-                                        },
-                                        enabled = state.lastDraft != null && !state.busy,
-                                        onClick = {
-                                            viewModel.repeatLast()
-                                            menuState.dismiss()
-                                        },
-                                    )
-                                },
-                            )
+                                }
+                            }
+                            if (maxWidth >= 600.dp) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Box(modifier = Modifier.weight(1.2f)) { song() }
+                                    Box(modifier = Modifier.weight(1f)) { send() }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    song()
+                                    send()
+                                }
+                            }
                         }
                     }
 
@@ -590,25 +526,199 @@ fun ManualScrobbleScreen(
     }
 }
 
+/** Índice del rótulo de búsqueda: cabecera, vista previa y formulario van antes. */
+private const val SearchSectionIndex = 3
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ScrobblePreview(
+    title: String,
+    artists: List<String>,
+    album: String,
+    time: String?,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .expressiveContentSize(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = MaterialShapes.Cookie9Sided.toShape(),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title.ifEmpty {
+                        stringResource(R.string.manual_redesign_preview_title)
+                    },
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = artists.joinToString(", ").ifEmpty {
+                        stringResource(R.string.manual_redesign_preview_artist)
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (album.isNotEmpty()) {
+                    Text(
+                        text = album,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = time ?: stringResource(R.string.manual_redesign_when_now),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(imageVector = icon, contentDescription = null) },
+        singleLine = true,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        shape = MaterialTheme.shapes.large,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PickerButton(
+    icon: ImageVector,
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        shapes = ButtonDefaults.shapes(),
+        modifier = modifier.height(48.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.IconSize),
+        )
+        Text(
+            text = text,
+            maxLines = 1,
+            modifier = Modifier.padding(start = ButtonDefaults.IconSpacing),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ChipField(
     label: String,
+    icon: ImageVector,
     chips: List<String>,
     input: String,
     onInputChange: (String) -> Unit,
     onAdd: () -> Unit,
     onRemove: (Int) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FormField(
+                value = input,
+                onValueChange = onInputChange,
+                label = label,
+                icon = icon,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onAdd() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .onPreviewKeyEvent { event ->
+                        if (
+                            event.type == KeyEventType.KeyDown &&
+                            (event.key == Key.Enter || event.key == Key.Tab)
+                        ) {
+                            onAdd()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+            )
+            FilledTonalIconButton(
+                onClick = onAdd,
+                enabled = input.isNotBlank(),
+                modifier = Modifier.size(56.dp),
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.manual_scrobble_add_chip),
+                )
+            }
+        }
         if (chips.isNotEmpty()) {
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .expressiveContentSize(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 chips.forEachIndexed { index, chip ->
                     InputChip(
-                        selected = false,
+                        selected = true,
                         onClick = { onRemove(index) },
                         label = { Text(chip) },
                         trailingIcon = {
@@ -624,41 +734,6 @@ private fun ChipField(
                 }
             }
         }
-        OutlinedTextField(
-            value = input,
-            onValueChange = onInputChange,
-            label = { Text(label) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onAdd() }),
-            trailingIcon = {
-                Box(modifier = Modifier.padding(end = 12.dp)) {
-                    FilledTonalIconButton(
-                        onClick = onAdd,
-                        modifier = Modifier.size(48.dp),
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = stringResource(R.string.manual_scrobble_add_chip),
-                        )
-                    }
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .onPreviewKeyEvent { event ->
-                    if (
-                        event.type == KeyEventType.KeyDown &&
-                        (event.key == Key.Enter || event.key == Key.Tab)
-                    ) {
-                        onAdd()
-                        true
-                    } else {
-                        false
-                    }
-                },
-        )
     }
 }
 
