@@ -4,40 +4,54 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,11 +60,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,12 +86,10 @@ import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
 import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
 import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
-import dev.elogisss.majoscrobbler.ui.components.PageHeader
-import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
-import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.settings.AdminSettingsContent
 import dev.elogisss.majoscrobbler.ui.settings.ConnectionProfileTab
 import dev.elogisss.majoscrobbler.ui.settings.HeadersSettingsContent
@@ -93,15 +112,11 @@ internal fun previousOnboardingStep(step: OnboardingStep): OnboardingStep? =
 
 /**
  * Expressive plan (Bienvenida guiada):
- * - Formas: BrandMark en la cabecera, ShapedIconBadge con MaterialShapes distintos para el
- *   plan, permisos y servidor; tarjetas tonales con esquinas del tema.
- * - Movimiento: transición entre pasos con slide + fade usando defaultSpatialSpec/fastEffectsSpec
- *   del motionScheme; botones Expressive con shapes() que cambian al pulsar.
- * - Componentes: PageHeader, SectionLabel, TonalCard, ShapedIconBadge, OptionToggleGroup no
- *   aplica; botones Button/FilledTonalButton, LinearWavyProgressIndicator para el avance.
- * - Énfasis: titular headlineSmall por paso, insignias de color y estado de conexión legible.
- * - Ajustes: solo tokens del tema; textos en strings.xml/strings_restyle_r4; densidad y
- *   movimiento del usuario se respetan en tamaños y transiciones.
+ * - Formas: héroe Cookie12Sided con satélites, insignias y puntos de avance en píldora.
+ * - Movimiento: springs del motionScheme en la entrada del héroe, los puntos y las tarjetas;
+ *   sin animación si el sistema las desactiva.
+ * - Componentes: HorizontalPager, Button, FilledTonalIconButton, OptionToggleGroup, TonalCard.
+ * - Responsivo: la portada pasa a dos columnas desde 600 dp.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -113,6 +128,7 @@ fun OnboardingScreen(
     val scope = rememberCoroutineScope()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var notificationsGranted by remember { mutableStateOf(isNotificationAccessGranted(context)) }
+    var batteryGranted by remember { mutableStateOf(isBatteryUnrestricted(context)) }
     val bottomInset = LocalBottomBarInset.current
     val animationsEnabled = rememberSystemAnimationsEnabled()
     var stepName by rememberSaveable { mutableStateOf(OnboardingStep.WELCOME.name) }
@@ -150,18 +166,13 @@ fun OnboardingScreen(
             }
         }
     }
-    val progress by animateFloatAsState(
-        targetValue = (step.ordinal + 1) / OnboardingStep.entries.size.toFloat(),
-        animationSpec = if (animationsEnabled) {
-            motionScheme.defaultSpatialSpec()
-        } else {
-            snap()
-        },
-        label = "onboardingProgress",
-    )
+    BackHandler(enabled = step != OnboardingStep.WELCOME) {
+        previousOnboardingStep(step)?.let(goToStep)
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         notificationsGranted = isNotificationAccessGranted(context)
+        batteryGranted = isBatteryUnrestricted(context)
     }
 
     val finish: () -> Unit = {
@@ -179,7 +190,12 @@ fun OnboardingScreen(
         }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
+        color = Color.Transparent,
+    ) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
@@ -192,39 +208,21 @@ fun OnboardingScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                PageHeader(
-                    title = stringResource(R.string.onboarding_title),
-                    leading = { BrandMark(size = 44.dp) },
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(
-                            R.string.onboarding_step_progress,
-                            step.ordinal + 1,
-                            OnboardingStep.entries.size,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    LinearWavyProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
+                StepDots(current = step.ordinal)
 
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
+                    pageSpacing = 24.dp,
                     key = { page -> OnboardingStep.entries[page].name },
                 ) { page ->
                     when (OnboardingStep.entries[page]) {
-                        OnboardingStep.WELCOME -> OnboardingWelcomeContent()
+                        OnboardingStep.WELCOME -> OnboardingWelcomeContent(animationsEnabled)
                         OnboardingStep.PERMISSIONS -> OnboardingPermissionsContent(
                             notificationsGranted = notificationsGranted,
+                            batteryGranted = batteryGranted,
                             onOpenNotifications = {
                                 val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                                 runCatching { context.startActivity(intent) }
@@ -255,56 +253,35 @@ fun OnboardingScreen(
                     }
                 }
 
-                when (step) {
-                    OnboardingStep.WELCOME -> Button(
-                        onClick = {
-                            nextOnboardingStep(step)?.let(goToStep)
-                        },
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .widthIn(max = 280.dp)
-                            .fillMaxWidth()
-                            .height(ButtonDefaults.MinHeight),
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.contentPaddingFor(
-                            ButtonDefaults.MinHeight,
-                        ),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.onboarding_start),
-                            style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-                        )
-                    }
-
-                    OnboardingStep.PERMISSIONS -> OnboardingNavigation(
-                        backLabel = stringResource(R.string.onboarding_back),
-                        onBack = {
-                            previousOnboardingStep(step)?.let(goToStep)
-                        },
-                        primaryLabel = stringResource(R.string.onboarding_next),
-                        onPrimary = {
-                            nextOnboardingStep(step)?.let(goToStep)
-                        },
-                    )
-
-                    OnboardingStep.SERVER -> OnboardingNavigation(
-                        backLabel = stringResource(R.string.onboarding_back),
-                        onBack = {
-                            previousOnboardingStep(step)?.let(goToStep)
-                        },
-                        primaryLabel = stringResource(R.string.onboarding_finish),
-                        onPrimary = {
-                            when {
-                                state.serverUrl.isBlank() || state.savedNotice -> finish()
-                                serverUrlValid -> {
-                                    finishAfterSave = true
-                                    viewModel.save()
-                                }
+                OnboardingNavigation(
+                    onBack = previousOnboardingStep(step)?.let { previous ->
+                        { goToStep(previous) }
+                    },
+                    primaryLabel = stringResource(
+                        when (step) {
+                            OnboardingStep.WELCOME -> R.string.onboarding_start
+                            OnboardingStep.PERMISSIONS -> R.string.onboarding_next
+                            OnboardingStep.SERVER -> if (state.serverUrl.isBlank()) {
+                                R.string.welcome_skip
+                            } else {
+                                R.string.onboarding_finish
                             }
                         },
-                        primaryEnabled = state.serverUrl.isBlank() || serverUrlValid,
-                    )
-                }
+                    ),
+                    onPrimary = {
+                        val next = nextOnboardingStep(step)
+                        when {
+                            next != null -> goToStep(next)
+                            state.serverUrl.isBlank() || state.savedNotice -> finish()
+                            serverUrlValid -> {
+                                finishAfterSave = true
+                                viewModel.save()
+                            }
+                        }
+                    },
+                    primaryEnabled = step != OnboardingStep.SERVER ||
+                        state.serverUrl.isBlank() || serverUrlValid,
+                )
             }
         }
     }
@@ -344,87 +321,157 @@ fun OnboardingScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun OnboardingWelcomeContent() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        TonalCard {
-            Text(
-                text = stringResource(R.string.onboarding_welcome_headline),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(R.string.onboarding_welcome_body),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        TonalCard {
-            OnboardingPlanRow(
-                icon = Icons.Filled.Notifications,
-                badgeIndex = 0,
-                title = stringResource(R.string.onboarding_plan_permissions_title),
-                body = stringResource(R.string.onboarding_plan_permissions_body),
-            )
-            OnboardingPlanRow(
-                icon = Icons.Filled.Dns,
-                badgeIndex = 1,
-                title = stringResource(R.string.onboarding_plan_server_title),
-                body = stringResource(R.string.onboarding_plan_server_body),
-            )
-            OnboardingPlanRow(
-                icon = Icons.Filled.CheckCircle,
-                badgeIndex = 2,
-                title = stringResource(R.string.onboarding_plan_ready_title),
-                body = stringResource(R.string.onboarding_plan_ready_body),
-            )
-        }
-    }
-}
-
-@Composable
-private fun OnboardingPlanRow(
-    icon: ImageVector,
-    badgeIndex: Int,
-    title: String,
-    body: String,
-) {
+private fun StepDots(current: Int) {
+    val description = stringResource(
+        R.string.onboarding_step_progress,
+        current + 1,
+        OnboardingStep.entries.size,
+    )
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        ShapedIconBadge(
-            icon = icon,
-            shape = badgeShapeFor(badgeIndex),
-            tone = badgeToneFor(badgeIndex),
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+        OnboardingStep.entries.forEach { entry ->
+            val width by animateDpAsState(
+                targetValue = if (entry.ordinal == current) 40.dp else 10.dp,
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                label = "stepDot",
             )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Box(
+                modifier = Modifier
+                    .height(10.dp)
+                    .width(width.coerceAtLeast(0.dp))
+                    .background(
+                        color = if (entry.ordinal <= current) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        shape = CircleShape,
+                    ),
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OnboardingWelcomeContent(animationsEnabled: Boolean) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 600.dp
+        val heroSize = min(min(if (wide) maxWidth / 2 else maxWidth * 0.72f, maxHeight * 0.5f), 300.dp)
+        val text: @Composable () -> Unit = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_welcome_headline),
+                    style = MaterialTheme.typography.displaySmallEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(R.string.welcome_tagline),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight),
+            verticalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (wide) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(32.dp),
+                ) {
+                    WelcomeHero(heroSize, animationsEnabled)
+                    Box(modifier = Modifier.weight(1f)) { text() }
+                }
+            } else {
+                WelcomeHero(heroSize, animationsEnabled)
+                text()
+            }
+        }
+    }
+}
+
+/** Logo sobre una galleta expresiva; cada toque la hace girar con un muelle. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun WelcomeHero(size: Dp, animationsEnabled: Boolean) {
+    var turns by rememberSaveable { mutableIntStateOf(0) }
+    var entered by remember { mutableStateOf(!animationsEnabled) }
+    LaunchedEffect(Unit) { entered = true }
+    val rotation by animateFloatAsState(
+        targetValue = if (entered) turns * 90f else -90f,
+        animationSpec = if (animationsEnabled) {
+            MaterialTheme.motionScheme.slowSpatialSpec()
+        } else {
+            snap()
+        },
+        label = "heroRotation",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.6f,
+        animationSpec = MaterialTheme.motionScheme.slowSpatialSpec(),
+        label = "heroScale",
+    )
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { rotationZ = rotation }
+                .clip(MaterialShapes.Cookie12Sided.toShape())
+                .background(scheme.primaryContainer)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { if (animationsEnabled) turns++ },
+        )
+        BrandMark(size = size * 0.5f, tint = scheme.onPrimaryContainer)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(size * 0.22f)
+                .graphicsLayer { rotationZ = -rotation }
+                .background(scheme.tertiary, MaterialShapes.Clover4Leaf.toShape()),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .size(size * 0.18f)
+                .graphicsLayer { rotationZ = rotation }
+                .background(scheme.secondary, MaterialShapes.Sunny.toShape()),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OnboardingPermissionsContent(
     notificationsGranted: Boolean,
+    batteryGranted: Boolean,
     onOpenNotifications: () -> Unit,
     onOpenBattery: () -> Unit,
 ) {
@@ -432,45 +479,100 @@ private fun OnboardingPermissionsContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             text = stringResource(R.string.onboarding_permissions_title),
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = stringResource(R.string.onboarding_permissions_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = stringResource(
+                R.string.welcome_permissions_count,
+                listOf(notificationsGranted, batteryGranted).count { it },
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(bottom = 8.dp),
         )
-        SectionLabel(stringResource(R.string.onboarding_permissions_label))
-        OnboardingCard(
+        PermissionCard(
             icon = Icons.Filled.Notifications,
             badgeIndex = 0,
             title = stringResource(R.string.onboarding_notifications_title),
             body = stringResource(R.string.onboarding_notifications_body),
-            status = stringResource(
-                if (notificationsGranted) {
-                    R.string.onboarding_notifications_granted
-                } else {
-                    R.string.onboarding_notifications_missing
-                },
-            ),
-            statusGranted = notificationsGranted,
+            granted = notificationsGranted,
             actionLabel = stringResource(R.string.onboarding_notifications_open),
             onAction = onOpenNotifications,
         )
-        OnboardingCard(
+        PermissionCard(
             icon = Icons.Filled.Lock,
             badgeIndex = 1,
             title = stringResource(R.string.onboarding_battery_title),
             body = stringResource(R.string.onboarding_battery_body),
-            status = null,
-            statusGranted = false,
+            granted = batteryGranted,
             actionLabel = stringResource(R.string.onboarding_battery_open),
             onAction = onOpenBattery,
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PermissionCard(
+    icon: ImageVector,
+    badgeIndex: Int,
+    title: String,
+    body: String,
+    granted: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .expressiveContentSize(),
+        shape = if (granted) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large,
+        color = if (granted) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        contentColor = if (granted) scheme.onPrimaryContainer else scheme.onSurface,
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                ShapedIconBadge(
+                    icon = if (granted) Icons.Filled.Check else icon,
+                    shape = badgeShapeFor(badgeIndex),
+                    tone = badgeToneFor(badgeIndex),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = title, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = if (granted) {
+                            stringResource(R.string.onboarding_notifications_granted)
+                        } else {
+                            body
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            if (!granted) {
+                Button(
+                    onClick = onAction,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(actionLabel)
+                }
+            }
+        }
     }
 }
 
@@ -504,24 +606,22 @@ private fun OnboardingServerContent(
             )
             Text(
                 text = stringResource(R.string.onboarding_server_title),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
         Text(
-            text = stringResource(R.string.onboarding_server_body),
+            text = stringResource(R.string.welcome_server_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TonalCard {
-            OptionToggleGroup(
-                labels = ConnectionProfileTab.entries.map { stringResource(it.labelRes) },
-                selectedIndex = tab.ordinal,
-                onSelect = { index ->
-                    ConnectionProfileTab.entries.getOrNull(index)?.let { tabName = it.name }
-                },
-            )
-        }
+        OptionToggleGroup(
+            labels = ConnectionProfileTab.entries.map { stringResource(it.labelRes) },
+            selectedIndex = tab.ordinal,
+            onSelect = { index ->
+                ConnectionProfileTab.entries.getOrNull(index)?.let { tabName = it.name }
+            },
+        )
         when (tab) {
             ConnectionProfileTab.SERVER -> ProfileServerSettingsContent(
                 state = state,
@@ -547,124 +647,47 @@ private fun OnboardingServerContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun OnboardingNavigation(
-    backLabel: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     primaryLabel: String,
     onPrimary: () -> Unit,
-    primaryEnabled: Boolean = true,
+    primaryEnabled: Boolean,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilledTonalButton(
-            onClick = onBack,
-            modifier = Modifier
-                .weight(1f)
-                .height(ButtonDefaults.MinHeight),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-        ) {
-            Text(
-                text = backLabel,
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-            )
+        if (onBack != null) {
+            FilledTonalIconButton(
+                onClick = onBack,
+                modifier = Modifier.size(ButtonDefaults.MediumContainerHeight),
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.onboarding_back),
+                )
+            }
         }
         Button(
             onClick = onPrimary,
             enabled = primaryEnabled,
             modifier = Modifier
                 .weight(1f)
-                .height(ButtonDefaults.MinHeight),
+                .height(ButtonDefaults.MediumContainerHeight),
             shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
         ) {
-            Text(
-                text = primaryLabel,
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-            )
+            Text(text = primaryLabel, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
 
-@Composable
-private fun OnboardingCard(
-    icon: ImageVector,
-    badgeIndex: Int,
-    title: String,
-    body: String,
-    status: String?,
-    statusGranted: Boolean,
-    actionLabel: String,
-    onAction: () -> Unit,
-) {
-    TonalCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            ShapedIconBadge(
-                icon = icon,
-                shape = badgeShapeFor(badgeIndex),
-                tone = badgeToneFor(badgeIndex),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        status?.let {
-            val container = if (statusGranted) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.tertiaryContainer
-            }
-            val content = if (statusGranted) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onTertiaryContainer
-            }
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = container,
-            ) {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = content,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-        }
-        Button(
-            onClick = onAction,
-            shapes = ButtonDefaults.shapes(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = ButtonDefaults.MinHeight),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-        ) {
-            Text(
-                text = actionLabel,
-                style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-            )
-        }
-    }
-}
+private fun isBatteryUnrestricted(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)
+        ?.isIgnoringBatteryOptimizations(context.packageName) == true
 
 private fun isNotificationAccessGranted(context: Context): Boolean {
     val enabled = Settings.Secure.getString(
