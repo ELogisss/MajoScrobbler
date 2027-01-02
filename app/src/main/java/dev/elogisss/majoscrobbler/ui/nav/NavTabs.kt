@@ -128,12 +128,17 @@ fun shouldAnimateFarJumpTransition(
     animationsEnabled: Boolean,
 ): Boolean = animationsEnabled && distance > 1
 
-/** True si el pager principal puede arrastrarse: en Ajustes se bloquea dentro de un submenú y en Historial con filtro activo. */
+/**
+ * True si el pager principal puede arrastrarse: en Ajustes se bloquea dentro de un submenú, en
+ * Historial con filtro activo y en las vistas secundarias filtradas (mini Charts / mini Historial).
+ */
 fun mainPagerUserScrollEnabled(
     currentRoute: String?,
     settingsInSubmenu: Boolean,
     historyFilterActive: Boolean = false,
-): Boolean = !(currentRoute == NavRoutes.SETTINGS && settingsInSubmenu) &&
+    secondaryFilterActive: Boolean = false,
+): Boolean = !secondaryFilterActive &&
+    !(currentRoute == NavRoutes.SETTINGS && settingsInSubmenu) &&
     !(currentRoute == NavRoutes.HISTORY && historyFilterActive)
 
 /** Umbral de ancho por debajo del cual AUTO muestra solo iconos (sin nombres). */

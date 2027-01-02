@@ -43,4 +43,28 @@ class FilterSearchFieldTest {
         assertTrue(suggestions.any { it.kind == SearchSuggestionKind.ARTIST })
         assertTrue(suggestions.any { it.kind == SearchSuggestionKind.ALBUM })
     }
+
+    @Test
+    fun suggestionsCarryEntityImagePathsFromSearchResponse() {
+        val withImages = SearchResponse(
+            artists = listOf(SearchArtist(artist = "Laufey", image = "/image?artist_id=42")),
+            tracks = listOf(
+                SearchTrack(
+                    track = Track(artists = listOf("Laufey"), title = "From The Start"),
+                    image = "/image?track_id=99",
+                ),
+            ),
+            albums = listOf(
+                SearchAlbum(
+                    album = Album(artists = listOf("Laufey"), albumtitle = "Bewitched"),
+                    image = "/image?album_id=7",
+                ),
+            ),
+        )
+        val suggestions = withImages.toFilterSuggestions()
+        assertEquals(
+            setOf("/image?artist_id=42", "/image?track_id=99", "/image?album_id=7"),
+            suggestions.mapNotNull { it.image }.toSet(),
+        )
+    }
 }

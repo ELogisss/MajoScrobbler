@@ -34,10 +34,12 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,9 +58,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.elogisss.majoscrobbler.R
+import dev.elogisss.majoscrobbler.maloja.ImageReference
+import dev.elogisss.majoscrobbler.maloja.MalojaImages
 import dev.elogisss.majoscrobbler.maloja.SearchResponse
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.viewer.EntityFilter
+import dev.elogisss.majoscrobbler.viewer.ImageResolution
 
 enum class SearchSuggestionKind {
     ARTIST,
@@ -71,6 +76,7 @@ data class SearchSuggestion(
     val title: String,
     val subtitle: String?,
     val kind: SearchSuggestionKind,
+    val image: String? = null,
 )
 
 /** Convierte la respuesta de `/search` en sugerencias aplicables como filtro de entidad. */
@@ -84,6 +90,7 @@ fun SearchResponse.toFilterSuggestions(
             title = result.artist.ifBlank { "—" },
             subtitle = null,
             kind = SearchSuggestionKind.ARTIST,
+            image = result.image,
         )
     }.take(maxPerKind)
     val tracks = if (includeTracks) {
@@ -96,6 +103,7 @@ fun SearchResponse.toFilterSuggestions(
                 title = result.track.title.ifBlank { "—" },
                 subtitle = result.track.artists.joinToString(", ").takeIf { it.isNotBlank() },
                 kind = SearchSuggestionKind.TRACK,
+                image = result.image,
             )
         }.take(maxPerKind)
     } else {
@@ -111,6 +119,7 @@ fun SearchResponse.toFilterSuggestions(
             subtitle = (result.album.displayArtist?.takeIf { it.isNotBlank() }
                 ?: result.album.artists.joinToString(", ")).takeIf { it.isNotBlank() },
             kind = SearchSuggestionKind.ALBUM,
+            image = result.image,
         )
     }.take(maxPerKind)
     val interleaved = buildList {
@@ -302,13 +311,14 @@ fun FilterSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     filter: EntityFilter?,
-    onClearFilter: () -> Unit,
+    onClearFilter: (() -> Unit)?,
     onSelectSuggestion: (EntityFilter) -> Unit,
     searchSection: ViewerSection<SearchResponse>?,
     placeholder: String,
     modifier: Modifier = Modifier,
     includeTrackSuggestions: Boolean = true,
     showSuggestions: Boolean = true,
+    suggestionImages: Map<ImageReference, ImageResolution> = emptyMap(),
     onRetry: (() -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
@@ -383,21 +393,50 @@ fun FilterSearchField(
                             )
                         } else {
                             ListGroup(
-                                entries = suggestions.map { suggestion ->
+                                entries = suggestions.mapIndexed { index, suggestion ->
                                     val icon = when (suggestion.kind) {
                                         SearchSuggestionKind.ARTIST -> Icons.Filled.Person
                                         SearchSuggestionKind.TRACK -> Icons.Filled.MusicNote
                                         SearchSuggestionKind.ALBUM -> Icons.Filled.Album
                                     }
+                                    val imageRef = MalojaImages.parseImageReference(suggestion.image)
+                                    val shape = when (suggestion.kind) {
+                                        SearchSuggestionKind.ARTIST -> MaterialShapes.Cookie4Sided.toShape()
+                                        SearchSuggestionKind.TRACK,
+                                        SearchSuggestionKind.ALBUM -> MaterialShapes.Cookie9Sided.toShape()
+                                    }
                                     ListGroupEntry(
-                                        icon = icon,
+                                        icon = if (imageRef == null) icon else null,
                                         title = suggestion.title,
                                         summary = suggestion.subtitle,
+                                        badgeShape = badgeShapeFor(index),
                                         onClick = {
                                             suggestionsDismissed = true
                                             focusManager.clearFocus()
                                             keyboard?.hide()
                                             onSelectSuggestion(suggestion.filter)
+                                        },
+                                        leading = if (imageRef != null) {
+                                            {
+                                                EntityImageBadge(
+                                                    resolution = suggestionImages[imageRef],
+                                                    hasImageId = true,
+                                                    contentDescription = suggestion.title,
+                                                    shape = shape,
+                                                    modifier = Modifier.size(44.dp),
+                                                    loadingSize = 20.dp,
+                                                    placeholder = {
+                                                        Icon(
+                                                            imageVector = icon,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                            modifier = Modifier.size(22.dp),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        } else {
+                                            null
                                         },
                                     )
                                 },

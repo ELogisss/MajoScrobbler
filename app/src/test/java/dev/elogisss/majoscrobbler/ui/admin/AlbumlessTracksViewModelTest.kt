@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.elogisss.majoscrobbler.data.MajoScrobblerDatabase
+import dev.elogisss.majoscrobbler.maloja.AdminActionResponse
 import dev.elogisss.majoscrobbler.maloja.Album
 import dev.elogisss.majoscrobbler.maloja.AlbumInfo
 import dev.elogisss.majoscrobbler.maloja.ArtistInfo
@@ -14,12 +15,16 @@ import dev.elogisss.majoscrobbler.maloja.ChartsTracksResponse
 import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
+import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.SearchResponse
 import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.maloja.TrackInfo
+import dev.elogisss.majoscrobbler.security.AdminCallResult
 import dev.elogisss.majoscrobbler.viewer.ChartQuery
+import dev.elogisss.majoscrobbler.viewer.EntityFilter
 import dev.elogisss.majoscrobbler.viewer.ImageResolution
+import dev.elogisss.majoscrobbler.viewer.ScrobblesQuery
 import dev.elogisss.majoscrobbler.viewer.ViewerCache
 import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.viewer.ViewerGateway
@@ -70,8 +75,9 @@ class AlbumlessTracksViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun track(title: String, album: String? = null): ChartTrack = ChartTrack(
+    private fun track(title: String, album: String? = null, id: Long? = null): ChartTrack = ChartTrack(
         scrobbles = 3,
+        trackId = id,
         track = Track(
             artists = listOf("Artist"),
             title = title,
@@ -168,11 +174,158 @@ class AlbumlessTracksViewModelTest {
         assertEquals(1, viewModel.uiState.value.count)
     }
 
+    @Test
+    fun longPressSelectionDeletesTracksSequentiallyAndClearsSelection() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val first = track("Primera", id = 1L)
+        val second = track("Segunda", id = 2L)
+        gateway.response = MalojaResult.Success(
+            ChartsTracksResponse(list = listOf(first, second)),
+        )
+        gateway.scrobblesHandler = { query ->
+            val title = (query.filter as? EntityFilter.Track)?.title
+            val items = when (title) {
+                "Primera" -> listOf(Scrobble(time = 10L, track = first.track))
+                "Segunda" -> listOf(
+                    Scrobble(time = 20L, track = second.track),
+                    Scrobble(time = 21L, track = second.track),
+                )
+                else -> emptyList()
+            }
+            MalojaResult.Success(ScrobblesResponse(list = items))
+        }
+        var active = 0
+        var maxActive = 0
+        val deleted = mutableListOf<Long>()
+        val viewModel = AlbumlessTracksViewModel(
+            application = application,
+            repository = repository,
+            adminAvailable = { true },
+            deleteAction = { timestamp ->
+                active += 1
+                maxActive = maxOf(maxActive, active)
+                deleted += timestamp
+                active -= 1
+                AdminCallResult.Success(AdminActionResponse(status = "success"))
+            },
+            invalidateCache = { invalidated += 1 },
+        )
+        advanceUntilIdle()
+
+        viewModel.toggleSelection(first)
+        viewModel.toggleSelection(second)
+        assertEquals(2, viewModel.uiState.value.selectedTracks.size)
+
+        viewModel.deleteSelected()
+        advanceUntilIdle()
+
+        assertEquals(listOf(10L, 20L, 21L), deleted)
+        assertEquals(1, maxActive)
+        val state = viewModel.uiState.value
+        assertTrue(state.selectedKeys.isEmpty())
+        assertEquals(AlbumlessActionMessage.Deleted(deleted = 2, failed = 0), state.message)
+        assertEquals(1, invalidated)
+        assertEquals(2, gateway.calls)
+    }
+
+    @Test
+    fun failedDeletionKeepsOnlyFailedTrackSelected() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val first = track("Primera", id = 1L)
+        val second = track("Segunda", id = 2L)
+        gateway.response = MalojaResult.Success(
+            ChartsTracksResponse(list = listOf(first, second)),
+        )
+        gateway.scrobblesHandler = { query ->
+            val title = (query.filter as? EntityFilter.Track)?.title
+            MalojaResult.Success(
+                ScrobblesResponse(
+                    list = when (title) {
+                        "Primera" -> listOf(Scrobble(time = 10L, track = first.track))
+                        "Segunda" -> listOf(Scrobble(time = 20L, track = second.track))
+                        else -> emptyList()
+                    },
+                ),
+            )
+        }
+        val viewModel = AlbumlessTracksViewModel(
+            application = application,
+            repository = repository,
+            adminAvailable = { true },
+            deleteAction = { timestamp ->
+                if (timestamp == 20L) {
+                    AdminCallResult.ApiFailure(
+                        dev.elogisss.majoscrobbler.maloja.MalojaApiError(
+                            statusCode = 500,
+                            type = "unknown_error",
+                        ),
+                    )
+                } else {
+                    AdminCallResult.Success(AdminActionResponse(status = "success"))
+                }
+            },
+        )
+        advanceUntilIdle()
+
+        viewModel.toggleSelection(first)
+        viewModel.toggleSelection(second)
+        viewModel.deleteSelected()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(setOf(albumlessTrackKey(second)), state.selectedKeys)
+        assertEquals(AlbumlessActionMessage.Deleted(deleted = 1, failed = 1), state.message)
+        assertFalse(state.deleting)
+    }
+
+    @Test
+    fun mergeSelectedUsesChosenTargetAndOtherSelectedAsSources() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val first = track("Primera", id = 1L)
+        val second = track("Segunda", id = 2L)
+        gateway.response = MalojaResult.Success(
+            ChartsTracksResponse(list = listOf(first, second)),
+        )
+        var mergedTarget = 0L
+        var mergedSources = emptyList<Long>()
+        val viewModel = AlbumlessTracksViewModel(
+            application = application,
+            repository = repository,
+            adminAvailable = { true },
+            mergeAction = { targetId, sourceIds ->
+                mergedTarget = targetId
+                mergedSources = sourceIds
+                AdminCallResult.Success(AdminActionResponse(status = "success"))
+            },
+        )
+        advanceUntilIdle()
+
+        viewModel.toggleSelection(first)
+        viewModel.toggleSelection(second)
+        viewModel.mergeSelected(second.track.artists, second.track.title)
+        advanceUntilIdle()
+
+        assertEquals(2L, mergedTarget)
+        assertEquals(listOf(1L), mergedSources)
+        val state = viewModel.uiState.value
+        assertTrue(state.selectedKeys.isEmpty())
+        assertEquals(AlbumlessActionMessage.Merged(1), state.message)
+        assertFalse(state.merging)
+    }
+
+    private var invalidated = 0
+
     private class FakeAlbumlessGateway : ViewerGateway {
         var response: MalojaResult<ChartsTracksResponse> =
             MalojaResult.Success(ChartsTracksResponse())
         var calls = 0
         var lastQuery: ChartQuery? = null
+        var scrobblesHandler: suspend (ScrobblesQuery) -> MalojaResult<ScrobblesResponse> = {
+            MalojaResult.Success(ScrobblesResponse())
+        }
+
+        override suspend fun scrobbles(query: ScrobblesQuery): MalojaResult<ScrobblesResponse> =
+            scrobblesHandler(query)
 
         override suspend fun chartTracks(query: ChartQuery): MalojaResult<ChartsTracksResponse> {
             calls += 1

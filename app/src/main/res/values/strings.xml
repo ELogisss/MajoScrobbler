@@ -821,6 +821,27 @@
         <item quantity="other">%1$d canciones</item>
     </plurals>
     <string name="albumless_tracks_empty_title">Sin datos</string>
+    <string name="albumless_admin_required">Inicia sesión como administrador en Ajustes para borrar o fusionar canciones.</string>
+    <string name="albumless_selection_count">%1$d seleccionadas</string>
+    <string name="albumless_selection_clear">Quitar selección</string>
+    <string name="albumless_action_delete">Borrar</string>
+    <string name="albumless_action_merge">Fusionar</string>
+    <string name="albumless_delete_confirm_title">Borrar canciones</string>
+    <string name="albumless_delete_confirm_message">Se borrarán todas las scrobbles de %1$d canciones. Se procesarán una por una y esta acción no se puede deshacer.</string>
+    <string name="albumless_delete_confirm">Borrar</string>
+    <string name="albumless_delete_progress">Borrando %1$d de %2$d: %3$s</string>
+    <string name="albumless_delete_result">Canciones borradas: %1$d.</string>
+    <string name="albumless_delete_result_partial">Borradas: %1$d · Fallidas: %2$d. Las fallidas siguen seleccionadas.</string>
+    <string name="albumless_merge_dialog_title">Fusionar canciones</string>
+    <string name="albumless_merge_dialog_message">Las canciones seleccionadas se moverán a la canción destino. Si el destino es una de las seleccionadas, el resto se fusionará en ella.</string>
+    <string name="albumless_merge_source_count">Se fusionarán %1$d canciones.</string>
+    <string name="albumless_merge_result">%1$d canciones fusionadas.</string>
+    <string name="albumless_merge_confirm">Fusionar</string>
+    <string name="albumless_not_configured">Sin sesión de administrador: inicia sesión en Ajustes para borrar o fusionar canciones.</string>
+    <string name="albumless_access_denied">No se pudo autenticar como administrador. Revisa la contraseña en Ajustes.</string>
+    <string name="albumless_proxy_auth">El servidor o proxy pide autenticación para esta operación.</string>
+    <string name="albumless_network">Sin conexión: no se pudo completar la operación.</string>
+    <string name="albumless_http_error">No se pudo completar la operación (HTTP %1$d).</string>
     <string name="settings_copy_main_section">App de prueba</string>
     <string name="settings_copy_main_summary">Esta app no envía scrobbles: se quedan en la cola. El servidor es el mismo, así que borrar o fusionar sí afecta a tus datos.</string>
     <string name="settings_copy_main_copy">Copiar de la app normal</string>

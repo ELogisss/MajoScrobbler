@@ -73,6 +73,7 @@ import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.ActiveFilterBar
 import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
 import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.FilterSearchField
@@ -133,6 +134,7 @@ fun HistoryScreen(
     onOpenSettings: (() -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
     onFilterActiveChange: (Boolean) -> Unit = {},
+    filterLocked: Boolean = false,
     viewModel: HistoryViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -310,19 +312,29 @@ fun HistoryScreen(
                                 .padding(top = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            FilterSearchField(
-                                query = state.searchQuery,
-                                onQueryChange = viewModel::onSearchQueryChange,
-                                filter = state.filter,
-                                onClearFilter = viewModel::clearFilter,
-                                onSelectSuggestion = { filter ->
-                                    viewModel.applyFilter(filter)
-                                    coroutineScope.launch { listState.scrollToItem(0) }
-                                },
-                                searchSection = state.searchSection,
-                                placeholder = stringResource(R.string.history_search_label),
-                                onRetry = { viewModel.onSearchQueryChange(state.searchQuery) },
-                            )
+                            if (filterLocked) {
+                                state.filter?.let { filter ->
+                                    ActiveFilterBar(
+                                        filter = filter,
+                                        onClear = null,
+                                    )
+                                }
+                            } else {
+                                FilterSearchField(
+                                    query = state.searchQuery,
+                                    onQueryChange = viewModel::onSearchQueryChange,
+                                    filter = state.filter,
+                                    onClearFilter = viewModel::clearFilter,
+                                    onSelectSuggestion = { filter ->
+                                        viewModel.applyFilter(filter)
+                                        coroutineScope.launch { listState.scrollToItem(0) }
+                                    },
+                                    searchSection = state.searchSection,
+                                    placeholder = stringResource(R.string.history_search_label),
+                                    suggestionImages = state.suggestionImages,
+                                    onRetry = { viewModel.onSearchQueryChange(state.searchQuery) },
+                                )
+                            }
                             if (state.filter is EntityFilter.Artist) {
                                 OptionToggleGroup(
                                     labels = listOf(

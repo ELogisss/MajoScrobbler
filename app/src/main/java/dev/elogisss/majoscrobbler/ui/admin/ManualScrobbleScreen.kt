@@ -632,15 +632,17 @@ private fun ChipField(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onAdd() }),
             trailingIcon = {
-                FilledTonalIconButton(
-                    onClick = onAdd,
-                    modifier = Modifier.size(48.dp),
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.manual_scrobble_add_chip),
-                    )
+                Box(modifier = Modifier.padding(end = 12.dp)) {
+                    FilledTonalIconButton(
+                        onClick = onAdd,
+                        modifier = Modifier.size(48.dp),
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.manual_scrobble_add_chip),
+                        )
+                    }
                 }
             },
             modifier = Modifier

@@ -5,12 +5,16 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.elogisss.majoscrobbler.MajoScrobblerApp
 import dev.elogisss.majoscrobbler.maloja.AdminActionResponse
+import dev.elogisss.majoscrobbler.maloja.ImageReference
+import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.NumScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Scrobble
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.SearchResponse
 import dev.elogisss.majoscrobbler.maloja.Track
 import dev.elogisss.majoscrobbler.security.AdminCallResult
+import dev.elogisss.majoscrobbler.ui.search.buildSuggestionImageRequests
+import dev.elogisss.majoscrobbler.ui.search.resolveSuggestionImage
 import dev.elogisss.majoscrobbler.ui.viewer.ViewerSection
 import dev.elogisss.majoscrobbler.ui.viewer.withCached
 import dev.elogisss.majoscrobbler.ui.viewer.withResult
@@ -24,6 +28,7 @@ import dev.elogisss.majoscrobbler.viewer.ViewerError
 import dev.elogisss.majoscrobbler.viewer.ViewerImageRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerRepository
 import dev.elogisss.majoscrobbler.viewer.ViewerResult
+import dev.elogisss.majoscrobbler.viewer.resolveAlbumCoverArt
 import dev.elogisss.majoscrobbler.viewer.resolveTrackCoverArt
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -128,6 +133,7 @@ data class HistoryUiState(
     val associated: Boolean = false,
     val filterLoading: Boolean = false,
     val images: Map<Track, ImageResolution> = emptyMap(),
+    val suggestionImages: Map<ImageReference, ImageResolution> = emptyMap(),
 ) {
     val isSearchActive: Boolean
         get() = searchQuery.trim().isNotEmpty() || filter != null
@@ -157,6 +163,10 @@ class HistoryViewModel internal constructor(
     },
     private val today: () -> LocalDate = { LocalDate.now() },
     private val loadCover: suspend (Track) -> ImageResolution = { ImageResolution.Placeholder },
+    private val resolveImage: suspend (ImageType, Long) -> ImageResolution = { _, _ ->
+        ImageResolution.Placeholder
+    },
+    private val loadAlbumCover: suspend (List<String>, String) -> ImageResolution? = { _, _ -> null },
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application = application,
@@ -190,6 +200,20 @@ class HistoryViewModel internal constructor(
                 metadataFallback = container.metadataFallbackRepository,
             )
         },
+        resolveImage = { type, id ->
+            (application as MajoScrobblerApp).container.viewerImageRepository.resolve(type, id)
+        },
+        loadAlbumCover = { artists, title ->
+            val container = (application as MajoScrobblerApp).container
+            val image = resolveAlbumCoverArt(
+                artists = artists,
+                title = title,
+                repository = container.viewerRepository,
+                imageRepository = container.viewerImageRepository,
+                metadataFallback = container.metadataFallbackRepository,
+            )
+            image as? ImageResolution.Url
+        },
     )
 
     private val _uiState = MutableStateFlow(HistoryUiState())
@@ -198,9 +222,11 @@ class HistoryViewModel internal constructor(
     private var loadJob: Job? = null
     private var countJob: Job? = null
     private var searchJob: Job? = null
+    private var searchImageJob: Job? = null
     private var imageJob: Job? = null
     private var imageTracks: Set<Track> = emptySet()
     private val imageSemaphore = Semaphore(MAX_CONCURRENT_IMAGES)
+    private val searchImageSemaphore = Semaphore(MAX_CONCURRENT_IMAGES)
     private val deletedTimestamps = mutableSetOf<Long>()
     private var profileEpoch = 0L
     private var searchEpoch = 0L
@@ -245,6 +271,7 @@ class HistoryViewModel internal constructor(
                 searchQuery = "",
                 searchSection = null,
                 searching = false,
+                suggestionImages = emptyMap(),
                 scrobbles = emptyList(),
                 totalCount = null,
             )
@@ -318,6 +345,7 @@ class HistoryViewModel internal constructor(
                 searchQuery = "",
                 searchSection = null,
                 searching = false,
+                suggestionImages = emptyMap(),
                 scrobbles = emptyList(),
                 totalCount = null,
             )
@@ -334,7 +362,12 @@ class HistoryViewModel internal constructor(
     private fun clearSearch() {
         cancelSearchJob()
         _uiState.update {
-            it.copy(searchQuery = "", searchSection = null, searching = false)
+            it.copy(
+                searchQuery = "",
+                searchSection = null,
+                searching = false,
+                suggestionImages = emptyMap(),
+            )
         }
     }
 
@@ -362,12 +395,17 @@ class HistoryViewModel internal constructor(
         )
 
     fun onSearchQueryChange(value: String) {
-        searchJob?.cancel()
+        cancelSearchJob()
         val trimmed = value.trim()
-        val epoch = ++searchEpoch
+        val epoch = searchEpoch
         if (trimmed.isEmpty()) {
             _uiState.update {
-                it.copy(searchQuery = value, searchSection = null, searching = false)
+                it.copy(
+                    searchQuery = value,
+                    searchSection = null,
+                    searching = false,
+                    suggestionImages = emptyMap(),
+                )
             }
             return
         }
@@ -376,6 +414,7 @@ class HistoryViewModel internal constructor(
                 searchQuery = value,
                 searchSection = ViewerSection(loading = true),
                 searching = true,
+                suggestionImages = emptyMap(),
             )
         }
         searchJob = viewModelScope.launch {
@@ -396,12 +435,54 @@ class HistoryViewModel internal constructor(
                     searching = false,
                 )
             }
+            val data = when (result) {
+                is ViewerResult.Success -> result.data
+                is ViewerResult.Failure -> result.cachedData
+            }
+            if (data != null) scheduleSuggestionImages(data, epoch)
+        }
+    }
+
+    private fun scheduleSuggestionImages(data: SearchResponse, epoch: Long) {
+        val requests = buildSuggestionImageRequests(data)
+        searchImageJob?.cancel()
+        searchImageJob = null
+        if (requests.isEmpty()) {
+            _uiState.update { it.copy(suggestionImages = emptyMap()) }
+            return
+        }
+        searchImageJob = viewModelScope.launch {
+            coroutineScope {
+                requests.forEach { request ->
+                    launch {
+                        val resolution = withTimeoutOrNull(
+                            ViewerImageRepository.DEFAULT_RESOLVE_TIMEOUT_MS,
+                        ) {
+                            searchImageSemaphore.withPermit {
+                                resolveSuggestionImage(
+                                    request = request,
+                                    resolveImage = resolveImage,
+                                    loadAlbumCover = loadAlbumCover,
+                                )
+                            }
+                        } ?: ImageResolution.Error
+                        if (epoch != searchEpoch) return@launch
+                        _uiState.update { state ->
+                            state.copy(
+                                suggestionImages = state.suggestionImages + (request.ref to resolution),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
     private fun cancelSearchJob() {
         searchJob?.cancel()
         searchJob = null
+        searchImageJob?.cancel()
+        searchImageJob = null
         searchEpoch += 1
     }
 

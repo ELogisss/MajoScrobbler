@@ -3,6 +3,7 @@ package dev.elogisss.majoscrobbler.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -549,6 +550,7 @@ fun ListRow(
     shape: Shape,
     badgeShape: Shape,
     onClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     tone: BadgeTone = BadgeTone.PRIMARY,
     enabled: Boolean = true,
@@ -624,19 +626,41 @@ fun ListRow(
         }
     }
     if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = Modifier
-                .clip(shape)
-                .then(rowModifier)
-                .expressivePressScale(interactionSource),
-            shape = shape,
-            color = resolvedContainer,
-            contentColor = resolvedContent,
-            interactionSource = interactionSource,
-        ) {
-            body()
+        if (onLongClick != null) {
+            Surface(
+                modifier = Modifier
+                    .clip(shape)
+                    .then(rowModifier)
+                    .expressivePressScale(interactionSource)
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = indication,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    ),
+                shape = shape,
+                color = resolvedContainer,
+                contentColor = resolvedContent,
+            ) {
+                body()
+            }
+        } else {
+            Surface(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = Modifier
+                    .clip(shape)
+                    .then(rowModifier)
+                    .expressivePressScale(interactionSource),
+                shape = shape,
+                color = resolvedContainer,
+                contentColor = resolvedContent,
+                interactionSource = interactionSource,
+            ) {
+                body()
+            }
         }
     } else if (switchChecked != null && onSwitchChange != null) {
         Surface(
