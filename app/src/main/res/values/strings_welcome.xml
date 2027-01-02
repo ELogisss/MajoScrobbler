@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_tagline">Lo que suena en tu móvil, guardado en tu Maloja.</string>
+    <string name="welcome_permissions_count">%1$d de 2 listos</string>
+    <string name="welcome_server_body">Añade la URL y la API key. También puedes hacerlo después en Ajustes.</string>
+    <string name="welcome_skip">Omitir por ahora</string>
+</resources>
