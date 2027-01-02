@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -121,8 +122,8 @@ import dev.elogisss.majoscrobbler.appearance.CustomThemeEngine
 import dev.elogisss.majoscrobbler.appearance.CustomThemeSpec
 import dev.elogisss.majoscrobbler.appearance.CustomThemeSwatch
 import dev.elogisss.majoscrobbler.appearance.ThemeMode
-import dev.elogisss.majoscrobbler.appearance.argbToHex
 import dev.elogisss.majoscrobbler.appearance.argbToHct
+import dev.elogisss.majoscrobbler.appearance.argbToHex
 import dev.elogisss.majoscrobbler.appearance.argbToRgb
 import dev.elogisss.majoscrobbler.appearance.barFractionFromSeed
 import dev.elogisss.majoscrobbler.appearance.customSystemColorsAvailable
@@ -144,14 +145,14 @@ import dev.elogisss.majoscrobbler.ui.components.ExpressiveAnimatedVisibility
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
-import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
 import dev.elogisss.majoscrobbler.ui.components.expressiveItemModifier
 import dev.elogisss.majoscrobbler.ui.components.expressiveSpatialSpec
 import dev.elogisss.majoscrobbler.ui.theme.hueSpectrumStops
 import dev.elogisss.majoscrobbler.ui.theme.rememberResolvedColorScheme
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private val GallerySwatchSize = 52.dp
 private val GallerySpacing = 8.dp
@@ -360,9 +361,10 @@ fun ColorThemeScreen(
         else -> options.savedCustomColorArgb
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val gridColumns = if (maxWidth >= 600.dp) 2 else 1
         LazyVerticalGrid(
-            columns = GridCells.Fixed(1),
+            columns = GridCells.Fixed(gridColumns),
             modifier = Modifier.fillMaxSize().testTag("colorThemeGrid"),
             contentPadding = PaddingValues(
                 start = 24.dp,
@@ -370,9 +372,10 @@ fun ColorThemeScreen(
                 end = 24.dp,
                 bottom = 24.dp + bottomInset,
             ),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "header") {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
                 PageHeader(
                     title = stringResource(R.string.appearance_color_theme_title),
                     onBack = onBack,
@@ -387,7 +390,7 @@ fun ColorThemeScreen(
                 )
             }
 
-            item(key = "preview") {
+            item(key = "preview", span = { GridItemSpan(maxLineSpan) }) {
                 CustomThemePreview(
                     scheme = activeScheme,
                     modifier = Modifier
@@ -418,7 +421,7 @@ fun ColorThemeScreen(
                 }
             }
 
-            item(key = "color") {
+            item(key = "color", span = { GridItemSpan(maxLineSpan) }) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -495,7 +498,7 @@ fun ColorThemeScreen(
                 }
             }
 
-            item(key = "propio") {
+            item(key = "propio", span = { GridItemSpan(maxLineSpan) }) {
                 ExpressiveAnimatedVisibility(visible = options.colorMode == ColorMode.CUSTOM) {
                     Column(
                         modifier = Modifier
@@ -1134,8 +1137,8 @@ fun CustomThemePreview(
     ) {
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
                 modifier = Modifier.padding(12.dp),
@@ -1167,6 +1170,19 @@ fun CustomThemePreview(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(
+                            MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.secondary,
+                            MaterialTheme.colorScheme.tertiary,
+                        ).forEach { dot ->
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .background(color = dot, shape = CircleShape),
+                            )
+                        }
                     }
                 }
                 LinearWavyProgressIndicator(

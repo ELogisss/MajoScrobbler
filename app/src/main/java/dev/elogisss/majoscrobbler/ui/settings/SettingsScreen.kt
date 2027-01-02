@@ -10,8 +10,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,33 +28,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.AllInclusive
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -65,8 +64,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,17 +89,14 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlin.random.Random
-import dev.elogisss.majoscrobbler.backup.readMainAppConfig
-import dev.elogisss.majoscrobbler.isTestBuild
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.appearance.AppearanceOptions
 import dev.elogisss.majoscrobbler.appearance.MotionStyle
@@ -110,27 +106,30 @@ import dev.elogisss.majoscrobbler.appearance.TabLabelMode
 import dev.elogisss.majoscrobbler.appearance.effectiveMotionStyle
 import dev.elogisss.majoscrobbler.backup.ImportMode
 import dev.elogisss.majoscrobbler.backup.ImportOutcome
+import dev.elogisss.majoscrobbler.backup.readMainAppConfig
+import dev.elogisss.majoscrobbler.isTestBuild
 import dev.elogisss.majoscrobbler.metadata.MetadataProvider
+import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
 import dev.elogisss.majoscrobbler.ui.admin.AlbumlessTracksScreen
 import dev.elogisss.majoscrobbler.ui.admin.ManualScrobbleScreen
-import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
-import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.appearance.AppearanceColumns
 import dev.elogisss.majoscrobbler.ui.appearance.AppearanceOptionsContent
 import dev.elogisss.majoscrobbler.ui.appearance.AppearanceViewModel
 import dev.elogisss.majoscrobbler.ui.appearance.ColorThemeScreen
-import dev.elogisss.majoscrobbler.ui.appearance.rememberThemeIsDark
 import dev.elogisss.majoscrobbler.ui.appearance.OptionSelectorContent
+import dev.elogisss.majoscrobbler.ui.appearance.rememberThemeIsDark
 import dev.elogisss.majoscrobbler.ui.components.BrandLogo
 import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
 import dev.elogisss.majoscrobbler.ui.components.CompactButtonRow
 import dev.elogisss.majoscrobbler.ui.components.ConfirmDialog
+import dev.elogisss.majoscrobbler.ui.components.ExpressiveAnimatedVisibility
 import dev.elogisss.majoscrobbler.ui.components.ListGroup
 import dev.elogisss.majoscrobbler.ui.components.ListGroupEntry
 import dev.elogisss.majoscrobbler.ui.components.OptionCard
 import dev.elogisss.majoscrobbler.ui.components.OptionCardGroup
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
-import dev.elogisss.majoscrobbler.ui.components.PagedTabs
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.PagedTabs
 import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
 import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
@@ -139,11 +138,12 @@ import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
 import dev.elogisss.majoscrobbler.ui.components.contentColor
 import dev.elogisss.majoscrobbler.ui.components.optionCardShape
+import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
 import dev.elogisss.majoscrobbler.ui.nav.CapsuleNavBar
-import dev.elogisss.majoscrobbler.ui.nav.horizontalEnter
-import dev.elogisss.majoscrobbler.ui.nav.horizontalExit
 import dev.elogisss.majoscrobbler.ui.nav.LocalNavBarVisibilityController
 import dev.elogisss.majoscrobbler.ui.nav.NavRoutes
+import dev.elogisss.majoscrobbler.ui.nav.horizontalEnter
+import dev.elogisss.majoscrobbler.ui.nav.horizontalExit
 import dev.elogisss.majoscrobbler.ui.nav.mainTabIndex
 import dev.elogisss.majoscrobbler.ui.nav.settingsBackProgressToOverlay
 import dev.elogisss.majoscrobbler.ui.nav.settingsMainClipTopY
@@ -153,17 +153,18 @@ import dev.elogisss.majoscrobbler.ui.nav.settingsOverlayOffsetY
 import dev.elogisss.majoscrobbler.ui.pending.PendingQueueTransfer
 import dev.elogisss.majoscrobbler.ui.pending.PendingScreen
 import dev.elogisss.majoscrobbler.ui.rules.RulesScreen
+import dev.elogisss.majoscrobbler.ui.status.ScrobblerStatusContent
+import dev.elogisss.majoscrobbler.ui.status.ScrobblerStatusViewModel
 import dev.elogisss.majoscrobbler.ui.theme.rememberSystemAnimationsEnabled
 import dev.elogisss.majoscrobbler.viewer.ChartEntity
 import dev.elogisss.majoscrobbler.viewer.ChartPeriod
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
-import dev.elogisss.majoscrobbler.ui.status.ScrobblerStatusContent
-import dev.elogisss.majoscrobbler.ui.status.ScrobblerStatusViewModel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
 
 internal enum class SettingsSection(val titleRes: Int) {
     MAIN(R.string.settings_title),
@@ -1582,112 +1583,14 @@ private fun NavigationSettingsContent(
     appearance: AppearanceOptions,
     appearanceViewModel: AppearanceViewModel,
 ) {
-    SectionLabel(stringResource(R.string.settings_nav_bar_section))
-    OptionCardGroup {
-        OptionCard(
-            icon = Icons.Filled.Navigation,
-            title = stringResource(R.string.settings_nav_style_label),
-            summary = stringResource(R.string.settings_nav_style_summary),
-            shape = optionCardShape(0, 2),
-            badgeShape = badgeShapeFor(0),
-            tone = badgeToneFor(0),
-        ) {
-            OptionToggleGroup(
-                labels = listOf(
-                    stringResource(R.string.settings_nav_style_capsule),
-                    stringResource(R.string.settings_nav_style_legacy),
-                ),
-                selectedIndex = appearance.navBarStyle.ordinal,
-                onSelect = { index ->
-                    appearanceViewModel.onNavBarStyleChange(NavBarStyle.entries[index])
-                },
-            )
-        }
-        OptionCard(
-            icon = Icons.Filled.Palette,
-            title = stringResource(R.string.settings_nav_tone_label),
-            summary = stringResource(R.string.settings_nav_tone_summary),
-            shape = optionCardShape(1, 2),
-            badgeShape = badgeShapeFor(1),
-            tone = badgeToneFor(1),
-        ) {
-            OptionToggleGroup(
-                labels = listOf(
-                    stringResource(R.string.settings_nav_tone_tonal),
-                    stringResource(R.string.settings_nav_tone_primary),
-                    stringResource(R.string.settings_nav_tone_secondary),
-                ),
-                selectedIndex = appearance.navBarTone.ordinal,
-                onSelect = { index ->
-                    appearanceViewModel.onNavBarToneChange(NavBarTone.entries[index])
-                },
-            )
-        }
-    }
-    SectionLabel(stringResource(R.string.settings_nav_labels_section))
-    OptionCardGroup {
-        OptionCard(
-            icon = Icons.AutoMirrored.Filled.Label,
-            title = stringResource(R.string.settings_nav_labels_label),
-            summary = stringResource(R.string.settings_nav_labels_summary),
-            shape = optionCardShape(0, 1),
-            badgeShape = badgeShapeFor(2),
-            tone = badgeToneFor(2),
-        ) {
-            OptionToggleGroup(
-                labels = listOf(
-                    stringResource(R.string.settings_nav_labels_auto),
-                    stringResource(R.string.settings_nav_labels_always),
-                    stringResource(R.string.settings_nav_labels_active_only),
-                    stringResource(R.string.settings_nav_labels_never),
-                ),
-                selectedIndex = appearance.tabLabelMode.ordinal,
-                onSelect = { index ->
-                    appearanceViewModel.onTabLabelModeChange(TabLabelMode.entries[index])
-                },
-            )
-        }
-    }
-    SectionLabel(stringResource(R.string.settings_nav_scroll_section))
-    OptionCardGroup {
-        val hideNavInteraction = remember { MutableInteractionSource() }
-        val indication = LocalIndication.current
-        val hideNavShape = optionCardShape(0, 1)
-        OptionCard(
-            icon = Icons.Filled.VisibilityOff,
-            title = stringResource(R.string.settings_nav_hide_label),
-            summary = stringResource(R.string.settings_nav_hide_summary),
-            shape = hideNavShape,
-            badgeShape = badgeShapeFor(3),
-            tone = badgeToneFor(3),
-            interactionSource = hideNavInteraction,
-            modifier = Modifier.toggleable(
-                value = appearance.hideNavOnScroll,
-                role = Role.Switch,
-                interactionSource = hideNavInteraction,
-                indication = indication,
-                onValueChange = appearanceViewModel::onHideNavOnScrollChange,
-            ),
-            trailing = {
-                Switch(
-                    checked = appearance.hideNavOnScroll,
-                    onCheckedChange = null,
-                )
-            },
-        )
-    }
-    if (appearance.navBarStyle == NavBarStyle.CAPSULE) {
-        SectionLabel(stringResource(R.string.settings_nav_preview_section))
-        OptionCard(
-            icon = Icons.Filled.Visibility,
-            title = stringResource(R.string.settings_nav_preview),
-            summary = stringResource(R.string.settings_nav_preview_summary),
-            shape = optionCardShape(0, 1),
-            badgeShape = badgeShapeFor(4),
-            tone = badgeToneFor(4),
+    ExpressiveAnimatedVisibility(visible = appearance.navBarStyle == NavBarStyle.CAPSULE) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 32.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 CapsuleNavBar(
@@ -1701,6 +1604,106 @@ private fun NavigationSettingsContent(
             }
         }
     }
+    AppearanceColumns(
+        first = {
+            SectionLabel(stringResource(R.string.settings_nav_bar_section))
+            OptionCardGroup {
+                OptionCard(
+                    icon = Icons.Filled.Navigation,
+                    title = stringResource(R.string.settings_nav_style_label),
+                    summary = stringResource(R.string.settings_nav_style_summary),
+                    shape = optionCardShape(0, 2),
+                    badgeShape = badgeShapeFor(0),
+                    tone = badgeToneFor(0),
+                ) {
+                    OptionToggleGroup(
+                        labels = listOf(
+                            stringResource(R.string.settings_nav_style_capsule),
+                            stringResource(R.string.settings_nav_style_legacy),
+                        ),
+                        selectedIndex = appearance.navBarStyle.ordinal,
+                        onSelect = { index ->
+                            appearanceViewModel.onNavBarStyleChange(NavBarStyle.entries[index])
+                        },
+                    )
+                }
+                OptionCard(
+                    icon = Icons.Filled.Palette,
+                    title = stringResource(R.string.settings_nav_tone_label),
+                    summary = stringResource(R.string.settings_nav_tone_summary),
+                    shape = optionCardShape(1, 2),
+                    badgeShape = badgeShapeFor(1),
+                    tone = badgeToneFor(1),
+                ) {
+                    OptionToggleGroup(
+                        labels = listOf(
+                            stringResource(R.string.settings_nav_tone_tonal),
+                            stringResource(R.string.settings_nav_tone_primary),
+                            stringResource(R.string.settings_nav_tone_secondary),
+                        ),
+                        selectedIndex = appearance.navBarTone.ordinal,
+                        onSelect = { index ->
+                            appearanceViewModel.onNavBarToneChange(NavBarTone.entries[index])
+                        },
+                    )
+                }
+            }
+        },
+        second = {
+            SectionLabel(stringResource(R.string.settings_nav_labels_section))
+            OptionCardGroup {
+                OptionCard(
+                    icon = Icons.AutoMirrored.Filled.Label,
+                    title = stringResource(R.string.settings_nav_labels_label),
+                    summary = stringResource(R.string.settings_nav_labels_summary),
+                    shape = optionCardShape(0, 1),
+                    badgeShape = badgeShapeFor(2),
+                    tone = badgeToneFor(2),
+                ) {
+                    OptionToggleGroup(
+                        labels = listOf(
+                            stringResource(R.string.settings_nav_labels_auto),
+                            stringResource(R.string.settings_nav_labels_always),
+                            stringResource(R.string.settings_nav_labels_active_only),
+                            stringResource(R.string.settings_nav_labels_never),
+                        ),
+                        selectedIndex = appearance.tabLabelMode.ordinal,
+                        onSelect = { index ->
+                            appearanceViewModel.onTabLabelModeChange(TabLabelMode.entries[index])
+                        },
+                    )
+                }
+            }
+            SectionLabel(stringResource(R.string.settings_nav_scroll_section))
+            OptionCardGroup {
+                val hideNavInteraction = remember { MutableInteractionSource() }
+                val indication = LocalIndication.current
+                val hideNavShape = optionCardShape(0, 1)
+                OptionCard(
+                    icon = Icons.Filled.VisibilityOff,
+                    title = stringResource(R.string.settings_nav_hide_label),
+                    summary = stringResource(R.string.settings_nav_hide_summary),
+                    shape = hideNavShape,
+                    badgeShape = badgeShapeFor(3),
+                    tone = badgeToneFor(3),
+                    interactionSource = hideNavInteraction,
+                    modifier = Modifier.toggleable(
+                        value = appearance.hideNavOnScroll,
+                        role = Role.Switch,
+                        interactionSource = hideNavInteraction,
+                        indication = indication,
+                        onValueChange = appearanceViewModel::onHideNavOnScrollChange,
+                    ),
+                    trailing = {
+                        Switch(
+                            checked = appearance.hideNavOnScroll,
+                            onCheckedChange = null,
+                        )
+                    },
+                )
+            }
+        },
+    )
 }
 
 @Composable
