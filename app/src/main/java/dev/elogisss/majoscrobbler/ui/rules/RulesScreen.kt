@@ -4,11 +4,12 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,13 +24,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Explicit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,8 +45,8 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -257,6 +265,7 @@ fun RulesScreen(
                                             onToggleEnabled = viewModel::toggleRuleEnabled,
                                             onMove = viewModel::moveRule,
                                             onRequestDelete = { pendingDeleteId = it },
+                                            onShowPresets = { selectedTab = RulesTab.PRESETS },
                                         )
 
                                         RulesTab.PRESETS -> PresetsTab(
@@ -295,24 +304,21 @@ private fun RulesListTab(
     onToggleEnabled: (String, Boolean) -> Unit,
     onMove: (String, Int) -> Unit,
     onRequestDelete: (String) -> Unit,
+    onShowPresets: () -> Unit,
 ) {
-    SectionLabel(stringResource(R.string.rules_current))
+    if (rules.isNotEmpty()) SectionLabel(stringResource(R.string.rules_current))
     if (rules.isEmpty()) {
-        TonalCard {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+        RulesHero(
+            icon = Icons.Filled.AutoFixHigh,
+            title = stringResource(R.string.rules_empty_title),
+            text = stringResource(R.string.rules_empty),
+        ) {
+            FilledTonalButton(
+                onClick = onShowPresets,
+                modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes(),
             ) {
-                ShapedIconBadge(
-                    icon = Icons.Filled.Info,
-                    shape = badgeShapeFor(0),
-                    tone = badgeToneFor(0),
-                )
-                Text(
-                    text = stringResource(R.string.rules_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(stringResource(R.string.rules_see_presets))
             }
         }
     } else {
@@ -404,18 +410,60 @@ private fun RulesListTab(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PresetsTab(
     rules: List<ScrobbleRule>,
     onTogglePreset: (ScrobbleRule) -> Unit,
 ) {
+    val active = RulePresets.all.count { rules.hasActivePreset(it.id) }
+    val progress by animateFloatAsState(
+        targetValue = active / RulePresets.all.size.coerceAtLeast(1).toFloat(),
+        animationSpec = MaterialTheme.motionScheme.slowSpatialSpec(),
+        label = "presetsActive",
+    )
+    RulesHero(
+        icon = Icons.Filled.AutoFixHigh,
+        title = stringResource(R.string.rules_presets_active, active, RulePresets.all.size),
+        text = stringResource(R.string.rules_presets_hint),
+    ) {
+        LinearWavyProgressIndicator(
+            progress = { progress.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth(),
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        )
+    }
+    val sourceIds = setOf(RulePresets.extractArtistTitle.id, RulePresets.onlySongsKoda.id)
+    val (source, clean) = RulePresets.all.partition { it.id in sourceIds }
+    AdaptiveColumns(
+        first = {
+            SectionLabel(stringResource(R.string.rules_presets_clean_section))
+            PresetGroup(clean, firstBadge = 0, rules = rules, onTogglePreset = onTogglePreset)
+        },
+        second = {
+            SectionLabel(stringResource(R.string.rules_presets_source_section))
+            PresetGroup(source, firstBadge = 5, rules = rules, onTogglePreset = onTogglePreset)
+        },
+    )
+}
+
+@Composable
+private fun PresetGroup(
+    presets: List<ScrobbleRule>,
+    firstBadge: Int,
+    rules: List<ScrobbleRule>,
+    onTogglePreset: (ScrobbleRule) -> Unit,
+) {
     ListGroup(
-        entries = RulePresets.all.mapIndexed { index, preset ->
+        entries = presets.mapIndexed { index, preset ->
             val active = rules.hasActivePreset(preset.id)
             ListGroupEntry(
-                icon = ruleIcon(preset),
+                icon = presetIcon(preset),
                 title = preset.name,
                 summary = presetDescription(preset),
+                summaryMaxLines = Int.MAX_VALUE,
+                containerColor = if (active) MaterialTheme.colorScheme.secondaryContainer else null,
+                contentColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else null,
                 modifier = Modifier.toggleable(
                     value = active,
                     role = Role.Switch,
@@ -427,11 +475,21 @@ private fun PresetsTab(
                         onCheckedChange = null,
                     )
                 },
-                badgeShape = badgeShapeFor(index + 3),
-                tone = badgeToneFor(index + 3),
+                badgeShape = badgeShapeFor(firstBadge + index),
+                tone = badgeToneFor(firstBadge + index),
             )
         },
     )
+}
+
+private fun presetIcon(preset: ScrobbleRule): ImageVector = when (preset.id) {
+    RulePresets.remastered.id -> Icons.Filled.AutoFixHigh
+    RulePresets.singleEp.id -> Icons.Filled.Album
+    RulePresets.explicitClean.id -> Icons.Filled.Explicit
+    RulePresets.albumVersion.id -> Icons.Filled.LibraryMusic
+    RulePresets.extractArtistTitle.id -> Icons.AutoMirrored.Filled.CallSplit
+    RulePresets.onlySongsKoda.id -> Icons.Filled.MusicNote
+    else -> ruleIcon(preset)
 }
 
 @Composable
@@ -445,32 +503,28 @@ private fun TesterTab(
     var showAppPicker by rememberSaveable { mutableStateOf(false) }
     SectionLabel(stringResource(R.string.rules_tester))
     TonalCard {
-        OutlinedTextField(
+        RuleTextField(
             value = state.testTitle,
             onValueChange = viewModel::onTestTitleChange,
             label = { Text(stringResource(R.string.rules_test_title)) },
-            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        RuleTextField(
             value = state.testArtist,
             onValueChange = viewModel::onTestArtistChange,
             label = { Text(stringResource(R.string.rules_test_artist)) },
-            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        RuleTextField(
             value = state.testAlbum,
             onValueChange = viewModel::onTestAlbumChange,
             label = { Text(stringResource(R.string.rules_test_album)) },
-            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        RuleTextField(
             value = state.testAlbumArtist,
             onValueChange = viewModel::onTestAlbumArtistChange,
             label = { Text(stringResource(R.string.rules_test_album_artist)) },
-            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
@@ -526,7 +580,9 @@ private fun TesterTab(
                 .height(ButtonDefaults.MinHeight),
             contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
         ) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = null)
             Text(
+                modifier = Modifier.padding(start = 8.dp),
                 text = stringResource(R.string.rules_test_run),
                 style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
             )
@@ -536,14 +592,14 @@ private fun TesterTab(
         SectionLabel(stringResource(R.string.rules_test_result_title))
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.primaryContainer,
         ) {
             Text(
                 text = result,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(20.dp),
             )
         }
     }

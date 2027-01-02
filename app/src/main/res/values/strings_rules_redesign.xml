@@ -1,0 +1,14 @@
+<resources>
+    <string name="rules_presets_active">%1$d de %2$d presets activos</string>
+    <string name="rules_presets_hint">Actívalos para limpiar los datos antes de enviarlos.</string>
+    <string name="rules_presets_clean_section">Limpiar nombres</string>
+    <string name="rules_presets_source_section">Extraer y filtrar</string>
+    <string name="rules_empty_title">Aún no hay reglas</string>
+    <string name="rules_see_presets">Ver presets</string>
+    <string name="rules_type_replacement_hint">Cambia o borra texto antes de enviar.</string>
+    <string name="rules_type_extract_hint">Saca artista y título de un solo texto.</string>
+    <string name="rules_type_block_hint">Descarta lo que coincida.</string>
+    <string name="rules_field_unchanged">Sin cambios</string>
+    <string name="rules_apps_all">Todas las apps</string>
+    <string name="rules_sample_edit">Cambiar la muestra</string>
+</resources>

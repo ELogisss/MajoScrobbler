@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -26,7 +29,10 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -116,14 +122,13 @@ fun RuleEditorScreen(
 
                 SectionLabel(stringResource(R.string.rules_basic_section))
                 TonalCard {
-                    OutlinedTextField(
+                    RuleTextField(
                         value = draft.name,
                         onValueChange = { onDraftChange(draft.copy(name = it)) },
                         label = { Text(stringResource(R.string.rules_name)) },
                         supportingText = {
                             Text(stringResource(R.string.rules_name_hint))
                         },
-                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -132,6 +137,18 @@ fun RuleEditorScreen(
                 RuleTypeSelector(
                     selected = draft.type,
                     onSelect = { onDraftChange(draft.copy(type = it)) },
+                )
+                Text(
+                    text = stringResource(
+                        when (draft.type) {
+                            RuleType.REPLACEMENT -> R.string.rules_type_replacement_hint
+                            RuleType.EXTRACT -> R.string.rules_type_extract_hint
+                            RuleType.BLOCK -> R.string.rules_type_block_hint
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
 
                 when (draft.type) {
@@ -165,7 +182,7 @@ fun RuleEditorScreen(
                     RuleType.EXTRACT -> {
                         SectionLabel(stringResource(R.string.rules_extract_section))
                         TonalCard {
-                            OutlinedTextField(
+                            RuleTextField(
                                 value = draft.extractPattern,
                                 onValueChange = { onDraftChange(draft.copy(extractPattern = it)) },
                                 label = { Text(stringResource(R.string.rules_extract_label)) },
@@ -179,7 +196,6 @@ fun RuleEditorScreen(
                                             ?: stringResource(R.string.rules_extract_example),
                                     )
                                 },
-                                singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Text(
@@ -215,7 +231,7 @@ fun RuleEditorScreen(
                                 onSelectFirst = { onDraftChange(draft.copy(blockExact = true)) },
                                 onSelectSecond = { onDraftChange(draft.copy(blockExact = false)) },
                             )
-                            OutlinedTextField(
+                            RuleTextField(
                                 value = draft.blockPattern,
                                 onValueChange = { onDraftChange(draft.copy(blockPattern = it)) },
                                 label = { Text(stringResource(R.string.rules_block_pattern_label)) },
@@ -223,17 +239,15 @@ fun RuleEditorScreen(
                                 supportingText = validation.blockError?.let { error ->
                                     { Text(error) }
                                 },
-                                singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            OutlinedTextField(
+                            RuleTextField(
                                 value = draft.blockUnlessMetadataKey,
                                 onValueChange = { onDraftChange(draft.copy(blockUnlessMetadataKey = it)) },
                                 label = { Text(stringResource(R.string.rules_block_unless_metadata_label)) },
                                 supportingText = {
                                     Text(stringResource(R.string.rules_block_unless_metadata_hint))
                                 },
-                                singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -271,12 +285,24 @@ fun RuleEditorScreen(
                     )
                 }
 
-                SectionLabel(stringResource(R.string.rules_apps_section))
-                TonalCard {
+                var appsExpanded by rememberSaveable { mutableStateOf(false) }
+                ExpandableSection(
+                    icon = Icons.Filled.Apps,
+                    badgeIndex = 5,
+                    title = stringResource(R.string.rules_apps_section),
+                    summary = when (draft.apps.size) {
+                        0 -> stringResource(R.string.rules_apps_all)
+                        1 -> stringResource(R.string.apps_selected_one)
+                        else -> stringResource(R.string.apps_selected_count, draft.apps.size)
+                    },
+                    expanded = appsExpanded,
+                    onToggle = { appsExpanded = !appsExpanded },
+                ) {
                     Text(
                         text = stringResource(R.string.rules_apps_help),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     AppSelector(
                         selected = draft.apps,
@@ -289,42 +315,46 @@ fun RuleEditorScreen(
                 }
 
                 SectionLabel(stringResource(R.string.rules_preview_section))
-                TonalCard {
-                    OutlinedTextField(
-                        value = editor.sample.title,
-                        onValueChange = { onSampleChange(editor.sample.copy(title = it)) },
-                        label = { Text(stringResource(R.string.rules_sample_title)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = editor.sample.artist,
-                        onValueChange = { onSampleChange(editor.sample.copy(artist = it)) },
-                        label = { Text(stringResource(R.string.rules_sample_artist)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = editor.sample.album,
-                        onValueChange = { onSampleChange(editor.sample.copy(album = it)) },
-                        label = { Text(stringResource(R.string.rules_sample_album)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = editor.sample.albumArtist,
-                        onValueChange = { onSampleChange(editor.sample.copy(albumArtist = it)) },
-                        label = { Text(stringResource(R.string.rules_sample_album_artist)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
                 PreviewCard(
                     sample = editor.sample,
                     preview = preview,
                     alpha = previewAlpha,
                 )
+
+                var sampleExpanded by rememberSaveable { mutableStateOf(false) }
+                ExpandableSection(
+                    icon = Icons.Filled.Science,
+                    badgeIndex = 7,
+                    title = stringResource(R.string.rules_sample_edit),
+                    summary = editor.sample.title,
+                    expanded = sampleExpanded,
+                    onToggle = { sampleExpanded = !sampleExpanded },
+                ) {
+                    RuleTextField(
+                        value = editor.sample.title,
+                        onValueChange = { onSampleChange(editor.sample.copy(title = it)) },
+                        label = { Text(stringResource(R.string.rules_sample_title)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    RuleTextField(
+                        value = editor.sample.artist,
+                        onValueChange = { onSampleChange(editor.sample.copy(artist = it)) },
+                        label = { Text(stringResource(R.string.rules_sample_artist)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    RuleTextField(
+                        value = editor.sample.album,
+                        onValueChange = { onSampleChange(editor.sample.copy(album = it)) },
+                        label = { Text(stringResource(R.string.rules_sample_album)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    RuleTextField(
+                        value = editor.sample.albumArtist,
+                        onValueChange = { onSampleChange(editor.sample.copy(albumArtist = it)) },
+                        label = { Text(stringResource(R.string.rules_sample_album_artist)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
 
                 if (validation.generalError == RuleDraftProblem.NO_REPLACEMENT_FIELDS) {
                     ErrorNotice(stringResource(R.string.rules_error_no_replacements))
@@ -382,21 +412,22 @@ private fun ReplacementFieldBlock(
     onPatternChange: (String) -> Unit,
     onReplacementChange: (String) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    var expanded by rememberSaveable(field.name) {
+        mutableStateOf(field == RuleField.TITLE || op.pattern.isNotEmpty())
+    }
+    ExpandableSection(
+        icon = Icons.Filled.Edit,
+        badgeIndex = field.ordinal,
+        title = ruleFieldLabel(field),
+        summary = if (op.pattern.isEmpty()) {
+            stringResource(R.string.rules_field_unchanged)
+        } else {
+            "${op.pattern} → ${op.replacement}"
+        },
+        expanded = expanded || error != null,
+        onToggle = { expanded = !expanded },
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = ruleFieldLabel(field),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            OutlinedTextField(
+            RuleTextField(
                 value = op.pattern,
                 onValueChange = onPatternChange,
                 label = { Text(stringResource(R.string.rules_field_search)) },
@@ -412,17 +443,14 @@ private fun ReplacementFieldBlock(
 
                     else -> null
                 },
-                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            RuleTextField(
                 value = op.replacement,
                 onValueChange = onReplacementChange,
                 label = { Text(stringResource(R.string.rules_field_replace)) },
-                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
     }
 }
 
