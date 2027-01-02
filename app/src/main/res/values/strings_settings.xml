@@ -20,7 +20,7 @@
     <string name="settings_group_scrobbling">Scrobbling</string>
     <string name="settings_group_appearance">Apariencia</string>
     <string name="settings_group_screens">Pantallas</string>
-    <string name="settings_group_data">Datos</string>
+    <string name="settings_group_data">Almacenamiento y respaldo</string>
     <string name="settings_group_about">Sistema</string>
     <string name="settings_group_personalization">Personalización</string>
     <string name="settings_group_system_data">Sistema y datos</string>
@@ -35,14 +35,14 @@
     <string name="settings_row_connection">Conexión</string>
     <string name="settings_row_connection_summary">Servidor, cabeceras personalizadas y sesión de administrador</string>
     <string name="settings_row_appearance_grouped_summary">Tema, fondo animado y barra de navegación</string>
-    <string name="settings_row_data_grouped">Datos</string>
+    <string name="settings_row_data_grouped">Almacenamiento y respaldo</string>
     <string name="settings_row_data_grouped_summary">Caché del viewer, cola y respaldo YAML</string>
     <string name="settings_tab_headers">Cabeceras</string>
     <string name="settings_tab_session">Sesión</string>
     <string name="settings_tab_theme">Tema</string>
     <string name="settings_tab_background">Fondo</string>
     <string name="settings_tab_bar">Barra</string>
-    <string name="settings_tab_cache">Caché</string>
+    <string name="settings_tab_cache">Espacio</string>
     <string name="settings_tab_backup">Respaldo</string>
 
     <string name="settings_scrobble_title">Umbrales de scrobble</string>

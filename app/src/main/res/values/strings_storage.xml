@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storage_stat_cache">en caché · %1$d entradas</string>
+    <string name="storage_stat_queue">scrobbles en cola</string>
+    <string name="storage_cache_summary">Datos guardados para ver tus charts más rápido</string>
+    <string name="storage_secrets_title">Incluir secretos</string>
+    <string name="storage_secrets_summary">API key y valores de cabeceras</string>
+    <string name="storage_secrets_warning">El archivo llevará tus secretos en texto claro. No lo compartas.</string>
+</resources>
