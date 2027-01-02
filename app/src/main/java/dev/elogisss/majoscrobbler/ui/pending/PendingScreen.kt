@@ -5,22 +5,28 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,14 +47,19 @@ import dev.elogisss.majoscrobbler.data.PendingScrobble
 import dev.elogisss.majoscrobbler.data.ScrobbleStatus
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
+import dev.elogisss.majoscrobbler.ui.components.ExpressiveAnimatedVisibility
 import dev.elogisss.majoscrobbler.ui.components.ListRow
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
+import dev.elogisss.majoscrobbler.ui.components.PathPullToRefreshBox
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.expressiveContentSize
+import dev.elogisss.majoscrobbler.ui.components.expressiveItemModifier
 import dev.elogisss.majoscrobbler.ui.components.listGroupShape
-import dev.elogisss.majoscrobbler.ui.components.CenteredMaxWidth
+import dev.elogisss.majoscrobbler.ui.components.rememberUserRefreshController
 
 /**
  * Expressive plan (Pendientes):
@@ -70,75 +82,195 @@ fun PendingScreen(
     viewModel: PendingViewModel = viewModel(),
 ) {
     val queue by viewModel.queue.collectAsStateWithLifecycle()
-    val canRetry = canRetryQueue(queue)
+    val discarded by viewModel.discarded.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val bottomInset = LocalBottomBarInset.current
+    val refreshController = rememberUserRefreshController(isRefreshing = refreshing)
+    val startRefresh: (Boolean) -> Unit = { pull ->
+        refreshController.start(pull)
+        viewModel.refresh()
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Color.Transparent) {
         CenteredMaxWidth(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 24.dp, top = 24.dp, end = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            PageHeader(
-                title = stringResource(R.string.pending_title),
-                onBack = onBack,
-            )
-            Button(
-                onClick = viewModel::retryFailed,
-                enabled = canRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(ButtonDefaults.MinHeight),
-                shapes = ButtonDefaults.shapes(),
-                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
-            ) {
-                Text(
-                    text = stringResource(R.string.pending_retry_all),
-                    style = ButtonDefaults.textStyleFor(ButtonDefaults.MinHeight),
-                )
-            }
-            TonalCard {
-                PendingQueueTransfer(
-                    exportJsonl = viewModel::exportPendingJsonl,
-                    importJsonl = viewModel::importPendingJsonl,
-                    showHelp = false,
-                )
-            }
-            SectionLabel(stringResource(R.string.pending_section_queue))
-            if (queue.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(bottom = bottomInset),
-                    contentAlignment = Alignment.Center,
+            Box(modifier = Modifier.fillMaxSize()) {
+                PathPullToRefreshBox(
+                    isRefreshing = refreshing && refreshController.fromPull,
+                    onRefresh = { startRefresh(true) },
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    PendingEmptyState()
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    contentPadding = PaddingValues(bottom = bottomInset + 24.dp),
-                ) {
-                    itemsIndexed(
-                        items = queue,
-                        key = { _, item -> item.id },
-                    ) { index, item ->
-                        PendingItem(
-                            item = item,
-                            index = index,
-                            count = queue.size,
-                            onDiscard = { viewModel.discard(item.id) },
-                        )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 24.dp,
+                            top = 24.dp,
+                            end = 24.dp,
+                            // Deja sitio a la barra de deshacer para no tapar la última fila.
+                            bottom = bottomInset + if (discarded.isEmpty()) 24.dp else 104.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        item(key = "header") {
+                            Column(
+                                modifier = Modifier.padding(bottom = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                PageHeader(
+                                    title = stringResource(R.string.pending_title),
+                                    onBack = onBack,
+                                    onRefresh = { startRefresh(false) },
+                                    refreshing = refreshController.headerRefreshing,
+                                )
+                                QueueHero(
+                                    queue = queue,
+                                    refreshing = refreshing,
+                                    onRetry = viewModel::retryFailed,
+                                )
+                                PendingQueueTransfer(
+                                    exportJsonl = viewModel::exportPendingJsonl,
+                                    importJsonl = viewModel::importPendingJsonl,
+                                    showHelp = false,
+                                )
+                                if (queue.isNotEmpty()) {
+                                    SectionLabel(stringResource(R.string.pending_section_queue))
+                                }
+                            }
+                        }
+                        if (queue.isEmpty()) {
+                            item(key = "empty") { PendingEmptyState() }
+                        } else {
+                            itemsIndexed(
+                                items = queue,
+                                key = { _, item -> item.id },
+                            ) { index, item ->
+                                Box(modifier = expressiveItemModifier()) {
+                                    PendingItem(
+                                        item = item,
+                                        index = index,
+                                        count = queue.size,
+                                        onDiscard = { viewModel.discard(item) },
+                                    )
+                                }
+                            }
+                        }
                     }
+                }
+                ExpressiveAnimatedVisibility(
+                    visible = discarded.isNotEmpty(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 16.dp, end = 16.dp, bottom = bottomInset + 16.dp),
+                ) {
+                    UndoBar(
+                        discarded = discarded,
+                        onUndo = viewModel::undoDiscard,
+                        onClose = viewModel::clearDiscarded,
+                    )
                 }
             }
         }
-    
-        }}
+    }
+}
+
+/** Resumen de la cola: número grande, fallidos y envío. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun QueueHero(
+    queue: List<PendingScrobble>,
+    refreshing: Boolean,
+    onRetry: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val failed = queue.count { it.status == ScrobbleStatus.FAILED }
+    Surface(
+        modifier = Modifier.fillMaxWidth().expressiveContentSize(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = scheme.primaryContainer,
+        contentColor = scheme.onPrimaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(text = queue.size.toString(), style = MaterialTheme.typography.displayLarge)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.pending_section_queue),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        text = stringResource(R.string.pending_hero_failed, failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            if (refreshing) {
+                LinearWavyProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    trackColor = scheme.surfaceContainerHighest,
+                )
+            }
+            Button(
+                onClick = onRetry,
+                enabled = canRetryQueue(queue),
+                modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
+                Text(
+                    text = stringResource(R.string.pending_retry_all),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun UndoBar(
+    discarded: List<PendingScrobble>,
+    onUndo: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 20.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.pending_discarded_count, discarded.size),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Text(
+                    text = discarded.lastOrNull()?.title.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Button(onClick = onUndo, shapes = ButtonDefaults.shapes()) {
+                Text(stringResource(R.string.pending_undo))
+            }
+            IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.pending_undo_close),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -174,6 +306,7 @@ private fun PendingEmptyState() {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PendingItem(
     item: PendingScrobble,
@@ -194,7 +327,7 @@ private fun PendingItem(
     val supportingColor = if (isFailed) scheme.onErrorContainer else scheme.onSurfaceVariant
 
     ListRow(
-        icon = if (isFailed) Icons.Filled.Warning else Icons.Filled.PlayArrow,
+        icon = if (isFailed) Icons.Filled.Warning else Icons.Filled.Schedule,
         title = item.title,
         summary = item.artists.joinToString(", "),
         shape = listGroupShape(index = index, count = count),
@@ -202,10 +335,11 @@ private fun PendingItem(
         tone = badgeToneFor(index),
         onClick = null,
         trailing = {
-            TextButton(onClick = onDiscard) {
-                Text(
-                    text = stringResource(R.string.pending_discard),
-                    color = if (isFailed) scheme.onErrorContainer else scheme.primary,
+            IconButton(onClick = onDiscard, shapes = IconButtonDefaults.shapes()) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = stringResource(R.string.pending_discard),
+                    tint = if (isFailed) scheme.onErrorContainer else scheme.primary,
                 )
             }
         },
