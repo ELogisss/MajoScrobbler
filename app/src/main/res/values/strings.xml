@@ -636,10 +636,6 @@
     <string name="detail_scrobbles">Scrobbles</string>
     <string name="detail_position">Posición</string>
     <string name="detail_topweeks">Semanas en el top</string>
-    <string name="detail_medals">Medallas</string>
-    <string name="detail_medal_gold">Oro %1$d</string>
-    <string name="detail_medal_silver">Plata %1$d</string>
-    <string name="detail_medal_bronze">Bronce %1$d</string>
     <string name="detail_associated_artists">Artistas asociados</string>
     <string name="detail_album_section">Álbum</string>
     <string name="detail_open_album">Ver álbum</string>

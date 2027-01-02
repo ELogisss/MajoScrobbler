@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -56,7 +55,6 @@ import coil.compose.SubcomposeAsyncImageContent
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.maloja.ChartAlbum
 import dev.elogisss.majoscrobbler.maloja.ChartTrack
-import dev.elogisss.majoscrobbler.maloja.Medals
 import dev.elogisss.majoscrobbler.maloja.PulseResponse
 import dev.elogisss.majoscrobbler.maloja.ScrobblesResponse
 import dev.elogisss.majoscrobbler.maloja.Track
@@ -236,7 +234,6 @@ fun DetailStats(
     scrobbles: Int,
     position: Int?,
     topweeks: Int,
-    medals: Medals,
     modifier: Modifier = Modifier,
     onScrobblesClick: (() -> Unit)? = null,
     onPositionClick: (() -> Unit)? = null,
@@ -278,32 +275,6 @@ fun DetailStats(
             modifier = Modifier.fillMaxWidth(),
             onClick = onTopWeeksClick,
         )
-        val gold = medals.gold.size
-        val silver = medals.silver.size
-        val bronze = medals.bronze.size
-        if (gold + silver + bronze > 0) {
-            SectionLabel(stringResource(R.string.detail_medals))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MedalChip(
-                    label = stringResource(R.string.detail_medal_gold, gold),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                MedalChip(
-                    label = stringResource(R.string.detail_medal_silver, silver),
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.weight(1f),
-                )
-                MedalChip(
-                    label = stringResource(R.string.detail_medal_bronze, bronze),
-                    tint = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
     }
 }
 
@@ -366,42 +337,6 @@ private fun StatCard(
             color = container,
         ) {
             body()
-        }
-    }
-}
-
-@Composable
-private fun MedalChip(
-    label: String,
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.EmojiEvents,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

@@ -185,7 +185,6 @@ fun ArtistDetailScreen(
                         scrobbles = data.scrobbles,
                         position = data.position,
                         topweeks = data.topweeks,
-                        medals = data.medals,
                         onScrobblesClick = {
                             onOpenHistoryFiltered(detailHistoryFilterRequest(filter))
                         },
