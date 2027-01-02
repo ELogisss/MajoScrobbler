@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_views_home">Al abrir Inicio</string>
+    <string name="start_views_home_period">Periodo del Pulse</string>
+    <string name="start_views_charts">Al abrir Charts</string>
+    <string name="start_views_charts_current">%1$s · %2$s</string>
+    <string name="start_views_entity">Qué mostrar</string>
+    <string name="start_views_charts_period">Periodo</string>
+</resources>

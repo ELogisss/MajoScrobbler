@@ -29,7 +29,7 @@
     <string name="settings_row_scrobble_thresholds_summary">Fracción reproducida y duración mínima de pista</string>
     <string name="settings_row_apps">Filtro de apps</string>
     <string name="settings_row_apps_summary">Elige qué apps pueden crear scrobbles</string>
-    <string name="settings_row_screens">Pantallas</string>
+    <string name="settings_row_screens">Vistas de inicio</string>
     <string name="settings_row_screens_summary">Periodo de Inicio y valores por defecto de Charts</string>
     <string name="settings_row_onboarding">Repetir bienvenida</string>
     <string name="settings_row_connection">Conexión</string>
@@ -83,7 +83,7 @@
     <string name="settings_nav_preview">Vista previa de la cápsula</string>
     <string name="settings_nav_preview_summary">Se adapta al tema y al color de la barra</string>
 
-    <string name="settings_screens_title">Pantallas</string>
+    <string name="settings_screens_title">Vistas de inicio</string>
     <string name="settings_screens_home_label">Periodo por defecto del Pulse en Inicio</string>
     <string name="settings_screens_charts_period_label">Periodo por defecto de Charts</string>
     <string name="settings_screens_charts_entity_label">Entidad por defecto de Charts</string>

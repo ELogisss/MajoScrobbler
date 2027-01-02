@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Navigation
@@ -82,8 +83,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -118,6 +121,7 @@ import dev.elogisss.majoscrobbler.ui.appearance.AppearanceViewModel
 import dev.elogisss.majoscrobbler.ui.appearance.ColorThemeScreen
 import dev.elogisss.majoscrobbler.ui.appearance.OptionSelectorContent
 import dev.elogisss.majoscrobbler.ui.appearance.rememberThemeIsDark
+import dev.elogisss.majoscrobbler.ui.components.BadgeTone
 import dev.elogisss.majoscrobbler.ui.components.BrandLogo
 import dev.elogisss.majoscrobbler.ui.components.BrandLogoBadge
 import dev.elogisss.majoscrobbler.ui.components.CompactButtonRow
@@ -130,12 +134,12 @@ import dev.elogisss.majoscrobbler.ui.components.OptionCardGroup
 import dev.elogisss.majoscrobbler.ui.components.OptionToggleGroup
 import dev.elogisss.majoscrobbler.ui.components.PageHeader
 import dev.elogisss.majoscrobbler.ui.components.PagedTabs
-import dev.elogisss.majoscrobbler.ui.components.PeriodDropdown
-import dev.elogisss.majoscrobbler.ui.components.PeriodOption
 import dev.elogisss.majoscrobbler.ui.components.SectionLabel
+import dev.elogisss.majoscrobbler.ui.components.ShapedIconBadge
 import dev.elogisss.majoscrobbler.ui.components.TonalCard
 import dev.elogisss.majoscrobbler.ui.components.badgeShapeFor
 import dev.elogisss.majoscrobbler.ui.components.badgeToneFor
+import dev.elogisss.majoscrobbler.ui.components.containerColor
 import dev.elogisss.majoscrobbler.ui.components.contentColor
 import dev.elogisss.majoscrobbler.ui.components.optionCardShape
 import dev.elogisss.majoscrobbler.ui.home.HomePulsePeriod
@@ -1777,72 +1781,106 @@ private fun ScreensSettingsContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
 ) {
-    SectionLabel(stringResource(R.string.settings_screens_section))
-    TonalCard {
-        Text(
-            text = stringResource(R.string.settings_screens_home_label),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        PeriodDropdown(
-            options = HomePulsePeriod.entries.map { period ->
-                PeriodOption(
-                    value = period,
-                    label = stringResource(period.labelRes),
-                    icon = when (period) {
-                        HomePulsePeriod.DAY -> Icons.Filled.Today
-                        HomePulsePeriod.WEEK -> Icons.Filled.ViewWeek
-                        HomePulsePeriod.MONTH -> Icons.Filled.CalendarMonth
-                        HomePulsePeriod.YEAR -> Icons.Filled.DateRange
+    val homePeriod = HomePulsePeriod.fromName(state.homePulsePeriod)
+    val chartPeriod = ChartPeriod.entries
+        .firstOrNull { it.name == state.chartPeriod } ?: ChartPeriod.WEEK
+    val chartEntity = ChartEntity.entries
+        .firstOrNull { it.name == state.chartEntity } ?: ChartEntity.ARTISTS
+    AppearanceColumns(
+        first = {
+            StartViewHeader(
+                icon = Icons.Filled.Home,
+                shape = badgeShapeFor(0),
+                title = stringResource(R.string.start_views_home),
+                current = stringResource(homePeriod.labelRes),
+                tone = BadgeTone.PRIMARY,
+            )
+            TonalCard {
+                OptionSelectorContent(
+                    title = stringResource(R.string.start_views_home_period),
+                    options = HomePulsePeriod.entries.map { period ->
+                        period to stringResource(period.labelRes)
                     },
+                    selected = homePeriod,
+                    onSelect = { viewModel.setHomePulsePeriod(it.name) },
                 )
-            },
-            selected = HomePulsePeriod.fromName(state.homePulsePeriod),
-            onSelect = { viewModel.setHomePulsePeriod(it.name) },
-        )
-    }
-    TonalCard {
-        val selectedPeriod = ChartPeriod.entries
-            .firstOrNull { it.name == state.chartPeriod } ?: ChartPeriod.WEEK
-        val selectedEntity = ChartEntity.entries
-            .firstOrNull { it.name == state.chartEntity } ?: ChartEntity.ARTISTS
-        Text(
-            text = stringResource(R.string.settings_screens_charts_period_label),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        PeriodDropdown(
-            options = ChartPeriod.entries.map { period ->
-                PeriodOption(
-                    value = period,
-                    label = stringResource(chartPeriodLabelRes(period)),
-                    icon = when (period) {
-                        ChartPeriod.TODAY -> Icons.Filled.Today
-                        ChartPeriod.WEEK -> Icons.Filled.ViewWeek
-                        ChartPeriod.MONTH -> Icons.Filled.CalendarMonth
-                        ChartPeriod.YEAR -> Icons.Filled.DateRange
-                        ChartPeriod.ALL -> Icons.Filled.AllInclusive
-                    },
-                )
-            },
-            selected = selectedPeriod,
-            onSelect = { viewModel.setChartPeriod(it.name) },
-        )
-        OptionSelectorContent(
-            title = stringResource(R.string.settings_screens_charts_entity_label),
-            options = ChartEntity.entries.map { entity ->
-                entity.name to stringResource(chartEntityLabelRes(entity))
-            },
-            selected = selectedEntity.name,
-            onSelect = viewModel::setChartEntity,
-            icons = ChartEntity.entries.map { entity ->
-                when (entity) {
+            }
+        },
+        second = {
+            StartViewHeader(
+                icon = when (chartEntity) {
                     ChartEntity.ARTISTS -> Icons.Filled.Person
                     ChartEntity.ALBUMS -> Icons.Filled.Album
                     ChartEntity.TRACKS -> Icons.Filled.MusicNote
-                }
-            },
-        )
+                },
+                shape = badgeShapeFor(2),
+                title = stringResource(R.string.start_views_charts),
+                current = stringResource(
+                    R.string.start_views_charts_current,
+                    stringResource(chartEntityLabelRes(chartEntity)),
+                    stringResource(chartPeriodLabelRes(chartPeriod)),
+                ),
+                tone = BadgeTone.TERTIARY,
+            )
+            TonalCard {
+                OptionSelectorContent(
+                    title = stringResource(R.string.start_views_entity),
+                    options = ChartEntity.entries.map { entity ->
+                        entity to stringResource(chartEntityLabelRes(entity))
+                    },
+                    selected = chartEntity,
+                    onSelect = { viewModel.setChartEntity(it.name) },
+                    icons = ChartEntity.entries.map { entity ->
+                        when (entity) {
+                            ChartEntity.ARTISTS -> Icons.Filled.Person
+                            ChartEntity.ALBUMS -> Icons.Filled.Album
+                            ChartEntity.TRACKS -> Icons.Filled.MusicNote
+                        }
+                    },
+                )
+                OptionSelectorContent(
+                    title = stringResource(R.string.start_views_charts_period),
+                    options = ChartPeriod.entries.map { period ->
+                        period to stringResource(chartPeriodLabelRes(period))
+                    },
+                    selected = chartPeriod,
+                    onSelect = { viewModel.setChartPeriod(it.name) },
+                )
+            }
+        },
+    )
+}
+
+/** Resumen de con qué vista se abre una pantalla. */
+@Composable
+private fun StartViewHeader(
+    icon: ImageVector,
+    shape: Shape,
+    title: String,
+    current: String,
+    tone: BadgeTone,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = tone.containerColor(),
+        contentColor = tone.contentColor(),
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ShapedIconBadge(
+                icon = icon,
+                shape = shape,
+                tone = if (tone == BadgeTone.PRIMARY) BadgeTone.SECONDARY else BadgeTone.PRIMARY,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.labelLarge)
+                Text(text = current, style = MaterialTheme.typography.titleLarge)
+            }
+        }
     }
 }
 
