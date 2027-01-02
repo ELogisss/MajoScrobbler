@@ -294,9 +294,6 @@
     <string name="settings_external_images_title">Cargar imágenes externas</string>
     <string name="settings_external_images_summary">Al activarlo, tu IP se conecta a terceros para cargar imágenes externas por https.</string>
     <string name="settings_metadata_title">Metadatos</string>
-    <string name="settings_metadata_enable_title">Usar fuentes alternativas</string>
-    <string name="settings_metadata_enable_summary">Se conecta a servicios de terceros por https para buscar portadas que falten.</string>
-    <string name="settings_metadata_sources_section">Fuentes</string>
     <string name="settings_metadata_drag_handle">Arrastrar para reordenar</string>
     <string name="settings_metadata_configure">Configurar %1$s</string>
     <string name="settings_metadata_provider_label">Fuente de respaldo</string>
@@ -344,20 +341,13 @@
     <string name="settings_metadata_no_sources_help">No hay fuentes activas: activa al menos una para usar el respaldo.</string>
     <string name="settings_metadata_source_enabled_summary">Activa · prioridad %1$d</string>
     <string name="settings_metadata_source_disabled_summary">Desactivada</string>
-    <string name="settings_metadata_source_ready">lista para usarse</string>
-    <string name="settings_metadata_source_lastfm_missing">falta API key de Last.fm</string>
-    <string name="settings_metadata_source_spotify_missing">faltan credenciales de Spotify</string>
     <string name="settings_metadata_move_up">Subir prioridad</string>
     <string name="settings_metadata_move_down">Bajar prioridad</string>
     <string name="settings_artist_separators_section">Separación de artistas</string>
-    <string name="settings_artist_separator_comma_title">Coma (,)</string>
-    <string name="settings_artist_separator_comma_summary">Separa artistas escritos como «A, B».</string>
-    <string name="settings_artist_separator_ampersand_title">Ampersand (&amp;)</string>
-    <string name="settings_artist_separator_ampersand_summary">Separa colaboraciones escritas como «A &amp; B».</string>
-    <string name="settings_artist_separator_feat_title">Feat. (feat.)</string>
-    <string name="settings_artist_separator_feat_summary">Separa «A feat. B» y variantes feat., ft. o featuring.</string>
-    <string name="settings_artist_separator_cross_title">Cruz (×)</string>
-    <string name="settings_artist_separator_cross_summary">Separa colaboraciones escritas como «A × B».</string>
+    <string name="settings_artist_separator_comma_title">Coma</string>
+    <string name="settings_artist_separator_ampersand_title">Ampersand</string>
+    <string name="settings_artist_separator_feat_title">Feat.</string>
+    <string name="settings_artist_separator_cross_title">Cruz</string>
     <string name="settings_label_backup_export">Exportar</string>
     <string name="settings_label_backup_import">Importar</string>
     <string name="settings_pending_jsonl_title">Cola pendiente (JSONL)</string>
@@ -829,4 +819,26 @@
     <string name="settings_copy_main_copy">Copiar de la app normal</string>
     <string name="settings_copy_main_ok">Configuración copiada.</string>
     <string name="settings_copy_main_error">No se pudo copiar. Actualiza la app normal y comprueba que ambas usen la misma firma.</string>
+    <string name="settings_metadata_covers_section">Portadas</string>
+    <string name="settings_metadata_external_title">Buscar portadas fuera</string>
+    <string name="settings_metadata_external_on">Consulta servicios de terceros por HTTPS.</string>
+    <string name="settings_metadata_external_off">Apagado: solo se usa tu Maloja.</string>
+    <string name="settings_metadata_external_off_no_images">Apagado, igual que Maloja: no se cargan imágenes.</string>
+    <string name="settings_metadata_role_first">Se consulta primero</string>
+    <string name="settings_metadata_role_fallback">Si fallan las anteriores</string>
+    <string name="settings_metadata_role_paused">En pausa</string>
+    <string name="settings_metadata_add_credentials">Añadir credenciales</string>
+    <string name="settings_metadata_add_api_key">Añadir API key</string>
+    <string name="settings_artist_separators_sample">Ana, Beto &amp; Cata feat. Dani × Eli</string>
+    <plurals name="settings_artist_separators_result">
+        <item quantity="one">Se guarda como %1$d artista</item>
+        <item quantity="other">Se guardan como %1$d artistas</item>
+    </plurals>
+    <string name="settings_artist_separator_on">separa</string>
+    <string name="settings_artist_separator_off">no separa</string>
+    <string name="settings_artist_separator_label">%1$s · %2$s</string>
+    <string name="settings_artist_separator_comma_glyph" translatable="false">,</string>
+    <string name="settings_artist_separator_ampersand_glyph" translatable="false">&amp;</string>
+    <string name="settings_artist_separator_feat_glyph" translatable="false">ft.</string>
+    <string name="settings_artist_separator_cross_glyph" translatable="false">×</string>
 </resources>
