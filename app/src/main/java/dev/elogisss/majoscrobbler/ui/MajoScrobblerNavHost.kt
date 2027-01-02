@@ -986,10 +986,12 @@ private fun MainTabsPager(
 ) {
     val currentRoute = MainTabs[pagerState.currentPage].route
     var historyFilterActive by remember { mutableStateOf(false) }
+    val secondaryFilterActive = onBackFromFilteredSecondary != null
     val userScrollEnabled = mainPagerUserScrollEnabled(
         currentRoute = currentRoute,
         settingsInSubmenu = settingsSectionName != SettingsSection.MAIN.name,
         historyFilterActive = historyFilterActive,
+        secondaryFilterActive = secondaryFilterActive,
     )
     HorizontalPager(
         state = pagerState,
@@ -1031,7 +1033,9 @@ private fun MainTabsPager(
                         onOpenAlbum = onOpenAlbum,
                         onOpenTopHistory = onOpenTopHistory,
                         onOpenSettings = onOpenSettings,
-                        onOpenSearch = onOpenSearch,
+                        onOpenSearch = if (secondaryFilterActive) null else onOpenSearch,
+                        mini = secondaryFilterActive,
+                        onBack = onBackFromFilteredSecondary,
                         viewModel = chartsViewModel ?: viewModel(),
                     )
                 }
@@ -1044,8 +1048,9 @@ private fun MainTabsPager(
                         onOpenTrack = onOpenTrack,
                         onBack = onBackFromFilteredSecondary,
                         onOpenSettings = onOpenSettings,
-                        onOpenSearch = onOpenSearch,
+                        onOpenSearch = if (secondaryFilterActive) null else onOpenSearch,
                         onFilterActiveChange = { historyFilterActive = it },
+                        filterLocked = secondaryFilterActive,
                         viewModel = historyViewModel ?: viewModel(),
                     )
                 }

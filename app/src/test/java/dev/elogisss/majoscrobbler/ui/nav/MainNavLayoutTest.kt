@@ -111,5 +111,19 @@ class MainNavLayoutTest {
                 historyFilterActive = true,
             ),
         )
+        assertTrue(
+            !mainPagerUserScrollEnabled(
+                NavRoutes.CHARTS,
+                settingsInSubmenu = false,
+                secondaryFilterActive = true,
+            ),
+        )
+        assertTrue(
+            !mainPagerUserScrollEnabled(
+                NavRoutes.HOME,
+                settingsInSubmenu = false,
+                secondaryFilterActive = true,
+            ),
+        )
     }
 }

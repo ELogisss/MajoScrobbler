@@ -59,6 +59,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.elogisss.majoscrobbler.R
 import dev.elogisss.majoscrobbler.ui.BrandMark
 import dev.elogisss.majoscrobbler.ui.LocalBottomBarInset
+import dev.elogisss.majoscrobbler.ui.components.ActiveFilterBar
 import dev.elogisss.majoscrobbler.ui.components.EntityImageBadge
 import dev.elogisss.majoscrobbler.ui.components.FilterSearchField
 import dev.elogisss.majoscrobbler.ui.components.HeaderIconAction
@@ -113,6 +114,8 @@ fun ChartsScreen(
     onOpenTopHistory: (ChartEntity) -> Unit = {},
     onOpenSettings: (() -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
+    mini: Boolean = false,
+    onBack: (() -> Unit)? = null,
     viewModel: ChartsViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -124,18 +127,22 @@ fun ChartsScreen(
             ChartEntity.TRACKS -> R.string.charts_entity_tracks
         },
     )
-    val searchAction: (@Composable () -> Unit)? = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            HeaderIconAction(
-                icon = Icons.AutoMirrored.Filled.List,
-                contentDescription = stringResource(
-                    R.string.charts_open_top_history,
-                    entityLabel,
-                ),
-                onClick = { onOpenTopHistory(state.entity) },
-            )
-            if (onOpenSearch != null) {
-                SearchHeaderAction(onClick = onOpenSearch)
+    val searchAction: (@Composable () -> Unit)? = if (mini) {
+        null
+    } else {
+        {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HeaderIconAction(
+                    icon = Icons.AutoMirrored.Filled.List,
+                    contentDescription = stringResource(
+                        R.string.charts_open_top_history,
+                        entityLabel,
+                    ),
+                    onClick = { onOpenTopHistory(state.entity) },
+                )
+                if (onOpenSearch != null) {
+                    SearchHeaderAction(onClick = onOpenSearch)
+                }
             }
         }
     }
@@ -204,83 +211,93 @@ fun ChartsScreen(
                         ) {
                             PageHeader(
                                 title = stringResource(R.string.charts_title),
+                                onBack = if (mini) onBack else null,
                                 onRefresh = { startRefresh(false) },
                                 refreshing = state.refreshing && refreshController.headerRefreshing,
                                 actions = searchAction,
                             )
 
-                            TonalCard {
-                                OptionToggleGroup(
-                                    labels = listOf(
-                                        stringResource(R.string.charts_entity_artists),
-                                        stringResource(R.string.charts_entity_albums),
-                                        stringResource(R.string.charts_entity_tracks),
-                                    ),
-                                    icons = listOf(
-                                        Icons.Filled.Person,
-                                        Icons.Filled.Album,
-                                        Icons.Filled.MusicNote,
-                                    ),
-                                    selectedIndex = state.entity.ordinal,
-                                    onSelect = { index -> viewModel.selectEntity(ChartEntity.entries[index]) },
-                                    compact = true,
-                                )
-                                if (state.entity == ChartEntity.ARTISTS) {
+                            if (!mini) {
+                                TonalCard {
                                     OptionToggleGroup(
                                         labels = listOf(
-                                            stringResource(R.string.charts_combined),
-                                            stringResource(R.string.charts_separate),
+                                            stringResource(R.string.charts_entity_artists),
+                                            stringResource(R.string.charts_entity_albums),
+                                            stringResource(R.string.charts_entity_tracks),
                                         ),
                                         icons = listOf(
-                                            Icons.Filled.Group,
                                             Icons.Filled.Person,
+                                            Icons.Filled.Album,
+                                            Icons.Filled.MusicNote,
                                         ),
-                                        selectedIndex = if (state.separate) 1 else 0,
-                                        onSelect = { index -> viewModel.selectSeparate(index == 1) },
+                                        selectedIndex = state.entity.ordinal,
+                                        onSelect = { index -> viewModel.selectEntity(ChartEntity.entries[index]) },
+                                        compact = true,
+                                    )
+                                    if (state.entity == ChartEntity.ARTISTS) {
+                                        OptionToggleGroup(
+                                            labels = listOf(
+                                                stringResource(R.string.charts_combined),
+                                                stringResource(R.string.charts_separate),
+                                            ),
+                                            icons = listOf(
+                                                Icons.Filled.Group,
+                                                Icons.Filled.Person,
+                                            ),
+                                            selectedIndex = if (state.separate) 1 else 0,
+                                            onSelect = { index -> viewModel.selectSeparate(index == 1) },
+                                        )
+                                    }
+                                    PeriodDropdown(
+                                        options = ChartPeriod.entries.map { period ->
+                                            PeriodOption(
+                                                value = period,
+                                                label = stringResource(
+                                                    when (period) {
+                                                        ChartPeriod.TODAY -> R.string.charts_period_today
+                                                        ChartPeriod.WEEK -> R.string.charts_period_week
+                                                        ChartPeriod.MONTH -> R.string.charts_period_month
+                                                        ChartPeriod.YEAR -> R.string.charts_period_year
+                                                        ChartPeriod.ALL -> R.string.charts_period_all
+                                                    },
+                                                ),
+                                                icon = when (period) {
+                                                    ChartPeriod.TODAY -> Icons.Filled.Today
+                                                    ChartPeriod.WEEK -> Icons.Filled.ViewWeek
+                                                    ChartPeriod.MONTH -> Icons.Filled.CalendarMonth
+                                                    ChartPeriod.YEAR -> Icons.Filled.DateRange
+                                                    ChartPeriod.ALL -> Icons.Filled.AllInclusive
+                                                },
+                                            )
+                                        },
+                                        selected = state.period,
+                                        onSelect = viewModel::selectPeriod,
                                     )
                                 }
-                                PeriodDropdown(
-                                    options = ChartPeriod.entries.map { period ->
-                                        PeriodOption(
-                                            value = period,
-                                            label = stringResource(
-                                                when (period) {
-                                                    ChartPeriod.TODAY -> R.string.charts_period_today
-                                                    ChartPeriod.WEEK -> R.string.charts_period_week
-                                                    ChartPeriod.MONTH -> R.string.charts_period_month
-                                                    ChartPeriod.YEAR -> R.string.charts_period_year
-                                                    ChartPeriod.ALL -> R.string.charts_period_all
-                                                },
-                                            ),
-                                            icon = when (period) {
-                                                ChartPeriod.TODAY -> Icons.Filled.Today
-                                                ChartPeriod.WEEK -> Icons.Filled.ViewWeek
-                                                ChartPeriod.MONTH -> Icons.Filled.CalendarMonth
-                                                ChartPeriod.YEAR -> Icons.Filled.DateRange
-                                                ChartPeriod.ALL -> Icons.Filled.AllInclusive
-                                            },
-                                        )
-                                    },
-                                    selected = state.period,
-                                    onSelect = viewModel::selectPeriod,
-                                )
-                            }
 
-                            FilterSearchField(
-                                query = state.searchQuery,
-                                onQueryChange = viewModel::onSearchQueryChange,
-                                filter = state.filter,
-                                onClearFilter = viewModel::clearFilter,
-                                onSelectSuggestion = { filter ->
-                                    viewModel.applyFilter(filter)
-                                    coroutineScope.launch { listState.scrollToItem(0) }
-                                },
-                                searchSection = state.searchSection,
-                                placeholder = stringResource(R.string.charts_filter_placeholder),
-                                includeTrackSuggestions = false,
-                                showSuggestions = false,
-                                onRetry = { viewModel.onSearchQueryChange(state.searchQuery) },
-                            )
+                                FilterSearchField(
+                                    query = state.searchQuery,
+                                    onQueryChange = viewModel::onSearchQueryChange,
+                                    filter = state.filter,
+                                    onClearFilter = viewModel::clearFilter,
+                                    onSelectSuggestion = { filter ->
+                                        viewModel.applyFilter(filter)
+                                        coroutineScope.launch { listState.scrollToItem(0) }
+                                    },
+                                    searchSection = state.searchSection,
+                                    placeholder = stringResource(R.string.charts_filter_placeholder),
+                                    includeTrackSuggestions = false,
+                                    showSuggestions = false,
+                                    onRetry = { viewModel.onSearchQueryChange(state.searchQuery) },
+                                )
+                            } else {
+                                state.filter?.let { filter ->
+                                    ActiveFilterBar(
+                                        filter = filter,
+                                        onClear = null,
+                                    )
+                                }
+                            }
 
                             if (section.offline) {
                                 OfflineBanner(onRetry = { startRefresh(false) })

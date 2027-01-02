@@ -10,6 +10,7 @@ import dev.elogisss.majoscrobbler.maloja.ArtistInfo
 import dev.elogisss.majoscrobbler.maloja.ChartsAlbumsResponse
 import dev.elogisss.majoscrobbler.maloja.ChartsArtistsResponse
 import dev.elogisss.majoscrobbler.maloja.ChartsTracksResponse
+import dev.elogisss.majoscrobbler.maloja.ImageReference
 import dev.elogisss.majoscrobbler.maloja.ImageType
 import dev.elogisss.majoscrobbler.maloja.MalojaResult
 import dev.elogisss.majoscrobbler.maloja.NumScrobblesResponse
@@ -101,6 +102,8 @@ class HistoryViewModelTest {
         consumeFilterRequest: () -> Unit = {},
         today: LocalDate = fixedToday,
         loadCover: (suspend (Track) -> ImageResolution)? = null,
+        resolveImage: (suspend (ImageType, Long) -> ImageResolution)? = null,
+        loadAlbumCover: (suspend (List<String>, String) -> ImageResolution?)? = null,
         reparse: suspend (Long) -> AdminCallResult<AdminActionResponse> = {
             AdminCallResult.Success(AdminActionResponse(status = "success"))
         },
@@ -118,6 +121,8 @@ class HistoryViewModelTest {
             consumeFilterRequest = consumeFilterRequest,
             today = { today },
             loadCover = loadCover ?: { ImageResolution.Placeholder },
+            resolveImage = resolveImage ?: { _, _ -> ImageResolution.Placeholder },
+            loadAlbumCover = loadAlbumCover ?: { _, _ -> null },
         )
         return viewModel.also { created = it }
     }
@@ -212,6 +217,60 @@ class HistoryViewModelTest {
         assertEquals(1, gateway.requests.size)
         assertEquals(listOf(ado.stableKey(), other.stableKey()), state.scrobbles.map { it.stableKey() })
         assertEquals(1, state.searchSection?.data?.artists?.size)
+    }
+
+    @Test
+    fun searchSuggestionsResolveEntityImages() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        gateway.searchResponse = SearchResponse(
+            artists = listOf(
+                SearchArtist(artist = "Laufey", image = "/image?artist_id=42"),
+            ),
+            tracks = listOf(
+                SearchTrack(
+                    track = Track(artists = listOf("beabadoobee", "Laufey"), title = "A Night To Remember"),
+                    image = "/image?track_id=99",
+                ),
+            ),
+        )
+        val resolved = mutableListOf<ImageReference>()
+        val viewModel = ViewModelFixture().create(
+            resolveImage = { type, id ->
+                resolved += ImageReference(type, id)
+                ImageResolution.Url(
+                    url = "https://maloja.example/cacheimages/${type.name.lowercase()}-$id",
+                    fromCache = false,
+                )
+            },
+        )
+        advanceUntilIdle()
+
+        viewModel.onSearchQueryChange("laufey")
+        advanceTimeBy(HistoryViewModel.SEARCH_DEBOUNCE_MS)
+        advanceUntilIdle()
+
+        assertEquals(
+            setOf(
+                ImageReference(ImageType.ARTIST, 42L),
+                ImageReference(ImageType.TRACK, 99L),
+            ),
+            resolved.toSet(),
+        )
+        val images = viewModel.uiState.value.suggestionImages
+        assertEquals(
+            ImageResolution.Url(
+                "https://maloja.example/cacheimages/artist-42",
+                fromCache = false,
+            ),
+            images[ImageReference(ImageType.ARTIST, 42L)],
+        )
+        assertEquals(
+            ImageResolution.Url(
+                "https://maloja.example/cacheimages/track-99",
+                fromCache = false,
+            ),
+            images[ImageReference(ImageType.TRACK, 99L)],
+        )
     }
 
     @Test

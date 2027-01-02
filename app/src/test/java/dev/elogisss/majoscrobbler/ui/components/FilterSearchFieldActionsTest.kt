@@ -86,6 +86,25 @@ class FilterSearchFieldActionsTest {
     }
 
     @Test
+    fun filterFieldWithLockedFilterHidesRemoveButton() {
+        composeRule.setContent {
+            MajoScrobblerTheme {
+                FilterSearchField(
+                    query = "",
+                    onQueryChange = {},
+                    filter = EntityFilter.Artist("Ado"),
+                    onClearFilter = null,
+                    onSelectSuggestion = {},
+                    searchSection = null,
+                    placeholder = "Filtrar historial",
+                )
+            }
+        }
+        composeRule.onNodeWithText("Artista: Ado").assertExists()
+        composeRule.onNodeWithContentDescription("Quitar filtro").assertDoesNotExist()
+    }
+
+    @Test
     fun chipWithClearOnlyClearsFromCloseButton() {
         var cleared = 0
         composeRule.setContent {
