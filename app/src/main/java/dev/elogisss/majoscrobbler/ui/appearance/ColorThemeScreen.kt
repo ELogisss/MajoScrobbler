@@ -400,7 +400,7 @@ fun ColorThemeScreen(
                 )
             }
 
-            item(key = "theme") {
+            item(key = "theme", span = { GridItemSpan(maxLineSpan) }) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
